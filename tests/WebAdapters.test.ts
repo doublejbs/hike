@@ -308,7 +308,7 @@ describe('CSP', () => {
     'https://tiles.openfreemap.org',
   ];
 
-  it('웹 connect-src는 타일·지도 자산 + 실제 호출하는 데이터 API 호스트만 (CORS 미확인 미러 제외)', () => {
+  it('웹 connect-src는 타일·지도 자산 + 실제 호출하는 데이터 API 호스트 + 토스 결제(F14)만 (CORS 미확인 미러 제외)', () => {
     const web = buildWebContentSecurityPolicy();
 
     expect(new Set(readDirective(web, 'connect-src'))).toEqual(
@@ -319,9 +319,10 @@ describe('CSP', () => {
         'https://api.open-meteo.com',
         'https://nominatim.openstreetmap.org',
         'https://commons.wikimedia.org',
+        'https://*.tosspayments.com',
       ]),
     );
-    expect(readDirective(web, 'connect-src')).toHaveLength(10);
+    expect(readDirective(web, 'connect-src')).toHaveLength(11);
   });
 
   it('데스크탑 connect-src에는 데이터 API가 없다 (main 프로세스가 호출)', () => {
@@ -347,8 +348,14 @@ describe('CSP', () => {
     for (const policy of [buildContentSecurityPolicy(), buildWebContentSecurityPolicy()]) {
       expect(readDirective(policy, 'style-src')).toEqual(["'self'"]);
       expect(readDirective(policy, 'style-src-attr')).toEqual(["'unsafe-inline'"]);
-      expect(readDirective(policy, 'script-src')).toEqual(["'self'"]);
     }
+
+    // 웹은 토스 결제 SDK 스크립트 origin 하나만 더한다 (F14)
+    expect(readDirective(buildContentSecurityPolicy(), 'script-src')).toEqual(["'self'"]);
+    expect(readDirective(buildWebContentSecurityPolicy(), 'script-src')).toEqual([
+      "'self'",
+      'https://js.tosspayments.com',
+    ]);
 
     const dev = buildContentSecurityPolicy(['https://localhost:5173', 'wss://localhost:5173']);
 

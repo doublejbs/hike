@@ -168,3 +168,232 @@ npm run dist:mac   # = electron-vite build && electron-builder --mac
 4. "손상되었기 때문에 열 수 없습니다"가 뜨면(서명이 없는 Apple Silicon 앱을 내려받았을 때) 터미널에서 격리 속성을 지운 뒤 다시 연다: `xattr -dr com.apple.quarantine /Applications/Ridgeline.app`.
 
 한 번 허용하면 이후에는 그냥 열린다.
+
+## 9. 구독 결제 (토스페이먼츠 자동결제)
+
+Ridgeline Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 해 주지 않으므로, 갱신 청구는 Supabase Edge Function(`billing-renew`)을 pg_cron이 한 시간마다 불러서 한다. 서버 쪽 구성은 다음과 같다.
+
+| 구성 | 위치 |
+| --- | --- |
+| DB 스키마 (구독·결제·결제 고객, 계획 한도 3/200, service_role 전용 RPC) | `supabase/migrations/0002_Subscription.sql` |
+| Edge Function 6개 | `supabase/functions/billing-{prepare,confirm,cancel,resume,renew,webhook}/index.ts` (로직은 `supabase/functions/_shared/`) |
+| 함수별 JWT 검증 설정 | `supabase/config.toml` (모두 `verify_jwt = false`, 사용자 함수는 함수 안에서 JWT를 검증) |
+
+> 아래 Supabase 명령·SQL은 작성 시점의 Supabase 공식 문서(Edge Functions의 Secrets·Deploy·Function configuration·Scheduling, API keys)를 따랐다. 토스페이먼츠 개발자센터의 메뉴 이름과 일부 동작은 확인하지 못한 부분이 있어 **확인 필요**로 표시했다.
+
+### 9.1 토스페이먼츠 키 확인
+
+1. [토스페이먼츠 개발자센터](https://developers.tosspayments.com)에 로그인해 **API 키** 메뉴를 연다.
+2. 자동결제(빌링)는 결제위젯 키가 아니라 **API 개별 연동 키**를 쓴다. 테스트 환경의 두 값을 확인한다.
+   - 클라이언트 키 `test_ck_...` — 웹 번들에 들어가는 공개 값 (9.7)
+   - 시크릿 키 `test_sk_...` — **서버 비밀**. Edge Function 비밀(`TOSS_SECRET_KEY`)에만 넣는다. 저장소·`.env.local`·클라이언트·로그에 넣지 않는다.
+3. 계약 전에는 테스트 키로만 동작한다(실제 카드로 승인되지 않음). 라이브 키(`live_ck_`·`live_sk_`)는 9.8의 전제를 갖춘 뒤에 받는다.
+
+### 9.2 마이그레이션 적용
+
+`0001_Init.sql`을 적용한 상태에서 `supabase/migrations/0002_Subscription.sql`을 적용한다(2절과 같은 방법 — SQL Editor에 붙여 넣어 실행하거나 `npx supabase db push`). 여러 번 실행해도 결과가 같다.
+
+- 만드는 것: `public.subscriptions`, `public.payments`, `private.billing_customers`, `public.ridgeline_is_subscriber(uuid)`, 계획 한도 트리거(구독자 200·무료 3), 갱신·결제용 RPC `public.ridgeline_billing_*`(service_role만 실행 가능).
+- `private` 스키마는 Data API의 노출 스키마(Project Settings → Data API의 Exposed schemas)에 **추가하지 않는다**. 빌링키는 이 스키마에만 있고 Edge Function이 RPC로만 읽는다.
+- **주의**: `0001_Init.sql`을 다시 실행하면 계획 한도 트리거가 200 고정으로 돌아간다. 그 뒤에는 `0002_Subscription.sql`도 다시 실행한다.
+- 확인: Table Editor에서 `subscriptions`·`payments`에 RLS가 켜져 있고, 로그인한 사용자가 자기 행만 읽을 수 있는지(쓰기는 거부) 본다.
+
+### 9.3 함수 배포
+
+Supabase CLI로 로그인·연결(2절 방법 B)한 뒤 저장소 루트에서 배포한다. `supabase/config.toml`의 `verify_jwt` 설정이 함께 적용된다.
+
+```bash
+# 함수 디렉터리의 모든 함수 배포
+npx supabase functions deploy
+
+# 또는 하나씩
+for name in billing-prepare billing-confirm billing-cancel billing-resume billing-renew billing-webhook; do
+  npx supabase functions deploy "$name"
+done
+```
+
+- 함수는 `npm:@supabase/supabase-js@2`를 쓴다. 배포 시 Supabase가 번들링한다.
+- 함수 주소: `https://<프로젝트 ref>.supabase.co/functions/v1/<함수 이름>`.
+- `config.toml`을 쓰지 않는 배포 방식이라면 `billing-renew`·`billing-webhook`은 반드시 JWT 검증을 끈 상태여야 한다(대시보드 함수 설정의 "Enforce JWT verification" 등 — 메뉴 이름 **확인 필요**). 사용자 함수 4개는 켜져 있어도 함수 안 검증으로 동작하지만, 브라우저 preflight(OPTIONS)가 게이트웨이에서 막힐 수 있어 끄는 것을 기준으로 한다(**확인 필요**).
+
+### 9.4 함수 비밀 설정
+
+| 이름 | 값 |
+| --- | --- |
+| `TOSS_SECRET_KEY` | 토스 API 개별 연동 시크릿 키 (`test_sk_`·`live_sk_`) |
+| `TOSS_WEBHOOK_SECURITY_KEY` | 토스 웹훅 보안 키 (9.6) |
+| `BILLING_CRON_SECRET` | 크론 호출 비밀. 운영자가 만든 충분히 긴 무작위 문자열 (예: `openssl rand -base64 48`) |
+| `ALLOWED_ORIGINS` | CORS 허용 origin 쉼표 목록. **웹 origin만** 넣는다 — 웹 배포 주소·로컬 웹 개발 주소 (예: `https://ridgeline.example.app,https://localhost:5183`). 데스크탑 앱은 결제 함수를 부르지 않으므로(결제는 웹에서) 넣을 값이 없다. `Origin: null`(파일·샌드박스 문서)은 목록과 관계없이 거부한다 |
+
+`SUPABASE_URL`과 서비스 키(새 키 체계 `SUPABASE_SECRET_KEYS`, 기존 `SUPABASE_SERVICE_ROLE_KEY`)는 Supabase가 함수에 자동으로 주입하므로 설정하지 않는다(`SUPABASE_`로 시작하는 이름은 직접 설정할 수도 없다). 함수는 `SUPABASE_SECRET_KEYS`의 `default` 키를 먼저 쓰고, 없으면 `SUPABASE_SERVICE_ROLE_KEY`를 쓴다.
+
+값은 운영자가 직접 입력한다. 아래 `<...>` 자리에 실제 값을 넣는다.
+
+```bash
+npx supabase secrets set \
+  TOSS_SECRET_KEY='<토스 시크릿 키>' \
+  TOSS_WEBHOOK_SECURITY_KEY='<토스 웹훅 보안 키>' \
+  BILLING_CRON_SECRET='<무작위 크론 비밀>' \
+  ALLOWED_ORIGINS='<허용 origin 목록>'
+
+npx supabase secrets list   # 이름만 확인 (값은 표시되지 않는 해시)
+```
+
+- 명령줄 인자는 셸 기록에 남는다. 남기지 않으려면 저장소 **밖**에 임시 파일을 만들어 `npx supabase secrets set --env-file <파일 경로>`로 넣고 파일을 지운다. 저장소 안의 `.env*` 파일에 서버 비밀을 넣지 않는다.
+- 비밀이 비어 있으면: `TOSS_SECRET_KEY` 없음 → prepare·confirm은 503 `NOT_CONFIGURED`, renew는 아무것도 하지 않고 503. `BILLING_CRON_SECRET` 없음 → renew는 항상 401. `TOSS_WEBHOOK_SECURITY_KEY` 없음 → 웹훅은 항상 401.
+- 비밀을 바꾼 뒤 재배포는 필요 없다(**확인 필요** — 반영이 늦으면 함수를 다시 배포한다).
+
+### 9.5 갱신 스케줄러 (pg_cron + pg_net + Vault)
+
+`billing-renew`를 한 시간마다 부른다. 크론 비밀과 프로젝트 주소는 SQL에 직접 쓰지 않고 Vault에 넣어 두고 읽는다. 대시보드 **SQL Editor**에서 실행한다(값 자리는 운영자가 입력).
+
+```sql
+-- 1) 확장 (대시보드 Database → Extensions에서 켜도 된다)
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+-- 2) Vault에 비밀 저장 — 크론 비밀은 함수 비밀 BILLING_CRON_SECRET과 같은 값
+select vault.create_secret('https://<프로젝트 ref>.supabase.co', 'ridgeline_project_url');
+select vault.create_secret('<BILLING_CRON_SECRET과 같은 값>', 'ridgeline_billing_cron_secret');
+
+-- 3) 매시 5분에 billing-renew 호출
+select cron.schedule(
+  'ridgeline-billing-renew',
+  '5 * * * *',
+  $$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'ridgeline_project_url')
+      || '/functions/v1/billing-renew',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'ridgeline_billing_cron_secret')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 150000
+  ) as request_id;
+  $$
+);
+```
+
+- `billing-renew`는 `verify_jwt = false`라 Supabase 키 헤더가 필요 없다. 공식 문서 예시는 `apikey` 헤더에 secret 키를 보내지만, 이 함수는 크론 비밀 헤더로만 인증하므로 secret 키를 Vault·요청에 둘 필요가 없다.
+- 문서 주의 사항: 요청이 큐에서 기다리는 동안 DB에 로그인할 수 있는 역할은 헤더 값을 읽을 수 있다. 크론 비밀은 `billing-renew` 호출에만 쓰이므로(유출돼도 할 수 있는 일은 "지금 갱신 처리 실행") 피해 범위가 작다.
+- `timeout_milliseconds`: 함수는 한 번에 최대 50건을 처리하고 실행 시간 예산(약 60초)을 넘기면 남은 건을 다음 실행으로 넘긴다. 토스 호출 한 번의 제한 시간이 60초(토스 문서: 승인에 최대 60초)라 예산 끝에 시작한 청구까지 끝나도록 넉넉히 잡았다(pg_net의 허용 최대값 **확인 필요**). 중간에 끊겨 남은 `PENDING`은 다음 실행이 조회해 정리한다.
+- 확인: `select * from cron.job;`, 실행 기록 `select * from cron.job_run_details order by start_time desc limit 10;`, 응답 `select * from net._http_response order by created desc limit 10;`(응답 본문은 처리 건수 요약뿐이다).
+- 바꾸기: `select cron.unschedule('ridgeline-billing-renew');` 뒤 다시 등록. 크론 비밀을 바꾸면 함수 비밀과 Vault 값(`vault.update_secret`)을 함께 바꾼다.
+
+### 9.6 웹훅 등록
+
+1. 토스페이먼츠 개발자센터의 **웹훅** 메뉴에서 웹훅을 추가한다(메뉴 위치 **확인 필요**).
+   - URL: `https://<프로젝트 ref>.supabase.co/functions/v1/billing-webhook`
+   - 이벤트: `BILLING_DELETED`(빌링키 삭제). 자동결제 승인은 요청 안에서 끝나므로 결제 상태 이벤트는 필요 없다.
+2. 웹훅 **보안 키**를 확인해 함수 비밀 `TOSS_WEBHOOK_SECURITY_KEY`에 넣는다(보안 키를 어디서 발급·확인하는지 **확인 필요**).
+3. 함수는 `tosspayments-webhook-signature`(`v1:<서명>`)와 `tosspayments-webhook-transmission-time` 헤더로 원문 본문의 HMAC-SHA256 서명을 검증하고, 전송 시각이 5분 안일 때만 받는다. 서명이 틀리면 401. 토스 웹훅 문서에 따르면 토스가 지원하는 모든 웹훅 이벤트에 서명 헤더가 붙으므로 `BILLING_DELETED`도 이 검증을 거친다.
+4. 처리: 그 빌링키의 구독이 유효 기간 안이면 `CANCELED`(기간 끝까지 사용, 다음 청구 없음), 기간이 지났으면 `EXPIRED`로 바꾸고 저장된 빌링키를 지운다. 모르는 이벤트·빌링키는 200으로 무시한다.
+5. 그 계정에 결과 확인 전 결제(`PENDING`)가 있거나, 갱신 스케줄러가 그 구독을 처리 중이거나, 쓰기 충돌이 계속되면 **500**을 돌려준다. 토스가 웹훅을 다시 보내므로 PENDING이 정리된 뒤 반영된다.
+
+### 9.7 클라이언트 설정
+
+`.env.local`에 클라이언트 키를 넣고 다시 빌드한다(5절과 같은 방식).
+
+```dotenv
+VITE_TOSS_CLIENT_KEY=<test_ck_ 또는 live_ck_로 시작하는 API 개별 연동 클라이언트 키>
+```
+
+- 시크릿 키(`_sk_`·`_gsk_`)를 넣으면 build·dev가 실패한다. 없거나 형식이 다르면 구독 화면에 "결제가 아직 준비되지 않았습니다"가 보이고 다른 기능은 그대로 동작한다.
+- 웹 배포 주소와 로컬 웹 개발 주소를 함수 비밀 `ALLOWED_ORIGINS`에 넣어야 브라우저에서 함수를 부를 수 있다(9.4). 데스크탑 앱은 결제 함수를 부르지 않는다.
+
+### 9.8 실결제 전제 (코드 밖)
+
+실제 결제를 받으려면 다음이 먼저 필요하다. 그 전에는 테스트 키로만 운영한다.
+
+- 사업자등록, 통신판매업 신고
+- 토스페이먼츠 가맹 계약과 **자동결제(빌링) 계약 심사** — 자동결제는 별도 심사를 거쳐야 라이브 키로 쓸 수 있다
+- 사이트에 사업자 정보·이용약관·환불 규정 게시(`Terms.html`), 개인정보처리방침에 결제 처리 위탁(토스페이먼츠) 명시
+- 라이브 전환: 함수 비밀 `TOSS_SECRET_KEY`를 `live_sk_`로, 클라이언트 `VITE_TOSS_CLIENT_KEY`를 `live_ck_`로 바꾸고, 웹훅·보안 키를 라이브 환경 기준으로 다시 확인한다.
+
+### 9.9 운영 메모
+
+**구독 판정·상태 규칙** (서버 `RenewalDecision.ts`, DB `ridgeline_is_subscriber`, 클라이언트 `Entitlement.ts`가 같은 값을 쓴다 — `tests/BillingParity.test.ts`·`tests/BillingRenewal.test.ts`가 검사)
+
+| 상태 | 구독자로 보는 기간 |
+| --- | --- |
+| `ACTIVE` | 기간 끝 + 3시간 (`ACTIVE_RENEWAL_GRACE_MS` — 크론 간격·지연 동안 갱신 반영 여유) |
+| `CANCELED` | 기간 끝까지 (유예 없음) |
+| `PAST_DUE` | 기간 끝 + 4일 (`PAST_DUE_GRACE_MS` — 재시도 3회가 모두 이 안에서 끝남) |
+
+- 새 구독(prepare·confirm)은 구독자 판정이 아니라 행 상태로 정한다: 구독 없음·`EXPIRED`·기간이 끝난 `CANCELED`만 허용. `ACTIVE`·`PAST_DUE`는 유예가 지나도 `ALREADY_SUBSCRIBED`(갱신 스케줄러가 만료시키거나 사용자가 해지한 뒤 가능).
+
+**동시성 처리 방식**
+
+- 구독 행의 모든 쓰기는 `version` compare-and-set(`ridgeline_billing_write_subscription`)이다. 해지·재개·웹훅은 읽은 version이 바뀌었으면 다시 읽어 판단한다(최대 3번, 그래도 충돌이면 500 `UNKNOWN`). 그래서 "해지가 읽음 → 갱신이 반영 → 해지가 씀" 순서여도 갱신 결과(새 주기)를 덮어쓰지 않는다.
+- 갱신 스케줄러는 점유 토큰(`renewal_lease`)을 적은 행만 처리하고, 점유 중에는 해지·재개·웹훅 쓰기를 받지 않는다(500, 잠시 뒤 다시).
+- 첫 결제 `PENDING`이 있는 계정(기간이 끝난 해지 예약을 재구독 확정하는 중)은 갱신 점유 대상에서 빠지고, 만료 처리도 직전에 `PENDING`을 다시 확인해 있으면 건너뛴다. 만료 처리가 새 구독의 빌링키를 지우지 않게 하기 위함이다.
+- 첫 결제(`ridgeline_billing_claim_first_payment`)와 갱신 청구(`ridgeline_billing_claim_renewal_payment`)는 계정 단위 advisory 잠금 안에서 허용 조건·진행 중 결제 없음을 확인하고 `PENDING` 행을 넣는다. 탭 두 개에서 서로 다른 authKey로 확정해도 한 번만 청구된다.
+- 토스 호출은 제한 시간 60초, 빌링키 발급·청구에 주문번호 기반 `Idempotency-Key`(`issue-<orderId>`·`charge-<orderId>`)를 보낸다. 같은 키로 다시 보내면 토스가 첫 응답을 돌려주고(15일 유효), 첫 요청이 처리 중이면 409 `IDEMPOTENT_REQUEST_PROCESSING` → 결과 불명으로 다룬다.
+
+**구독은 바뀌었는데 결제가 안 닫힌 경우**: 갱신에서 구독 쓰기(다음 주기로 넘김·실패 반영) 뒤 결제 닫기가 DB 오류로 실패하면 결제가 `PENDING`으로 남는다. 다음 갱신 실행(10분 이상 지난 PENDING)이 구독의 청구 시각이 그 결제 생성 시각보다 뒤인 것(= 이미 반영됨, `isRenewalPaymentApplied`)을 보고, 토스 조회 결과대로 결제만 닫는다(`DONE`·`FAILED`·`NEEDS_REVIEW`). 주기를 한 번 더 넘기거나 실패를 두 번 세지 않고, 다음 청구 시각까지 기다리지 않으므로 해지·웹훅도 곧 풀린다. 첫 결제는 `isFirstPaymentApplied`가 같은 일을 한다.
+
+**결과 확인 중(UNKNOWN)**: 결제 승인 응답을 받지 못하면(타임아웃·토스 5xx) 결제 행이 `PENDING`으로 남고 사용자는 "알 수 없는 오류"를 본다. 다음 갱신 실행(10분 이상 지난 PENDING)이 주문번호로 토스에 조회해 승인됐으면 구독을 만들거나 다음 주기로 넘기고, 결제가 없거나 실패면 `FAILED`로 닫는다. 그동안 같은 계정의 새 결제·해지·웹훅 반영은 막힌다.
+
+**하루 시도 횟수**: 주문번호는 `rl_<사용자>_<주기 시작 날짜(KST)>_<시도 번호 0–9>`다. 같은 날짜 접두사로 10번을 다 쓰면
+
+- `billing-confirm`은 토스를 부르지 않고 402 `PAYMENT_FAILED`(로그 `confirm_claim_rejected`, code `ATTEMPTS_EXHAUSTED`). 다음 날(KST) 다시 시도할 수 있다.
+- `billing-renew`는 청구 없이 실패 1회로 센다(로그 `renewal_attempts_exhausted`) — `PAST_DUE`·24시간 뒤 재시도, 4번째면 `EXPIRED`.
+
+**운영자 확인 필요 결제 (`NEEDS_REVIEW`)**: 승인은 났지만 구독에 반영할 수 없는 결제다. 자동 환불하지 않는다. 함수 로그에 `payment_needs_review`(code = 사유, paymentId = `payments.id`)가 남는다.
+
+| 사유(`failure_code`) | 상황 | 자동 처리 |
+| --- | --- | --- |
+| `AMOUNT_MISMATCH` | 승인 금액이 그 결제의 요청 금액과 다름 | 빌링키 삭제(다음 청구는 토스 호출 없이 실패하므로 재청구 없음), 구독은 실패로 처리(갱신) 또는 만들지 않음(첫 결제) |
+| `SUBSCRIPTION_NOT_ACTIVE` | 갱신 승인을 확인했을 때 구독이 이미 해지·만료됨 | 없음 |
+| `INTERVAL_MISMATCH` | 남은 갱신 결제의 주기가 현재 구독과 다름 | 다음 주기로 넘긴다(이미 낸 돈으로 이용, 같은 주기 재청구 없음). 주기 차이 금액은 운영자가 정산 |
+| `SUBSCRIPTION_NOT_STARTABLE` | 첫 결제 승인을 반영하려 했는데 이미 다른 구독이 있음 | 없음 |
+
+SQL Editor에서 조회한다.
+
+```sql
+select id, order_id, kind, plan_interval, amount, payment_key, failure_code, approved_at, created_at
+from public.payments
+where status = 'NEEDS_REVIEW'
+order by created_at desc;
+```
+
+남은 갱신 결제의 금액은 그 결제를 만들 때의 금액과 승인 금액으로만 비교한다. 요금을 바꿔 배포한 뒤 남은 옛 금액 결제도 승인됐으면 정상 반영된다(재청구 없음).
+
+확인 뒤 토스페이먼츠 상점관리자에서 환불(결제 취소)하거나 구독을 수동으로 맞춘다. 처리한 행은 상태를 바꾸지 말고(감사 기록) 별도 메모로 관리한다.
+
+**계정 삭제 절차** (결제 기록은 남긴다)
+
+1. 그 계정에 `PENDING` 결제가 없는지 확인한다 — 있으면 다음 갱신 실행이 정리한 뒤 진행한다.
+   ```sql
+   select id, status from public.payments where user_id = '<사용자 uuid>' and status = 'PENDING';
+   ```
+2. 저장된 빌링키를 토스에서 삭제한다(상점관리자, 또는 시크릿 키로 `DELETE https://api.tosspayments.com/v1/billing/<빌링키>`). 빌링키는 SQL Editor에서만 조회하고 어디에도 기록하지 않는다.
+   ```sql
+   select billing_key from private.billing_customers where user_id = '<사용자 uuid>';
+   ```
+3. 결제 고객 행을 지운다(뒤따르는 `BILLING_DELETED` 웹훅은 모르는 빌링키로 무시된다).
+   ```sql
+   delete from private.billing_customers where user_id = '<사용자 uuid>';
+   ```
+4. 대시보드 Authentication → Users에서 사용자를 삭제한다. `subscriptions`는 함께 지워지고, `payments`는 `user_id`가 null이 된 채 남는다(전자상거래법상 대금결제 기록 보관). null 행은 RLS로 누구에게도 보이지 않는다.
+
+**기타**
+
+- **환불**은 자동화하지 않는다. 토스페이먼츠 상점관리자에서 처리한다.
+- 함수 로그(대시보드 Edge Functions → Logs)에는 이벤트 이름, 오류 코드, 결제 행 id(`payments.id`)만 남는다. 키·빌링키·authKey·customerKey·사용자 ID·주문번호는 남기지 않는다.
+- Edge Function 실행 시간 제한: `billing-confirm`은 토스 호출 두 번(각 최대 60초)이라 최악의 경우 2분을 넘길 수 있다. 요금제별 실행 시간 제한을 확인한다(**확인 필요**). 중간에 끊겨도 `PENDING`이 남아 갱신 실행이 조회 후 정리한다.
+
+### 9.10 적용 후 확인 체크리스트
+
+로컬에 Postgres·Deno·토스 실호출 환경이 없어 코드 검사(정적 검사·단위 테스트)로만 확인한 항목이다(8번은 메모리 저장소 테스트로만 확인). 테스트 환경에 처음 적용한 뒤 하나씩 확인한다.
+
+1. **마이그레이션**: `0002_Subscription.sql`을 새 DB와, 이미 한 번 적용한 DB에 다시 실행했을 때 둘 다 오류 없이 끝나고 같은 스키마가 되는지(`version` 열, `payments.user_id` nullable·`on delete set null`, 상태 check의 `NEEDS_REVIEW`).
+2. **선점 원자성**: SQL Editor 세션 두 개에서 같은 계정으로 `ridgeline_billing_claim_first_payment`를 동시에 호출(`begin;` 안에서 한쪽을 커밋 전까지 붙잡기)했을 때 `PENDING`이 한 건만 생기고 다른 쪽은 `PAYMENT_IN_PROGRESS`·`ALREADY_SUBSCRIBED`인지.
+3. **권한**: 로그인 사용자(authenticated) JWT로 `/rest/v1/rpc/ridgeline_billing_*`를 직접 호출하면 거부되는지, `ridgeline_is_subscriber(남의 uid)`가 `false`인지.
+4. **토스 연동(테스트 키)**: `Idempotency-Key` 헤더가 받아들여지는지(같은 키 재전송 시 첫 응답), 호출 제한 시간 60초, `GET /v1/payments/orders/{orderId}` 조회 응답 형식, 빌링키 삭제 뒤 `BILLING_DELETED` 웹훅이 오는지와 서명(`tosspayments-webhook-signature`)·전송 시각(`tosspayments-webhook-transmission-time`) 헤더 형식.
+5. **Deno 배포**: `npm:@supabase/supabase-js@2` 번들링, 서비스 키 환경 변수(`SUPABASE_SECRET_KEYS` JSON 형식·`SUPABASE_SERVICE_ROLE_KEY`) 읽기, 요금제의 함수 실행 시간 한도.
+6. **크론**: pg_net `timeout_milliseconds` 값이 허용되는지, `cron.job_run_details`·`net._http_response`에 매시 실행 기록과 200 응답이 남는지.
+7. **웹 CSP**: 실제 토스 결제창에서 CSP 위반이 없는지(`form-action 'none'`, 모바일 리디렉트 흐름, 카드사 이미지 등 `img-src`). 브라우저 개발자 도구 콘솔로 확인한다.
+8. **결제 닫기 실패 복구**: 갱신 청구 성공 직후 `ridgeline_billing_settle_payment`가 실패하도록 만든 뒤(예: 테스트 DB에서 그 함수의 execute 권한을 잠시 회수), 10분 뒤 다음 실행에서 결제만 `DONE`으로 닫히고 구독의 `cycle_index`·`version`이 다시 바뀌지 않는지, 그 뒤 해지가 되는지.
+9. **CORS**: supabase-js `functions.invoke`가 보내는 요청 헤더가 허용 헤더 목록(`authorization, x-client-info, apikey, content-type`)을 통과하는지(preflight가 204인지).

@@ -1,6 +1,9 @@
+import { BillingCheckoutMode } from '@shared/billing/BillingCheckoutMode';
+import { BillingErrorCode } from '@shared/billing/BillingErrorCode';
+import { BillingRequestError } from '@shared/billing/BillingRequestError';
 import { IpcChannel } from '@shared/ipc/IpcChannel';
 import type { HikeApi } from '@shared/ipc/HikeApi';
-import { buildPrivacyPolicyUrl } from '@shared/validation/PublicSiteUrl';
+import { buildPrivacyPolicyUrl, buildSubscribePageUrl, buildTermsUrl } from '@shared/validation/PublicSiteUrl';
 import { contextBridge, ipcRenderer } from 'electron';
 
 /** ipcRenderer.invoke가 붙이는 "Error invoking remote method '...': Error: " 접두사 */
@@ -31,6 +34,20 @@ const api: HikeApi = {
   openExternal: async (url) => invoke(IpcChannel.OPEN_EXTERNAL, url),
   // 빌드 시 정적 치환되는 값이라 IPC가 필요 없다
   getPrivacyPolicyUrl: () => buildPrivacyPolicyUrl(import.meta.env.VITE_PUBLIC_SITE_URL),
+  getTermsUrl: () => buildTermsUrl(import.meta.env.VITE_PUBLIC_SITE_URL),
+  // 결제창은 웹 origin이 필요해 앱 안에서 열지 않는다 — 웹 구독 화면을 시스템 브라우저로 연다
+  getBillingCheckout: () => {
+    const subscribePageUrl = buildSubscribePageUrl(import.meta.env.VITE_PUBLIC_SITE_URL);
+
+    return {
+      mode: BillingCheckoutMode.EXTERNAL_SITE,
+      isReady: subscribePageUrl !== null,
+      subscribePageUrl,
+    };
+  },
+  requestBillingAuth: async () => {
+    throw new BillingRequestError(BillingErrorCode.NOT_CONFIGURED);
+  },
   getOAuthRedirectUrl: async () => invoke(IpcChannel.GET_OAUTH_REDIRECT_URL),
   beginOAuth: async (authorizeUrl) => invoke(IpcChannel.BEGIN_OAUTH, authorizeUrl),
 };

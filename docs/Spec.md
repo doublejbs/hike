@@ -224,6 +224,138 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 - 클릭하면 기존 외부 링크 통로(`HikeApi.openExternal` — 데스크탑: 기본 브라우저, 웹: 새 탭)로 연다.
 - `buildPrivacyPolicyUrl(siteUrl)`(`src/shared/validation/PublicSiteUrl.ts`, 순수 함수): 앞뒤 공백을 무시하고, `https:`만, 사용자 정보·쿼리·해시가 있으면 null. 경로가 있으면 그 아래(`https://a.app/sub` → `https://a.app/sub/Privacy.html`), 비었거나 문자열이 아니면 null. 결과는 `validateHttpsUrl`(2048자 이하)을 통과해야 한다.
 
+### F14. 구독 결제 (토스페이먼츠 자동결제)
+
+무료로 쓰되 일부 기능은 구독자(Ridgeline Plus)에게만 연다. 결제는 토스페이먼츠 자동결제(빌링, API 개별 연동 키)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 돌려 주지 않으므로 갱신 청구는 서버(Supabase Edge Function + pg_cron)가 한다.
+
+**요금제**
+
+| 주기 | 금액(부가세 포함) | 주문명 |
+|---|---|---|
+| 월(`MONTH`) | 4,900원 | `Ridgeline Plus 월 구독` |
+| 연(`YEAR`) | 49,000원 | `Ridgeline Plus 연 구독` |
+
+금액의 기준은 서버다. 클라이언트는 표시용으로 같은 값을 갖고, 두 값이 같은지 테스트로 묶는다. 클라이언트가 보낸 금액은 쓰지 않는다(주기만 받는다).
+
+**무료와 구독의 차이**
+
+| 기능 | 무료 | 구독 |
+|---|---|---|
+| 서버에 저장하는 계획 수 | 3개 | 200개(기존 한도) |
+| 가상 등산(플라이스루) | 잠김 | 사용 |
+| 내보내기(GPX) | 잠김 | 사용 |
+| 기상·일조 분석 | 잠김 | 사용 |
+
+- 계획 수 제한은 서버(`plans` insert 트리거)가 지킨다. 무료 계정이 이미 3개를 넘게 갖고 있으면 지우지 않고 읽기·수정·삭제는 그대로 되며 새 저장만 거부한다(기존 `RIDGELINE_LIMIT_EXCEEDED`).
+- 나머지 세 기능은 공개 데이터를 클라이언트에서 계산하는 기능이라 서버가 막을 수 없다. 화면에서 잠그는 것까지만 한다(우회 가능함을 받아들인다).
+- 잠긴 기능 자리에는 "Plus 전용" 안내와 구독 버튼을 보여 준다. GPX 가져오기는 무료다.
+- 구독 상태를 아직 못 읽었거나 읽기에 실패하면 무료로 본다(잠금). 실패 시 다시 시도 버튼을 준다.
+
+**구독 상태**
+
+`SubscriptionStatus`: `ACTIVE`(정상) · `CANCELED`(해지 예약 — 기간 끝까지 사용) · `PAST_DUE`(갱신 결제 실패, 재시도 중) · `EXPIRED`(끝).
+
+- 구독자 판정(`resolveEntitlement(subscription, nowMs)`): `ACTIVE`이고 `now < currentPeriodEnd + 3시간`(갱신 청구 여유), `CANCELED`이고 `now < currentPeriodEnd`(유예 없음), 또는 `PAST_DUE`이고 `now < currentPeriodEnd + 4일(유예)`. 그 밖(구독 없음·`EXPIRED`·기간 지남)은 무료. 화면의 잠금은 혜택이 끝나는 시각에 다시 판정한다.
+- 클라이언트는 혜택이 끝나는 시각에 판정 시각을 맞춰 잠근 뒤 **구독 행을 다시 읽는다**(서버가 갱신했으면 다시 풀리고, 읽지 못하면 잠긴 채 둔다). `ACTIVE`는 그 전에 기간 끝 + 5분에 한 번 더 읽어 갱신된 행을 일찍 반영한다(여전히 낡았으면 유예 끝에 한 번 더 — 그 밖의 반복 요청은 없다). 타이머는 하나만 두고 계정 데이터를 지우면 정리한다(`SubscriptionService`).
+- 서버의 같은 판정은 SQL 함수 `public.ridgeline_is_subscriber(uuid)`가 한다(계획 한도 트리거가 쓴다).
+- 기간 계산(`computePeriodEnd(anchor, interval, cycleIndex)`): 첫 결제 시각(anchor)에서 `cycleIndex`번째 주기의 끝. KST 달력 기준으로 월/연을 더하고 그 달에 없는 날은 말일로 당긴다. 매번 직전 끝이 아니라 anchor에서 계산해 날짜가 밀리지 않게 한다(1/31 → 2/28 → 3/31).
+
+**결제 흐름 (웹)**
+
+1. 구독 화면에서 주기를 고르고 "구독하기" → `billing-prepare`(주기) 호출 → 서버가 계정의 `customerKey`(없으면 무작위 UUID 생성, 계정당 하나)를 돌려준다.
+2. 토스페이먼츠 JS SDK v2로 `payment({ customerKey }).requestBillingAuth({ method: 'CARD', successUrl, failUrl, customerEmail, customerName })`. `successUrl`/`failUrl`은 현재 origin + pathname에 `?billing=success|fail&interval=…`를 붙인 주소.
+3. 돌아오면(`parseBillingCallback`) 주소에서 결제 파라미터를 지우고(`authKey`가 기록·리퍼러에 남지 않게) `billing-confirm`(authKey, customerKey, interval) 호출.
+4. 서버: `customerKey`가 이 계정 것인지 확인 → 빌링키 발급(`POST /v1/billing/authorizations/issue`) → 첫 결제(`POST /v1/billing/{billingKey}`) → 성공하면 구독을 `ACTIVE`로, 기간을 anchor 기준 1주기로 기록. 결제가 실패하면 방금 발급한 빌링키를 지우고(`DELETE /v1/billing/{billingKey}`) 구독을 만들지 않는다.
+5. 클라이언트는 구독 상태를 다시 읽어 잠금을 푼다. 실패는 사유를 안내한다(사용자 취소 `PAY_PROCESS_CANCELED`는 오류로 보이지 않게 조용히 닫는다).
+
+구독 행이 `ACTIVE`·`PAST_DUE`이거나 기간이 남은 `CANCELED`인 계정의 `billing-prepare`·`billing-confirm`은 `ALREADY_SUBSCRIBED`로 거부한다(이중 결제 방지 — 유예가 지났어도 청구 대상인 동안은 먼저 해지). 구독 없음·`EXPIRED`·기간이 끝난 `CANCELED`만 새로 구독할 수 있고(`canStartSubscription`), 화면의 "구독하기"도 같은 조건일 때만 보인다.
+
+**결제 흐름 (데스크탑)**
+
+데스크탑은 구독 상태를 **읽기만** 하고 `billing-*` 함수를 하나도 부르지 않는다(패키지 앱은 `file://`이라 Origin이 `null`이어서 함수 CORS를 통과할 수 없다 — 결제 게이트웨이를 아예 주입하지 않는다). "구독 관리"는 현재 상태·다음 결제일/종료일을 보여 주고, 구독·해지·재개 버튼 대신 "웹에서 관리"(웹 버전의 구독 화면 `VITE_PUBLIC_SITE_URL` + `?subscribe=1`을 시스템 브라우저로 연다 — 웹에서 같은 계정으로 로그인해 구독·해지·재개)와 "구독 상태 새로 고침"만 둔다. 공개 주소가 없으면 버튼 대신 안내 문구를 보여 준다. 앱은 창이 다시 포커스를 받을 때(직전 읽기에서 30초 이상 지났을 때만)와 "구독 상태 새로 고침" 버튼으로 구독 상태를 다시 읽는다.
+
+웹은 시작 시(세션 확인 전) 주소의 결제 결과와 `subscribe=1`을 읽어 곧바로 지운다. `subscribe=1`은 로그인 리디렉션을 거쳐도 남도록 탭 단위 sessionStorage 표지로 옮기고, 로그인한 뒤 구독 화면을 연다. 결제 결과(authKey 포함)는 메모리에만 두고 복귀 시점에 로그인된 세션에서 `billing-confirm`을 한 번만 보낸다. 돌아왔을 때 로그인이 풀려 있으면 결과를 즉시 버리고(나중에 다른 계정으로 로그인해 확정되지 않게) 로그인 화면에 "로그인한 뒤 구독을 다시 진행해 주세요"를 안내한다. 결제 실패 주소의 `code`는 OAuth `code`보다 먼저 지워 교환을 시도하지 않는다.
+
+**해지·재개**
+
+- `billing-cancel`: `ACTIVE` → `CANCELED`. 기간 끝까지 쓰고 다음 청구를 하지 않는다. `PAST_DUE`에서 해지하면(유예와 관계없이 가능) 바로 `EXPIRED`로 끝내고 빌링키를 지운다 — 화면은 확인 문구("지금 해지하면 바로 구독이 끝나고 Plus 기능이 잠깁니다")와 완료 안내를 따로 둔다.
+- `billing-resume`: 기간이 남은 `CANCELED` → `ACTIVE`.
+- 환불은 이번 범위 밖이다(운영자가 토스페이먼츠 상점관리자에서 처리).
+
+**갱신 (서버 스케줄러)**
+
+pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 크론 비밀 값을 헤더로 보냄 — 값이 다르면 401). 함수는 처리 대상(`next_charge_at <= now`인 `ACTIVE`·`PAST_DUE`, 기간이 끝난 `CANCELED`)을 `ridgeline_billing_claim_renewals`로 한 번에 최대 50건 점유해 `decideRenewal`대로 처리한다. 점유는 `for update skip locked`로 고른 행에 이번 실행의 토큰(`renewal_lease`)과 만료 시각(`renewal_lease_until`)을 적는 방식이라, 함수 실행이 끝난 뒤에도 다른 실행이 같은 행을 다시 잡지 않는다(만료되면 다시 잡힌다). 점유 중인 행에는 해지·재개·웹훅의 쓰기를 받지 않고, 처리가 끝나면 `ridgeline_billing_release_renewal`로 점유를 푼다. 첫 결제(`FIRST`) `PENDING`이 있는 계정은 점유하지 않는다(재구독 확정 중인 빌링키를 만료 처리가 지우지 않게).
+
+- `CANCELED`이고 기간 끝남 → `EXPIRED`, 빌링키 삭제.
+- `ACTIVE`·`PAST_DUE`이고 청구 시각 도래 → 다음 주기 금액 청구.
+  - 성공 → `ACTIVE`, `cycleIndex + 1`, 기간 갱신, 재시도 횟수 0.
+  - 실패 → `PAST_DUE`, 재시도 횟수 +1, 다음 청구는 24시간 뒤. 재시도 3회까지 실패하면(총 4번 시도) `EXPIRED`, 빌링키 삭제.
+- 중복 청구 방지: 청구 전에 선점 RPC `ridgeline_billing_claim_renewal_payment`가 계정 단위 잠금(`pg_advisory_xact_lock('ridgeline.billing:<user_id>')`, 첫 결제 선점 `ridgeline_billing_claim_first_payment`와 같은 잠금) 안에서 ① 이 실행의 점유 토큰이 그대로인지 ② 그 계정에 `PENDING` 결제가 없는지 ③ 다음 시도 번호(0–9)를 확인하고 `PENDING` 행(`kind = RENEWAL`)을 넣는다. 결과는 `CLAIMED`·`LEASE_LOST`·`PAYMENT_IN_PROGRESS`·`ATTEMPTS_EXHAUSTED`이며 `CLAIMED`일 때만 청구한다. 계정당 `PENDING`은 부분 유일 인덱스(`payments_one_pending_per_user`)로도 하나로 묶인다.
+- `PENDING`이 남은 계정은 새 청구·만료 처리를 하지 않는다: 승인 응답을 못 받은 `PENDING`은 다음 실행에서 `orderId`로 결제를 조회해 결과를 반영(`ridgeline_billing_settle_payment`)한 뒤에만 다시 판단한다. 갱신(`RENEWAL`) `PENDING`이 있는 계정은 그 결과 반영에 점유 토큰이 필요해 점유는 하되 새 청구는 선점 단계에서 `PAYMENT_IN_PROGRESS`로 막힌다.
+- `orderId`: `rl_<userId 하이픈 제거 32자>_<주기 시작 yyyymmdd(KST)>_<시도 번호>` (6–64자, 영숫자·`-`·`_`·`=`).
+- 토스 호출 제한 시간은 호출당 60초(`DEFAULT_TOSS_TIMEOUT_MS`). 빌링키 발급·청구에는 주문번호 기반의 결정적 `Idempotency-Key`(`issue-<orderId>`·`charge-<orderId>`)를 붙여, 같은 주문을 다시 보내도 토스가 첫 응답을 돌려준다.
+
+**웹훅**
+
+`billing-webhook`은 `BILLING_DELETED`만 처리한다(자동결제 승인은 요청 안에서 끝나 `PAYMENT_STATUS_CHANGED`가 오지 않는다). `tosspayments-webhook-signature` 헤더의 `v1:` 값 중 하나가 `HMAC-SHA256("{본문}:{tosspayments-webhook-transmission-time}", 보안 키)`의 base64와 같고(상수 시간 비교) 전송 시각이 5분 안일 때만 받는다. 해당 빌링키의 구독이 `ACTIVE`·`PAST_DUE`면 다음 청구를 하지 않도록 기간이 남았을 때 `CANCELED`, 기간이 지났으면 `EXPIRED`로 바꾸고(`next_charge_at` 없음) 저장된 빌링키를 지운다. 그 계정에 `PENDING` 결제가 있거나 갱신 점유 중·쓰기 충돌(version 불일치)이면 500을 돌려 토스의 재전송을 기다린다. 모르는 이벤트·모르는 빌링키는 200으로 무시한다.
+
+**데이터 (마이그레이션 `0002_Subscription.sql`)**
+
+- `public.subscriptions`(user_id PK, plan_interval, status, anchor_at, cycle_index, current_period_start, current_period_end, next_charge_at, retry_count, card_issuer_code, card_number_masked, version, renewal_lease, renewal_lease_until, updated_at): 본인 행 `select`만(RLS). 쓰기 권한은 `authenticated`에 주지 않는다 — Edge Function이 service_role로만 쓴다(`ridgeline_billing_write_subscription`).
+  - `version`: 쓰기마다 +1. 모든 쓰기는 읽은 version을 기대값으로 넘겨 그대로일 때만 반영한다(compare-and-set). 다르면 다시 읽어 판단한다.
+  - `renewal_lease`·`renewal_lease_until`: 갱신 스케줄러의 점유 토큰과 만료 시각. 점유는 구독 상태가 아니라 version을 올리지 않는다.
+- `public.payments`(id, user_id, order_id unique, kind `FIRST|RENEWAL`, plan_interval, amount, status `PENDING|DONE|FAILED|NEEDS_REVIEW`, payment_key, approved_at, receipt_url, failure_code, created_at, updated_at): 본인 행 `select`만.
+  - `kind`·`plan_interval`: 남은 `PENDING`의 결과를 어디에 반영할지(첫 결제면 구독 생성, 갱신이면 다음 주기) 정한다.
+  - `NEEDS_REVIEW`: 승인은 났지만 구독에 반영할 수 없는 결제(운영자 확인).
+  - `user_id`는 nullable이며 계정 삭제 시 null로 둔다(`on delete set null`, 대금결제 기록 보관). null인 행은 RLS로 누구에게도 보이지 않는다.
+  - 계정당 `PENDING`은 하나뿐이다(부분 유일 인덱스 `payments_one_pending_per_user`, `where status = 'PENDING'`).
+- `private.billing_customers`(user_id PK, customer_key unique, billing_key): `private` 스키마, `anon`·`authenticated` 권한 없음. 빌링키는 클라이언트에 절대 내려보내지 않는다.
+- `plans_row_limit` 트리거: 구독자 200, 아니면 3.
+- pg_cron 작업 등록은 비밀 값이 필요해 마이그레이션에 넣지 않고 `docs/ServerSetup.md` 절차로 둔다.
+
+**Edge Function (`supabase/functions/`)**
+
+`billing-prepare`·`billing-confirm`·`billing-cancel`·`billing-resume`(로그인 JWT 필수, 사용자 식별은 검증된 JWT의 `sub`만), `billing-renew`(크론 비밀), `billing-webhook`(서명). 공용 코드는 `supabase/functions/_shared/`에 두고 런타임 중립(Web API만)으로 써서 vitest로 테스트한다: 토스 API 클라이언트(fetch 주입), 요금·기간·주문번호·갱신 판정, 웹훅 서명 검증, 입력 검증.
+
+- 서버 비밀: `TOSS_SECRET_KEY`(`test_sk_`/`live_sk_`), `TOSS_WEBHOOK_SECURITY_KEY`, `BILLING_CRON_SECRET`, `ALLOWED_ORIGINS`(CORS 허용 origin 쉼표 목록). Supabase 함수 비밀로만 두며 저장소·클라이언트·로그에 넣지 않는다. 토스 오류는 `code`만 기록한다.
+- CORS는 `ALLOWED_ORIGINS`에 있는 origin만 허용한다(웹 origin만 — 데스크탑은 함수를 부르지 않는다). 요청 본문은 4 KB 이하 JSON만 받는다.
+- 응답 오류는 `{ code }` 형태의 정해진 코드(`BillingErrorCode` enum)로만 내려보내고 클라이언트가 한글 문구로 바꾼다.
+
+**클라이언트 설정**
+
+- `VITE_TOSS_CLIENT_KEY`(`test_ck_`/`live_ck_` — API 개별 연동 클라이언트 키). 없거나 형식이 다르면 구독 화면에 "결제가 아직 준비되지 않았습니다"를 보여 주고 결제를 시작하지 않는다(앱의 다른 기능은 그대로). 시크릿 키(`_sk_`·`_gsk_`)가 들어 있으면 `CloudBuildGuard`와 같은 방식으로 build·dev를 실패시킨다.
+- CSP(웹): 토스 SDK 스크립트와 결제창에 필요한 origin만 추가한다 — `script-src`에 `https://js.tosspayments.com`, `frame-src`·`connect-src`에 `https://*.tosspayments.com`(토스 문서에 CSP 도메인 목록이 없어 와일드카드로 둔다 — 실제 결제창으로 확인 필요). 데스크탑 CSP에는 추가하지 않는다. Supabase Functions는 기존 Supabase origin에 포함된다.
+
+**구조**
+
+- `src/shared/billing/`: `PlanInterval`·`SubscriptionStatus`·`PaidFeature`·`BillingErrorCode`(enum, 파일별), `Subscription`(타입), `PlanIntervalGuard`, `BillingPricing`, `Entitlement`(구독자 판정·`canStartSubscription`·해지/재개 가능 여부), `BillingCallback`, `TossClientKey`(형식 검증), `BillingErrorMessage`.
+- `src/renderer/cloud/`: `SubscriptionRepository`(구독 행 읽기), `BillingGateway`(Edge Function 호출 포트)와 Supabase 구현(웹만 주입), `SubscriptionService`. `src/renderer/state/SubscriptionStore.ts`.
+- `src/renderer/ui/billing/`: `SubscriptionView.tsx`(대화상자 조립)·`SubscriptionManageView.tsx`(해지/재개, 데스크탑은 웹에서 관리)·`SubscriptionFooterView.tsx`(약관 링크), `PaidFeatureLockView.tsx`, `useSubscriptionState.ts`, `usePaidFeature.ts`.
+- `src/web/TossBillingAdapter.ts`(SDK 로드·`requestBillingAuth`), 데스크탑은 웹 구독 화면을 외부 링크로 연다(읽기 전용).
+- 공개 페이지 `src/web/public/Terms.html`(이용약관·환불 규정·사업자 정보 — 사업자 정보는 운영자가 채운다), `Privacy.html`에 결제 처리 위탁(토스페이먼츠) 추가. 구독 화면에 약관·처리방침 링크와 "매 주기 자동으로 결제됩니다" 고지를 둔다.
+
+**보완 규칙 (리뷰 반영 — 위 본문과 다르면 이 항목이 우선한다)**
+
+- 구독자 판정 유예: `ACTIVE`는 `now < currentPeriodEnd + 3시간`(갱신 청구가 처리될 여유 — 크론이 매시간 돌기 때문에 기간 끝 직후 정상 구독자가 잠기지 않게), `CANCELED`는 유예 없음, `PAST_DUE`는 `now < currentPeriodEnd + 4일`(하루 간격 재시도 3회가 모두 유예 안에서 끝나게). 클라이언트 `Entitlement`·서버 `isSubscriberState`·SQL `ridgeline_is_subscriber`가 같은 값을 쓴다.
+- 새 구독 허용 조건은 구독자 판정이 아니라 **행 상태**로 정한다: 구독 행이 `ACTIVE`·`PAST_DUE`이거나 기간이 남은 `CANCELED`이면 `billing-prepare`·`billing-confirm`을 `ALREADY_SUBSCRIBED`로 거부한다(유예가 지났어도 청구 대상인 동안은 재구독 불가 — 먼저 해지). 구독 없음·`EXPIRED`·기간이 끝난 `CANCELED`만 허용한다. 화면의 "구독하기" 노출도 같은 조건이다.
+- 해지는 `ACTIVE`·`PAST_DUE`면 유예와 관계없이 할 수 있다. `PAST_DUE` 해지는 바로 끝나므로 화면 문구를 따로 둔다("지금 바로 구독이 끝납니다").
+- confirm의 선점은 원자적이어야 한다: `PENDING` 선점과 "새 구독 허용 조건" 확인을 한 트랜잭션(계정 단위 잠금)에서 한다. 탭 두 개에서 서로 다른 authKey로 확정해도 한 번만 결제된다.
+- 구독 행의 모든 쓰기는 읽은 시점의 버전(`version` 열, 쓰기마다 +1)이 그대로일 때만 반영한다(compare-and-set). 버전이 다르면 다시 읽어 판단한다 — 해지·재개·웹훅이 방금 반영된 갱신 결과를 덮어쓰지 않는다. 기존의 강제 덮어쓰기 방식은 없앤다.
+- 갱신에서 남은 `PENDING`을 반영할 때는 그 결제의 주기가 현재 구독과 같은지, 승인 금액이 그 결제에 기록한 금액과 같은지 확인한다(현재 요금표와 비교하지 않는다 — 요금을 바꿔 배포해도 처리 중이던 결제는 결제 당시 금액으로 정상 반영한다). 주기가 다르면 같은 주기를 다시 청구하지 않도록 구독을 다음 주기로 넘기고 결제는 `NEEDS_REVIEW`로 둔다. 승인 금액이 다르면 실패로 반영하고 빌링키를 지운 뒤 결제는 `NEEDS_REVIEW`로 둔다.
+- 구독에는 이미 반영됐는데 닫히지 않은 `PENDING`(구독 쓰기 뒤 결제 닫기가 실패한 경우)은 다시 반영하지 않고 결제만 닫는다. 다음 청구 시각까지 기다리지 않고 다음 갱신 실행에서 정리한다.
+- 첫 결제 `PENDING`이 있는 계정은 갱신·만료 처리 대상으로 점유하지 않는다(재구독 중 새 빌링키가 만료 처리로 지워지지 않게). 만료 처리 직전에도 `PENDING`을 다시 확인한다.
+- 결제 상태에 `NEEDS_REVIEW`를 둔다: 승인은 났는데 구독에 반영할 수 없는 결제(금액 불일치, 구독이 이미 끝남·해지됨, 주기 불일치). 자동 환불은 하지 않고 운영자가 확인한다(로그 이벤트 `payment_needs_review`, `docs/ServerSetup.md`에 조회 SQL). 금액이 다른 승인은 실패로 닫지 않는다.
+- 웹훅 `BILLING_DELETED`: 그 계정에 `PENDING` 결제가 있으면 500을 돌려 토스의 재전송을 기다린다.
+- 결제 기록 보존: `payments.user_id`는 계정 삭제 시 지우지 않고 null로 둔다(`on delete set null`) — 전자상거래법상 대금결제 기록 보관. 계정 삭제 절차(빌링키 삭제 포함)는 `docs/ServerSetup.md`에 적는다.
+- 데스크탑은 구독 상태를 **읽기만** 한다. 구독·해지·재개는 모두 웹 구독 화면에서 한다(데스크탑의 "구독 관리"는 현재 상태를 보여 주고 "웹에서 관리" 버튼으로 `?subscribe=1` 주소를 연다). 패키지 앱은 `file://`이라 Origin이 `null`이어서 Edge Function을 부를 수 없기 때문이다. 따라서 CORS 허용 목록에는 웹 origin만 넣고, 데스크탑 클라이언트는 `billing-*` 함수를 호출하지 않는다.
+- 토스 호출 제한 시간은 confirm이 Edge Function 실행 한도(150초) 안에 끝나도록 호출당 60초로 한다. 토스가 멱등키 헤더를 문서로 지원하면 청구·발급에 쓴다.
+- 기기 계획 가져오기와 계획 한도 안내는 고정 200이 아니라 현재 권한의 한도(무료 3)를 쓴다.
+- 결제 확정(`billing-confirm`) 중에는 구독 대화상자를 닫을 수 없다(Esc·배경 클릭·닫기 버튼). 대화상자를 다시 열 때 지난 안내·오류는 지운다.
+
+**범위 밖**: 환불·부분 환불 자동화, 요금제 변경(월↔연)·일할 계산, 쿠폰·무료 체험, 계좌이체 자동결제, 영수증 메일, 결제 수단 변경(해지 후 재구독으로 대신), 앱 내 결제 내역 화면.
+
+**운영 전제(코드 밖)**: 실제 결제를 받으려면 사업자등록·통신판매업 신고, 토스페이먼츠 가입과 자동결제 계약 심사, 사이트의 사업자 정보·약관·환불 규정 게시가 필요하다. 계약 전에는 테스트 키로만 동작한다.
+
 ### F15. 배경 지도 (일반 지도·지명)
 
 위성영상만으로는 지명과 위치를 확인하기 어려워, 배경을 **일반 지도**(도로·수계·행정 경계·지명)로 바꿀 수 있게 하고 위성영상 위에도 지명을 겹쳐 보여 준다.
@@ -288,7 +420,11 @@ src/
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
     security/ContentSecurityPolicy.ts  # 데스크탑·웹 CSP
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
-    validation/PublicSiteUrl.ts        # 개인정보처리방침 주소 조립·검증 (F13)
+    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`?subscribe=1`) 주소 조립·검증 (F13·F14)
+    billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
+                              #   Subscription, PlanIntervalGuard, BillingPricing, Entitlement(판정·새 구독/해지/재개 조건),
+                              #   BillingCallback, CustomerKeyRule, TossClientKey,
+                              #   BillingErrorMessage, BillingCheckout(Mode)(결제 방식), BillingRequestError, SubscribeIntent
     util/                     # HedgedRequest, InFlightRegistry, KeyedSerialQueue, CacheFreshness, Sha256, Uuid,
                               #   TypeGuard, MathUtil, Color
   main/
@@ -307,10 +443,20 @@ src/
     cloud/                    # 서버 연동 (F12): CloudEnv, CloudClient(supabase-js 지연 로드), CloudGateway·AuthPort(포트)와 Supabase 구현,
                               #   AuthService, AccountController, AccountService, Cloud*Repository, CloudSession, SettingsSync,
                               #   FavoriteService, RecentService, DevicePlanImport, UserDataReset
-    service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등
-    state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore)
+                              #   구독 (F14): SubscriptionRepository(구독 행 읽기), BillingGateway(Edge Function 포트)·SupabaseBillingGateway
+                              #   (웹만 주입 — 데스크탑은 읽기 전용이라 결제 함수를 만들지 않는다), BillingFunction,
+                              #   BillingReturn(결제 복귀·subscribe 표지 수집, 로그아웃 상태 복귀는 즉시 폐기), SubscriptionService
+    service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등,
+                              #   FlythroughLauncher(가상 등산 시작 — 구독 확인), PlanLimitMessage(한도 문구 템플릿),
+                              #   PaidWeatherSync(기상 기능이 풀릴 때만 예보 요청 — ui/shell/usePaidWeatherSync가 시작·정리)
+    state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore)
     map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러
     ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
+                              #   billing/ (F14): SubscriptionView(구독 대화상자 조립)·SubscriptionStatusView·SubscriptionPlanPickerView·
+                              #   SubscriptionManageView(웹: 해지·재개, 데스크탑: 웹에서 관리)·SubscriptionFooterView(약관 링크),
+                              #   PaidFeatureLockView(Plus 전용 잠금), useSubscriptionState, usePaidFeature, useSubscriptionFocusRefresh,
+                              #   useDialogFocus, useCancelStepFocus(해지 확인 단계 포커스), SubscriptionDialogRule(닫기·포커스·노출 판단),
+                              #   SubscriptionDisplay(표시 문구)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터
@@ -318,9 +464,12 @@ src/
     WebHikeApi.ts             # 공용 게이트웨이 + 브라우저 어댑터 주입
     BrowserHttpAdapter.ts, ExternalLinkAdapter.ts, GpxFileAdapter.ts
     OAuthRedirectAdapter.ts   # 웹 로그인 리디렉션 (redirect URL = origin + pathname)
+    TossBillingAdapter.ts     # 토스페이먼츠 SDK v2 지연 로드·카드 자동결제 등록창 (F14)
+    public/                   # 빌드 루트로 복사: Privacy.html, Terms.html(이용약관 초안 — 사업자 정보·환불 규정은 운영자가 채움), vercel.json
     IndexedDbConnection.ts, DatabaseProvider.ts, StorageRetry.ts   # 연결 제공·재연결·용량 초과 재시도
     IndexedDbCache.ts, IndexedDbPlanRepository.ts, CacheRecord.ts
     MemoryCache.ts, MemoryPlanRepository.ts                        # IndexedDB를 쓸 수 없을 때
+supabase/                     # 서버 (F14): migrations/, functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
 build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13)
 tests/                        # vitest (node 환경 단위 테스트)
@@ -350,7 +499,10 @@ tests/                        # vitest (node 환경 단위 테스트)
 - `npm run dev`로 앱 실행 후 산 선택 → 경로 작성 → 프로파일 → 가상 등산까지 수동 확인.
 - 서버(F12): 환경 변수 없이 실행하면 설정 안내 화면만 보이는지 확인. `.env.local`을 채운 뒤 로그인 화면 → 공급자 로그인(데스크탑: 브라우저 대기 안내·취소, 웹: 페이지 이동 후 돌아와 주소에서 `code`가 지워짐) → 계획 저장·새로 고침 후 목록 유지 → 별 토글·최근 본 산 → 레이어 변경 후 다시 로그인해도 유지 → 기기 계획 가져오기 배너(가져오기·닫기) → 계정 메뉴 로그아웃 시 로그인 화면으로 돌아가고 다른 계정으로 로그인해도 이전 데이터가 보이지 않는지 확인.
 - 웹: `npm run dev:web`(또는 `npm run build:web` 후 `npm run preview:web`)를 https로 열어 산 선택 → 경로 작성 → 계획 저장 후 새로 고침해도 목록 유지 → GPX 내보내기·가져오기(취소 포함) → 외부 링크 새 탭까지 수동 확인.
+- 구독(F14, 토스 테스트 키 `test_ck_`·`test_sk_`와 `docs/ServerSetup.md`의 서버 설정으로): 무료 계정에서 가상 등산·GPX 내보내기·기상·일조가 "Plus 전용"으로 잠기고 계획 4개째 저장이 막혀 구독 화면이 열리는지 → 웹에서 월/연 구독(결제창 열림·취소 시 조용히 닫힘·실패 시 안내) → 성공 후 주소에서 `billing`·`authKey`가 지워지고 잠금이 풀리는지 → 결제 확정 중에는 Esc·배경 클릭·닫기 버튼으로 닫히지 않는지 → 해지(ACTIVE: 기간 끝까지 사용 안내, PAST_DUE: 바로 끝남 안내)·재개, 해지 확인 단계에서 포커스가 "계속 구독"으로 갔다가 돌아오는지 → 로그아웃 상태로 결제 복귀 시 로그인 화면 안내 → 데스크탑 "구독 관리"가 상태만 보여 주고(구독·해지·재개 버튼 없음) "웹에서 관리"가 웹 `?subscribe=1`을 브라우저로 열며(로그인 전이면 로그인 후 구독 화면) 앱으로 돌아와 포커스·새로 고침으로 상태가 바뀌는지, 데스크탑에서 `billing-*` 요청이 나가지 않는지 → 무료 계정에서 기상 예보 요청이 나가지 않고 구독하면 불러오는지 → `VITE_TOSS_CLIENT_KEY`가 없으면 "결제가 아직 준비되지 않았습니다", 시크릿 키면 build·dev가 실패하는지 → 웹 콘솔에 CSP 위반이 없는지 → `Terms.html`·`Privacy.html` 링크 확인.
+- 서버 적용 후 확인은 `docs/ServerSetup.md` 9절의 체크리스트(9.10 적용 후 확인 체크리스트)를 따른다.
 
 ## 9. 범위 밖 (이번 버전)
 
 오프라인 타일 팩, 국립공원 통제 구간 실시간 정보, 실시간·오프라인 동기화(F12 참고), 라이트 모드, 설치 패키지 서명.
+구독(F14): 환불·부분 환불 자동화, 요금제 변경(월↔연)·일할 계산, 쿠폰·무료 체험, 계좌이체 자동결제, 영수증 메일, 결제 수단 변경, 앱 내 결제 내역 화면, 데스크탑 앱 안 결제창, 유료 기능의 서버 측 강제(계획 수 한도 제외).

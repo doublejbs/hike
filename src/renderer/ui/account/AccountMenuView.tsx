@@ -4,7 +4,7 @@ import { useAccountMenuState } from './useAccountMenuState';
 
 const MENU_ID = 'account-menu';
 
-/** 타이틀바 오른쪽 계정 메뉴 (표시 이름 또는 이메일, 로그아웃) */
+/** 타이틀바 오른쪽 계정 메뉴 (표시 이름 또는 이메일, Plus 배지, 구독 관리, 로그아웃) */
 export const AccountMenuView = () => {
   const {
     isOpen,
@@ -12,12 +12,14 @@ export const AccountMenuView = () => {
     initial,
     email,
     displayName,
+    isSubscriber,
     containerRef,
     triggerRef,
-    firstItemRef,
+    setItemRef,
     handleToggle,
     handleTriggerKeyDown,
     handleMenuKeyDown,
+    handleOpenSubscription,
     handleSignOut,
   } = useAccountMenuState();
 
@@ -38,6 +40,11 @@ export const AccountMenuView = () => {
           {initial}
         </span>
         <span className="account-menu__label">{label}</span>
+        {isSubscriber ? (
+          <span className="plus-badge" title="Ridgeline Plus 구독 중">
+            Plus
+          </span>
+        ) : null}
         <IconView name={IconName.CHEVRON_DOWN} size={10} />
       </button>
       {isOpen ? (
@@ -54,7 +61,18 @@ export const AccountMenuView = () => {
             {!displayName && !email ? <div className="account-menu__name">{label}</div> : null}
           </div>
           <button
-            ref={firstItemRef}
+            ref={setItemRef(0)}
+            type="button"
+            role="menuitem"
+            className="account-menu__item"
+            onClick={handleOpenSubscription}
+          >
+            <IconView name={IconName.CARD} size={12} />
+            구독 관리
+            {isSubscriber ? <span className="plus-badge">Plus</span> : null}
+          </button>
+          <button
+            ref={setItemRef(1)}
             type="button"
             role="menuitem"
             className="account-menu__item"

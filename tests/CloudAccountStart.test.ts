@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BillingCheckoutMode } from '@shared/billing/BillingCheckoutMode';
 import { AuthProvider } from '@shared/cloud/AuthProvider';
 import type { AuthPort } from '@renderer/cloud/AuthPort';
 import { signInWithProvider, startAccount } from '@renderer/cloud/AccountService';
@@ -6,6 +7,9 @@ import { getCloudClient } from '@renderer/cloud/CloudClient';
 import { AccountStatus } from '@renderer/model/AccountStatus';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { flushPromises } from './CloudFakes';
+
+/** 웹 결제 방식 (AccountService가 결제 게이트웨이를 만들지 정할 때 읽는다) */
+const WEB_CHECKOUT = { mode: BillingCheckoutMode.IN_APP, isReady: false, subscribePageUrl: null };
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));
 vi.mock('@renderer/cloud/CloudEnv', () => ({
@@ -44,7 +48,7 @@ describe('AccountService — 시작 실패 후 재시도', () => {
     let isFirstRead = true;
 
     vi.stubGlobal('window', {
-      hike: { getOAuthRedirectUrl: vi.fn(), beginOAuth: vi.fn(() => new Promise(() => undefined)) },
+      hike: { getBillingCheckout: () => WEB_CHECKOUT, getOAuthRedirectUrl: vi.fn(), beginOAuth: vi.fn(() => new Promise(() => undefined)) },
       location: {
         get href(): string {
           if (isFirstRead) {

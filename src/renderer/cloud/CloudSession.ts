@@ -1,10 +1,12 @@
 import type { ClockPort } from '@shared/port/ClockPort';
 import { SYSTEM_CLOCK } from '@shared/port/SystemClock';
+import type { BillingGateway } from './BillingGateway';
 import type { CloudGateway } from './CloudGateway';
 import { CloudMountainRepository } from './CloudMountainRepository';
 import { CloudPlanLibrary } from './CloudPlanLibrary';
 import { CloudPlanRepository } from './CloudPlanRepository';
 import { CloudSettingsRepository } from './CloudSettingsRepository';
+import { SubscriptionRepository } from './SubscriptionRepository';
 
 /** 로그인한 계정 하나의 저장소 묶음. 계정이 바뀌면 새로 만든다 */
 export interface CloudSession {
@@ -13,17 +15,29 @@ export interface CloudSession {
   plans: CloudPlanLibrary;
   mountains: CloudMountainRepository;
   settings: CloudSettingsRepository;
+  /** 구독 상태 읽기 (subscriptions 본인 행) */
+  subscriptions: SubscriptionRepository;
+  /** 결제 Edge Function. 연결하지 않았으면(데스크탑) null — 결제 요청은 NOT_CONFIGURED */
+  billing: BillingGateway | null;
+}
+
+export interface CloudSessionOptions {
+  clock?: ClockPort;
+  /** 결제 Edge Function (웹만). 데스크탑은 주지 않는다 — 구독 상태를 읽기만 한다 */
+  billing?: BillingGateway | null;
 }
 
 export const createCloudSession = (
   userId: string,
   gateway: CloudGateway,
-  clock: ClockPort = SYSTEM_CLOCK,
+  { clock = SYSTEM_CLOCK, billing = null }: CloudSessionOptions = {},
 ): CloudSession => ({
   userId,
   plans: new CloudPlanLibrary({ repository: new CloudPlanRepository(gateway), clock }),
   mountains: new CloudMountainRepository(gateway),
   settings: new CloudSettingsRepository(gateway),
+  subscriptions: new SubscriptionRepository(gateway),
+  billing,
 });
 
 let activeSession: CloudSession | null = null;

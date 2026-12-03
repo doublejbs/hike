@@ -14,3 +14,6 @@ dist-web/
 # electron-builder 산출물 (DMG·.app)
 release/
 .vercel/
+
+# Supabase CLI 로컬 상태 (연결 정보·버전 캐시)
+supabase/.temp/

@@ -1,0 +1,358 @@
+import { describe, expect, it } from 'vitest';
+import { BillingErrorCode } from '@shared/billing/BillingErrorCode';
+import { normalizeBillingErrorCode, toBillingErrorMessage } from '@shared/billing/BillingErrorMessage';
+import {
+  MONTHLY_PRICE,
+  YEARLY_PRICE,
+  formatWon,
+  resolveOrderName,
+  resolvePrice,
+} from '@shared/billing/BillingPricing';
+import { isValidCustomerKey } from '@shared/billing/CustomerKeyRule';
+import {
+  ACTIVE_RENEWAL_GRACE_MS,
+  FREE_ENTITLEMENT,
+  FREE_PLAN_LIMIT,
+  PAST_DUE_GRACE_MS,
+  SUBSCRIBER_PLAN_LIMIT,
+  canCancelSubscription,
+  canResumeSubscription,
+  canStartSubscription,
+  canUseFeature,
+  resolveEntitlement,
+} from '@shared/billing/Entitlement';
+import { PaidFeature } from '@shared/billing/PaidFeature';
+import { PlanInterval } from '@shared/billing/PlanInterval';
+import { isPlanInterval } from '@shared/billing/PlanIntervalGuard';
+import type { Subscription } from '@shared/billing/Subscription';
+import { parseSubscriptionRow } from '@shared/billing/Subscription';
+import { SubscriptionStatus } from '@shared/billing/SubscriptionStatus';
+import { validateTossClientKey } from '@shared/billing/TossClientKey';
+import { TossClientKeyStatus } from '@shared/billing/TossClientKeyStatus';
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const PERIOD_START = '2026-01-01T00:00:00.000Z';
+const PERIOD_END = '2026-02-01T00:00:00.000Z';
+const END_MS = Date.parse(PERIOD_END);
+
+const createSubscription = (overrides: Partial<Subscription> = {}): Subscription => ({
+  planInterval: PlanInterval.MONTH,
+  status: SubscriptionStatus.ACTIVE,
+  currentPeriodStart: PERIOD_START,
+  currentPeriodEnd: PERIOD_END,
+  nextChargeAt: PERIOD_END,
+  cardIssuerCode: '61',
+  cardNumberMasked: '43301234****123*',
+  ...overrides,
+});
+
+describe('BillingPricing', () => {
+  it('월 4,900원·연 49,000원과 주문명을 돌려준다', () => {
+    expect(MONTHLY_PRICE).toBe(4900);
+    expect(YEARLY_PRICE).toBe(49000);
+    expect(resolvePrice(PlanInterval.MONTH)).toBe(4900);
+    expect(resolvePrice(PlanInterval.YEAR)).toBe(49000);
+    expect(resolveOrderName(PlanInterval.MONTH)).toBe('Ridgeline Plus 월 구독');
+    expect(resolveOrderName(PlanInterval.YEAR)).toBe('Ridgeline Plus 연 구독');
+  });
+
+  it('원화를 세 자리 쉼표로 표시한다', () => {
+    expect(formatWon(4900)).toBe('4,900원');
+    expect(formatWon(49000)).toBe('49,000원');
+    expect(formatWon(0)).toBe('0원');
+    expect(formatWon(999)).toBe('999원');
+    expect(formatWon(1234567)).toBe('1,234,567원');
+    expect(formatWon(-4900)).toBe('-4,900원');
+  });
+});
+
+describe('resolveEntitlement', () => {
+  it('구독이 없으면 무료다', () => {
+    expect(resolveEntitlement(null, END_MS - 1)).toEqual(FREE_ENTITLEMENT);
+    expect(FREE_ENTITLEMENT).toEqual({ isSubscriber: false, planLimit: FREE_PLAN_LIMIT, accessUntilMs: null });
+    expect(FREE_PLAN_LIMIT).toBe(3);
+    expect(SUBSCRIBER_PLAN_LIMIT).toBe(200);
+    expect(ACTIVE_RENEWAL_GRACE_MS).toBe(3 * HOUR_MS);
+    expect(PAST_DUE_GRACE_MS).toBe(4 * DAY_MS);
+  });
+
+  it('ACTIVE는 기간 끝 + 3시간(갱신 청구 여유)까지 구독자', () => {
+    const subscription = createSubscription();
+    const graceEnd = END_MS + ACTIVE_RENEWAL_GRACE_MS;
+
+    expect(resolveEntitlement(subscription, graceEnd - 1)).toEqual({
+      isSubscriber: true,
+      planLimit: SUBSCRIBER_PLAN_LIMIT,
+      accessUntilMs: graceEnd,
+    });
+    expect(resolveEntitlement(subscription, graceEnd).isSubscriber).toBe(false);
+    expect(resolveEntitlement(subscription, graceEnd).planLimit).toBe(FREE_PLAN_LIMIT);
+  });
+
+  it('CANCELED는 유예 없이 기간 끝 직전까지만 구독자', () => {
+    const subscription = createSubscription({ status: SubscriptionStatus.CANCELED, nextChargeAt: null });
+
+    expect(resolveEntitlement(subscription, END_MS - 1)).toEqual({
+      isSubscriber: true,
+      planLimit: SUBSCRIBER_PLAN_LIMIT,
+      accessUntilMs: END_MS,
+    });
+    expect(resolveEntitlement(subscription, END_MS).isSubscriber).toBe(false);
+  });
+
+  it('PAST_DUE는 기간 끝 + 4일 유예까지 구독자', () => {
+    const subscription = createSubscription({ status: SubscriptionStatus.PAST_DUE });
+    const graceEnd = END_MS + PAST_DUE_GRACE_MS;
+
+    expect(resolveEntitlement(subscription, graceEnd - 1)).toEqual({
+      isSubscriber: true,
+      planLimit: SUBSCRIBER_PLAN_LIMIT,
+      accessUntilMs: graceEnd,
+    });
+    expect(resolveEntitlement(subscription, graceEnd).isSubscriber).toBe(false);
+  });
+
+  it('EXPIRED는 기간이 남아도 무료', () => {
+    const subscription = createSubscription({ status: SubscriptionStatus.EXPIRED });
+
+    expect(resolveEntitlement(subscription, END_MS - DAY_MS).isSubscriber).toBe(false);
+  });
+
+  it('기간 끝 시각을 해석할 수 없으면 무료', () => {
+    const subscription = createSubscription({ currentPeriodEnd: 'not a date' });
+
+    expect(resolveEntitlement(subscription, 0).isSubscriber).toBe(false);
+  });
+
+  it('canUseFeature는 구독자에게만 유료 기능을 연다', () => {
+    const subscriber = resolveEntitlement(createSubscription(), END_MS - 1);
+    const free = resolveEntitlement(null, END_MS - 1);
+
+    for (const feature of Object.values(PaidFeature)) {
+      expect(canUseFeature(subscriber, feature)).toBe(true);
+      expect(canUseFeature(free, feature)).toBe(false);
+    }
+
+    expect(PaidFeature.EXTENDED_PLAN_LIMIT).toBe('EXTENDED_PLAN_LIMIT');
+  });
+});
+
+describe('구독 행 상태 규칙 (새 구독·해지·재개)', () => {
+  it('새 구독은 구독 없음·EXPIRED·기간이 끝난 CANCELED만 허용한다', () => {
+    expect(canStartSubscription(null, END_MS)).toBe(true);
+    expect(canStartSubscription(createSubscription({ status: SubscriptionStatus.EXPIRED }), END_MS - DAY_MS)).toBe(
+      true,
+    );
+
+    const canceled = createSubscription({ status: SubscriptionStatus.CANCELED, nextChargeAt: null });
+
+    expect(canStartSubscription(canceled, END_MS - 1)).toBe(false);
+    expect(canStartSubscription(canceled, END_MS)).toBe(true);
+  });
+
+  it('ACTIVE·PAST_DUE는 유예가 지나도(청구 대상인 동안) 새 구독을 허용하지 않는다', () => {
+    for (const status of [SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE]) {
+      const subscription = createSubscription({ status });
+
+      expect(canStartSubscription(subscription, END_MS - 1)).toBe(false);
+      expect(canStartSubscription(subscription, END_MS + 30 * DAY_MS)).toBe(false);
+    }
+  });
+
+  it('해지는 ACTIVE·PAST_DUE면 기간·유예와 관계없이, 재개는 기간이 남은 CANCELED만', () => {
+    expect(canCancelSubscription(createSubscription())).toBe(true);
+    expect(canCancelSubscription(createSubscription({ status: SubscriptionStatus.PAST_DUE }))).toBe(true);
+    expect(canCancelSubscription(createSubscription({ status: SubscriptionStatus.CANCELED }))).toBe(false);
+    expect(canCancelSubscription(null)).toBe(false);
+
+    const canceled = createSubscription({ status: SubscriptionStatus.CANCELED, nextChargeAt: null });
+
+    expect(canResumeSubscription(canceled, END_MS - 1)).toBe(true);
+    expect(canResumeSubscription(canceled, END_MS)).toBe(false);
+    expect(canResumeSubscription(createSubscription(), END_MS - 1)).toBe(false);
+    expect(canResumeSubscription(null, END_MS - 1)).toBe(false);
+  });
+});
+
+describe('isPlanInterval', () => {
+  it('MONTH·YEAR 문자열만 통과한다', () => {
+    expect(isPlanInterval('MONTH')).toBe(true);
+    expect(isPlanInterval('YEAR')).toBe(true);
+
+    for (const value of ['month', 'WEEK', '', null, undefined, 1, {}]) {
+      expect(isPlanInterval(value)).toBe(false);
+    }
+  });
+});
+
+describe('parseSubscriptionRow', () => {
+  const row = {
+    user_id: '7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f10',
+    plan_interval: 'YEAR',
+    status: 'PAST_DUE',
+    anchor_at: '2026-01-01T00:00:00+00:00',
+    cycle_index: 0,
+    current_period_start: '2026-01-01T00:00:00+00:00',
+    current_period_end: '2027-01-01T00:00:00+00:00',
+    next_charge_at: '2027-01-02T00:00:00+00:00',
+    retry_count: 1,
+    card_issuer_code: '61',
+    card_number_masked: '43301234****123*',
+    updated_at: '2027-01-01T00:00:00+00:00',
+  };
+
+  it('DB 행을 Subscription으로 바꾸고 시각은 ISO로 정규화한다', () => {
+    expect(parseSubscriptionRow(row)).toEqual({
+      planInterval: PlanInterval.YEAR,
+      status: SubscriptionStatus.PAST_DUE,
+      currentPeriodStart: '2026-01-01T00:00:00.000Z',
+      currentPeriodEnd: '2027-01-01T00:00:00.000Z',
+      nextChargeAt: '2027-01-02T00:00:00.000Z',
+      cardIssuerCode: '61',
+      cardNumberMasked: '43301234****123*',
+    });
+  });
+
+  it('null 가능 열이 null이거나 잘못되면 null로 둔다', () => {
+    const parsed = parseSubscriptionRow({
+      ...row,
+      next_charge_at: null,
+      card_issuer_code: null,
+      card_number_masked: 12,
+    });
+
+    expect(parsed?.nextChargeAt).toBeNull();
+    expect(parsed?.cardIssuerCode).toBeNull();
+    expect(parsed?.cardNumberMasked).toBeNull();
+  });
+
+  it.each([
+    null,
+    'row',
+    [],
+    { ...row, plan_interval: 'WEEK' },
+    { ...row, status: 'active' },
+    { ...row, current_period_start: 'yesterday' },
+    { ...row, current_period_end: null },
+    { ...row, current_period_end: 1767225600000 },
+    { ...row, current_period_end: '2025-12-31T00:00:00+00:00' },
+    { ...row, next_charge_at: 'soon' },
+  ])('필수 값이 잘못된 행은 null: %#', (value) => {
+    expect(parseSubscriptionRow(value)).toBeNull();
+  });
+});
+
+describe('isValidCustomerKey', () => {
+  it.each([
+    '7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f10',
+    'a'.repeat(22),
+    'A'.repeat(50),
+    'user.name@example_com-key=1',
+  ])('허용: %s', (key) => {
+    expect(isValidCustomerKey(key)).toBe(true);
+  });
+
+  it.each([
+    'a'.repeat(21),
+    'a'.repeat(51),
+    '',
+    'abcdefghijklmnopqrstuv w',
+    'abcdefghijklmnopqrstu/',
+    'abcdefghijklmnopqrstu가',
+    'abcdefghijklmnopqrstu\n',
+  ])('거부: %j', (key) => {
+    expect(isValidCustomerKey(key)).toBe(false);
+  });
+
+  it('문자열이 아니면 거부한다', () => {
+    expect(isValidCustomerKey(undefined as unknown as string)).toBe(false);
+  });
+});
+
+describe('validateTossClientKey', () => {
+  it.each(['test_ck_ABCDEFGH1234567890', 'live_ck_abcdefghijklmnop12', ` test_ck_${'A'.repeat(192)}\n`])(
+    '허용: %s',
+    (key) => {
+      expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.OK);
+    },
+  );
+
+  it.each([undefined, null, '', '   '])('비면 MISSING: %j', (key) => {
+    expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.MISSING);
+  });
+
+  it.each([
+    'test_gck_ABCDEFGH1234567890',
+    'live_gck_ABCDEFGH1234567890',
+    'test_ck_short',
+    `test_ck_${'A'.repeat(193)}`,
+    'prod_ck_ABCDEFGH1234567890',
+    'test_ck_ABCDEFGH-1234567890',
+    'test_ck_ABCDEFGH 1234567890',
+    '"test_ck_ABCDEFGH1234567890"',
+  ])('형식이 다르면 INVALID: %s', (key) => {
+    expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.INVALID);
+  });
+
+  it.each([
+    'test_sk_ABCDEFGH1234567890',
+    'live_sk_ABCDEFGH1234567890',
+    'test_gsk_ABCDEFGH1234567890',
+    'live_gsk_ABCDEFGH1234567890',
+    'Bearer test_sk_x',
+    'x_sk_',
+    `test_ck_ABCDEFGH1234567890,live_sk_ABCDEFGH1234567890`,
+  ])('시크릿 키가 들어 있으면 형식과 무관하게 SECRET_KEY: %s', (key) => {
+    expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.SECRET_KEY);
+  });
+
+  it('결과에 키 값을 담지 않는다', () => {
+    const result = validateTossClientKey('test_sk_ABCDEFGH1234567890');
+
+    expect(JSON.stringify(result)).not.toContain('ABCDEFGH');
+  });
+});
+
+describe('BillingErrorMessage', () => {
+  it('모든 코드에 존댓말 문구가 있고 사용자 취소만 null이다', () => {
+    for (const code of Object.values(BillingErrorCode)) {
+      const message = toBillingErrorMessage(code);
+
+      if (code === BillingErrorCode.USER_CANCELED) {
+        expect(message).toBeNull();
+      } else {
+        expect(message).toMatch(/(니다|세요)\.$/);
+      }
+    }
+  });
+
+  it('필수 코드를 모두 갖는다', () => {
+    expect(Object.values(BillingErrorCode)).toEqual(
+      expect.arrayContaining([
+        'ALREADY_SUBSCRIBED',
+        'NOT_SUBSCRIBED',
+        'INVALID_REQUEST',
+        'INVALID_CALLBACK',
+        'CUSTOMER_KEY_MISMATCH',
+        'CARD_REJECTED',
+        'PAYMENT_FAILED',
+        'USER_CANCELED',
+        'NOT_CONFIGURED',
+        'UNAUTHORIZED',
+        'NETWORK',
+        'UNKNOWN',
+      ]),
+    );
+  });
+
+  it('알 수 없는 값은 UNKNOWN으로 정규화한다', () => {
+    expect(normalizeBillingErrorCode('CARD_REJECTED')).toBe(BillingErrorCode.CARD_REJECTED);
+    expect(normalizeBillingErrorCode('card_rejected')).toBe(BillingErrorCode.UNKNOWN);
+    expect(normalizeBillingErrorCode('REJECT_CARD_COMPANY')).toBe(BillingErrorCode.UNKNOWN);
+    expect(normalizeBillingErrorCode('toString')).toBe(BillingErrorCode.UNKNOWN);
+    expect(normalizeBillingErrorCode(undefined)).toBe(BillingErrorCode.UNKNOWN);
+    expect(normalizeBillingErrorCode(42)).toBe(BillingErrorCode.UNKNOWN);
+    expect(normalizeBillingErrorCode({ code: 'NETWORK' })).toBe(BillingErrorCode.UNKNOWN);
+  });
+});

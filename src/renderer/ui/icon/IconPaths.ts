@@ -95,4 +95,6 @@ export const ICON_PATHS: Record<IconName, IconStroke[]> = {
   [IconName.STAR]: [{ d: STAR_OUTLINE }],
   [IconName.STAR_FILLED]: [{ d: STAR_OUTLINE, fill: true }],
   [IconName.LOG_OUT]: [{ d: 'M6.5 2.5 H3 V13.5 H6.5 M10 5 L13 8 L10 11 M13 8 H6' }],
+  [IconName.LOCK]: [{ d: 'M3.5 7.5 H12.5 V13.5 H3.5 Z M5.5 7.5 V5.5 A2.5 2.5 0 0 1 10.5 5.5 V7.5' }],
+  [IconName.CARD]: [{ d: 'M2 4 H14 V12 H2 Z M2 6.5 H14 M4 9.8 H7' }],
 };

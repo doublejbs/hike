@@ -1,18 +1,21 @@
 import type { ChangeEvent } from 'react';
 import { useMemo } from 'react';
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import { rateDifficulty } from '@shared/domain/route/DifficultyRater';
 import { planDaylight } from '@shared/domain/sun/DaylightPlanner';
+import { startFlythrough } from '@renderer/service/FlythroughLauncher';
 import { setEditing } from '@renderer/service/RouteService';
 import { useExploreStore } from '@renderer/state/ExploreStore';
-import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
+import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { fromLocalInputValue, toLocalInputValue } from '@renderer/util/DateInput';
 
 export const useRouteTabState = () => {
   const mountain = useExploreStore((state) => state.mountain);
   const hasGraph = useExploreStore((state) => (state.graph?.nodes.size ?? 0) > 0);
   const route = useRouteStore();
-  const enterFlythrough = useFlythroughStore((state) => state.enter);
+  const { isAvailable: canUseFlythrough } = usePaidFeature(PaidFeature.FLYTHROUGH);
+  const { isAvailable: canUseWeather } = usePaidFeature(PaidFeature.WEATHER);
   const { stats, maxSacScale, departure } = route;
 
   const difficulty = useMemo(
@@ -51,9 +54,7 @@ export const useRouteTabState = () => {
   };
 
   const handleStartFlythrough = () => {
-    setEditing(false);
-    enterFlythrough(0);
-    useFlythroughStore.getState().setPlaying(true);
+    startFlythrough();
   };
 
   return {
@@ -62,6 +63,8 @@ export const useRouteTabState = () => {
     route,
     difficulty,
     daylight,
+    canUseFlythrough,
+    canUseWeather,
     departureInput: toLocalInputValue(departure),
     handleNameChange,
     handleMemoChange,

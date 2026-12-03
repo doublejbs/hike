@@ -1,5 +1,7 @@
 import type { MouseEvent, PointerEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
+import { PaidFeature } from '@shared/billing/PaidFeature';
+import { isFeatureAvailable } from '@renderer/cloud/SubscriptionService';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useUiStore } from '@renderer/state/UiStore';
@@ -57,7 +59,8 @@ export const useProfileChartState = () => {
 
     if (flythrough.isActive) {
       flythrough.setDistance(distance);
-    } else {
+    } else if (isFeatureAvailable(PaidFeature.FLYTHROUGH)) {
+      // 새로 시작할 때만 구독을 확인한다 (실행 중인 가상 등산의 이동은 막지 않는다). 잠겨 있으면 차트 클릭은 아무것도 하지 않는다
       flythrough.enter(distance);
     }
   };

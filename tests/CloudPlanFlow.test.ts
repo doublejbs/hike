@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PlanInterval } from '@shared/billing/PlanInterval';
+import { SubscriptionStatus } from '@shared/billing/SubscriptionStatus';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import type { Mountain } from '@shared/model/Mountain';
 import { createCloudSession, setActiveCloudSession } from '@renderer/cloud/CloudSession';
 import { CloudTable } from '@renderer/cloud/CloudTable';
 import { resetUserData } from '@renderer/cloud/UserDataReset';
 import { LoadState } from '@renderer/model/LoadState';
+import { SubscriptionNotice } from '@renderer/model/SubscriptionNotice';
 import { ToastLevel } from '@renderer/model/ToastLevel';
+import { FREE_PLAN_LIMIT_MESSAGE } from '@renderer/service/PlanLimitMessage';
 import { analyzeRoute } from '@renderer/service/RouteService';
 import {
   deletePlan,
@@ -17,7 +21,9 @@ import {
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
+import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { clearToasts, showToast } from '@renderer/state/ToastStore';
+import { describeSubscriptionNotice } from '@renderer/ui/billing/SubscriptionDisplay';
 import { at, createFakeGateway, createMountainFixture, createPlanFixture, flushPromises } from './CloudFakes';
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));
@@ -98,13 +104,41 @@ describe('PlanService — 계정 계획 흐름', () => {
     expect(usePlanStore.getState().plans.map((plan) => plan.id)).toEqual(['a']);
   });
 
-  it('저장이 개수 한도로 거부되면 분류에 맞는 안내를 보여준다', async () => {
+  it('구독자의 저장이 개수 한도로 거부되면 분류에 맞는 안내를 보여준다', async () => {
+    useSubscriptionStore.getState().setLoaded(
+      {
+        planInterval: PlanInterval.MONTH,
+        status: SubscriptionStatus.ACTIVE,
+        currentPeriodStart: '2026-01-01T00:00:00.000Z',
+        currentPeriodEnd: '2999-01-01T00:00:00.000Z',
+        nextChargeAt: null,
+        cardIssuerCode: null,
+        cardNumberMasked: null,
+      },
+      Date.now(),
+    );
     prepareRoute(createMountainFixture('bukhan'));
     fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);
 
     await saveCurrentPlan();
 
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('개수'), ToastLevel.DANGER);
+    expect(useSubscriptionStore.getState().isDialogOpen).toBe(false);
+  });
+
+  it('무료 계정의 저장이 개수 한도로 거부되면 무료 한도 안내와 구독 화면을 연다', async () => {
+    prepareRoute(createMountainFixture('bukhan'));
+    fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);
+
+    await saveCurrentPlan();
+
+    // 오버레이 뒤에 깔리는 토스트는 띄우지 않고 대화상자 안내만 (문구는 PLAN_LIMIT 안내 = FREE_PLAN_LIMIT_MESSAGE)
+    expect(showToast).not.toHaveBeenCalled();
+    expect(describeSubscriptionNotice(SubscriptionNotice.PLAN_LIMIT)).toBe(FREE_PLAN_LIMIT_MESSAGE);
+    expect(useSubscriptionStore.getState()).toMatchObject({
+      isDialogOpen: true,
+      notice: SubscriptionNotice.PLAN_LIMIT,
+    });
   });
 
   it('저장 중 계정이 바뀌면 경로 메타·토스트를 건드리지 않는다', async () => {

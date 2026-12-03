@@ -13,10 +13,14 @@ import {
 } from '@renderer/cloud/DevicePlanImport';
 import { resetUserData } from '@renderer/cloud/UserDataReset';
 import { DeviceImportStatus } from '@renderer/model/DeviceImportStatus';
+import { LoadState } from '@renderer/model/LoadState';
+import { SubscriptionNotice } from '@renderer/model/SubscriptionNotice';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { useDeviceImportStore } from '@renderer/state/DeviceImportStore';
+import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { at, createFakeGateway, createPlanFixture, flushPromises } from './CloudFakes';
+import { createSubscriptionRow } from './SubscriptionFakes';
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));
 
@@ -185,7 +189,9 @@ describe('기기 계획 가져오기', () => {
     expect(fake.calls.filter((call) => call.operation === 'upsert')).toHaveLength(0);
   });
 
-  it('서버의 깨진 행도 개수 한도에 넣어 계산한다', async () => {
+  it('서버의 깨진 행도 개수 한도에 넣어 계산한다 (구독자 200개)', async () => {
+    fake.setRows(CloudTable.SUBSCRIPTIONS, [createSubscriptionRow()]);
+
     const rows = Array.from({ length: 199 }, (_, index) => ({
       id: `broken-${index}`,
       data: { id: `broken-${index}` },
@@ -232,7 +238,9 @@ describe('기기 계획 가져오기', () => {
     expect(message).not.toContain('오류');
   });
 
-  it('하나도 올리지 못하면 플래그를 남기지 않는다', async () => {
+  it('하나도 올리지 못하면 플래그를 남기지 않는다 (구독자: 개수 한도 안내 토스트)', async () => {
+    fake.setRows(CloudTable.SUBSCRIPTIONS, [createSubscriptionRow()]);
+
     const dependencies = createDependencies([createPlanFixture('a')]);
 
     await checkDevicePlanImport(dependencies);
@@ -242,6 +250,154 @@ describe('기기 계획 가져오기', () => {
     expect(storage.getItem(toDeviceImportFlagKey('user-1'))).toBeNull();
     expect(useDeviceImportStore.getState().status).toBe(DeviceImportStatus.OFFERED);
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('개수'), ToastLevel.DANGER);
+    expect(useSubscriptionStore.getState().isDialogOpen).toBe(false);
+  });
+
+  it('무료 계정이 서버 개수 한도로 거부되면 토스트 대신 무료 한도 안내와 구독 화면', async () => {
+    const dependencies = createDependencies([createPlanFixture('a')]);
+
+    await checkDevicePlanImport(dependencies);
+    fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);
+    await importDevicePlans(async () => undefined, dependencies);
+
+    expect(showToast).not.toHaveBeenCalled();
+    expect(useSubscriptionStore.getState()).toMatchObject({
+      isDialogOpen: true,
+      notice: SubscriptionNotice.PLAN_LIMIT,
+    });
+  });
+
+  it('무료 계정은 현재 권한의 한도(3개)로 고르고 안내한다', async () => {
+    fake.setRows(
+      CloudTable.PLANS,
+      ['r1', 'r2'].map((id) => ({ id, data: createPlanFixture(id, at(1)), updated_at: at(1) })),
+    );
+
+    const dependencies = createDependencies([createPlanFixture('a', at(5)), createPlanFixture('b', at(4))]);
+
+    await checkDevicePlanImport(dependencies);
+    await importDevicePlans(async () => undefined, dependencies);
+
+    const uploaded = fake.calls
+      .filter((call) => call.operation === 'upsert')
+      .flatMap((call) => call.payload.rows as Array<{ id: string }>);
+
+    expect(uploaded.map((row) => row.id)).toEqual(['a']);
+    expect(vi.mocked(showToast).mock.calls[0]?.[0]).toContain('개수 한도 3개 초과');
+  });
+
+  describe('구독 상태를 읽지 못했을 때 (ERROR)', () => {
+    let subscriptionReads = 0;
+
+    /** 구독 행 읽기를 failCount번 실패시킨다 (계획 목록 읽기는 그대로). 구독 행 읽기 횟수를 센다 */
+    const failSubscriptionReads = (failCount: number) => {
+      const originalSelect = fake.gateway.selectRows;
+      let remaining = failCount;
+
+      subscriptionReads = 0;
+      fake.gateway.selectRows = async (table, ...rest) => {
+        if (table === CloudTable.SUBSCRIPTIONS) {
+          subscriptionReads += 1;
+        }
+
+        if (table === CloudTable.SUBSCRIPTIONS && remaining > 0) {
+          remaining -= 1;
+          throw new CloudRequestError(CloudErrorKind.NETWORK);
+        }
+
+        return originalSelect(table, ...rest);
+      };
+    };
+
+    const readSubscriptionReads = () => subscriptionReads;
+
+    it('서버가 한도로 거부하면 권한을 다시 읽어, 무료면 무료 한도 안내와 구독 화면 (200개라고 안내하지 않는다)', async () => {
+      failSubscriptionReads(1);
+
+      const dependencies = createDependencies([createPlanFixture('a')]);
+
+      await checkDevicePlanImport(dependencies);
+
+      expect(useSubscriptionStore.getState().loadState).toBe(LoadState.ERROR);
+
+      fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);
+      await importDevicePlans(async () => undefined, dependencies);
+
+      expect(readSubscriptionReads()).toBe(2);
+      expect(showToast).not.toHaveBeenCalled();
+      expect(useSubscriptionStore.getState()).toMatchObject({
+        isDialogOpen: true,
+        notice: SubscriptionNotice.PLAN_LIMIT,
+      });
+    });
+
+    it('다시 읽기도 실패하면 숫자를 단정하지 않고 한도에 걸린 사실만 알린다', async () => {
+      failSubscriptionReads(2);
+
+      const dependencies = createDependencies([createPlanFixture('a')]);
+
+      await checkDevicePlanImport(dependencies);
+      fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);
+      await importDevicePlans(async () => undefined, dependencies);
+
+      const message = vi.mocked(showToast).mock.calls[0]?.[0] ?? '';
+
+      expect(message).toContain('개수를 넘었습니다');
+      expect(message).not.toMatch(/\d+개/);
+      expect(useSubscriptionStore.getState().isDialogOpen).toBe(false);
+    });
+
+    it('일부만 올리고 한도에 걸렸고 권한을 알 수 없으면, 요약에 한도 숫자를 넣지 않는다', async () => {
+      failSubscriptionReads(2);
+
+      const dependencies = createDependencies([createPlanFixture('a', at(5)), createPlanFixture('b', at(4))]);
+      const originalUpsert = fake.gateway.upsertRows;
+      let upsertCount = 0;
+
+      fake.gateway.upsertRows = async (...args) => {
+        upsertCount += 1;
+
+        if (upsertCount === 2) {
+          throw new CloudRequestError(CloudErrorKind.LIMIT_EXCEEDED);
+        }
+
+        await originalUpsert(...args);
+      };
+      await checkDevicePlanImport(dependencies);
+      await importDevicePlans(async () => undefined, dependencies);
+
+      const message = vi.mocked(showToast).mock.calls[0]?.[0] ?? '';
+
+      expect(message).toContain('계획 1개를 계정으로 가져왔습니다.');
+      expect(message).toContain('계정의 계획 개수 한도에 걸려');
+      expect(message).not.toContain('200');
+    });
+
+    it('한도 실패가 없으면 권한을 다시 읽지 않는다', async () => {
+      failSubscriptionReads(1);
+
+      const dependencies = createDependencies([createPlanFixture('a')]);
+
+      await checkDevicePlanImport(dependencies);
+      await importDevicePlans(async () => undefined, dependencies);
+
+      expect(readSubscriptionReads()).toBe(1);
+      expect(vi.mocked(showToast).mock.calls[0]?.[0]).toBe('계획 1개를 계정으로 가져왔습니다.');
+    });
+  });
+
+  it('구독 상태를 아직 읽지 않았으면 읽기가 끝난 뒤에 가져오기를 제안한다', async () => {
+    const hold = fake.holdNext('select');
+    const pending = checkDevicePlanImport(createDependencies([createPlanFixture('a')]));
+
+    await flushPromises();
+    expect(useDeviceImportStore.getState().status).toBe(DeviceImportStatus.HIDDEN);
+
+    hold.release();
+    await pending;
+
+    expect(useSubscriptionStore.getState().loadState).toBe(LoadState.READY);
+    expect(useDeviceImportStore.getState().status).toBe(DeviceImportStatus.OFFERED);
   });
 
   it('닫으면 플래그를 남기고 배너를 숨긴다', async () => {

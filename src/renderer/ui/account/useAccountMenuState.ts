@@ -1,17 +1,22 @@
 import type { KeyboardEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { signOutAccount } from '@renderer/cloud/AccountService';
+import { openSubscriptionDialog } from '@renderer/cloud/SubscriptionService';
 import { useAccountStore } from '@renderer/state/AccountStore';
+import { selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 
 const DEFAULT_ACCOUNT_LABEL = '계정';
+/** 메뉴 항목 수 (구독 관리, 로그아웃) */
+const MENU_ITEM_COUNT = 2;
 
-/** 타이틀바 계정 메뉴: 열기·닫기(Esc·바깥 클릭)·키보드 이동·로그아웃 */
+/** 타이틀바 계정 메뉴: 열기·닫기(Esc·바깥 클릭)·키보드 이동(↑↓·Home·End)·구독 관리·로그아웃 */
 export const useAccountMenuState = () => {
   const user = useAccountStore((state) => state.user);
+  const isSubscriber = useSubscriptionStore((state) => selectEntitlement(state).isSubscriber);
   const [isOpen, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const label = user?.displayName ?? user?.email ?? DEFAULT_ACCOUNT_LABEL;
   const initial = label.trim().charAt(0).toUpperCase() || '?';
 
@@ -23,12 +28,16 @@ export const useAccountMenuState = () => {
     }
   };
 
+  const focusItem = (index: number) => {
+    itemRefs.current[((index % MENU_ITEM_COUNT) + MENU_ITEM_COUNT) % MENU_ITEM_COUNT]?.focus();
+  };
+
   useEffect(() => {
     if (!isOpen) {
       return undefined;
     }
 
-    firstItemRef.current?.focus();
+    itemRefs.current[0]?.focus();
 
     const handlePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !containerRef.current?.contains(event.target)) {
@@ -65,18 +74,29 @@ export const useAccountMenuState = () => {
   };
 
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = itemRefs.current.findIndex((item) => item === document.activeElement);
+
     if (event.key === 'Tab') {
       closeMenu(false);
-    } else if (
-      event.key === 'ArrowDown' ||
-      event.key === 'ArrowUp' ||
-      event.key === 'Home' ||
-      event.key === 'End'
-    ) {
-      // 항목이 하나뿐이라 어느 방향이든 첫 항목에 머문다
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      firstItemRef.current?.focus();
+      focusItem(currentIndex + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusItem(currentIndex < 0 ? MENU_ITEM_COUNT - 1 : currentIndex - 1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      focusItem(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      focusItem(MENU_ITEM_COUNT - 1);
     }
+  };
+
+  /** 구독 화면이 닫히면 포커스가 계정 메뉴 버튼으로 돌아오도록 먼저 버튼에 포커스를 둔다 */
+  const handleOpenSubscription = () => {
+    closeMenu(true);
+    openSubscriptionDialog();
   };
 
   const handleSignOut = () => {
@@ -84,18 +104,24 @@ export const useAccountMenuState = () => {
     void signOutAccount();
   };
 
+  const setItemRef = (index: number) => (element: HTMLButtonElement | null) => {
+    itemRefs.current[index] = element;
+  };
+
   return {
     isOpen,
     label,
     initial,
+    isSubscriber,
     email: user?.email ?? null,
     displayName: user?.displayName ?? null,
     containerRef,
     triggerRef,
-    firstItemRef,
+    setItemRef,
     handleToggle,
     handleTriggerKeyDown,
     handleMenuKeyDown,
+    handleOpenSubscription,
     handleSignOut,
   };
 };

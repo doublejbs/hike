@@ -8,6 +8,8 @@ import { SignInOutcome } from '@renderer/model/SignInOutcome';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import type { AuthPort } from './AuthPort';
 import type { AuthService } from './AuthService';
+import type { BillingGateway } from './BillingGateway';
+import { discardPendingBillingCallback } from './BillingReturn';
 import { registerAuthExpiredHandler } from './CloudErrorReporter';
 import type { CloudGateway } from './CloudGateway';
 import { createCloudSession, getActiveCloudSession, setActiveCloudSession } from './CloudSession';
@@ -15,14 +17,21 @@ import { loadFavorites } from './FavoriteService';
 import { loadRecent } from './RecentService';
 import type { SettingsSync } from './SettingsSync';
 import { createSettingsSync } from './SettingsSync';
+import { startSubscriptionSession } from './SubscriptionService';
 import { resetUserData } from './UserDataReset';
 
 const SIGNED_OUT_ELSEWHERE_MESSAGE = '로그인이 해제되었습니다. 다시 로그인해 주세요.';
+
+/** 결제창에서 돌아왔는데 로그인이 풀려 있어 결제 확인 정보를 버렸을 때 */
+export const BILLING_RETURN_SIGNED_OUT_MESSAGE =
+  '로그인이 풀려 있어 카드 등록을 마무리하지 못했습니다. 로그인한 뒤 구독을 다시 진행해 주세요.';
 
 export interface AccountControllerDependencies {
   authService: AuthService;
   subscribeAuth: AuthPort['subscribe'];
   gateway: CloudGateway;
+  /** 결제 Edge Function (웹만). 없으면 결제 요청은 NOT_CONFIGURED — 구독 상태 읽기는 gateway로 한다 */
+  billing?: BillingGateway | null;
 }
 
 export interface AccountController {
@@ -36,13 +45,15 @@ export interface AccountController {
 
 /**
  * 계정 상태(AccountStore)와 계정 데이터 세션의 수명을 관리한다.
- * - 로그인되면 계정별 저장소 세션을 열고 설정 동기화·즐겨찾기·최근 본 산을 불러온다.
+ * - 로그인되면 계정별 저장소 세션을 열고 설정 동기화·즐겨찾기·최근 본 산·구독 상태를 불러온다
+ *   (결제창에서 돌아온 결과가 있으면 구독 확정까지).
  * - 로그아웃·다른 탭 로그아웃·토큰 만료·계정 전환이면 동기화를 멈추고 사용자 데이터를 모두 비운다.
  */
 export const createAccountController = ({
   authService,
   subscribeAuth,
   gateway,
+  billing = null,
 }: AccountControllerDependencies): AccountController => {
   let settingsSync: SettingsSync | null = null;
   let startPromise: Promise<void> | null = null;
@@ -83,7 +94,7 @@ export const createAccountController = ({
 
     closeSession();
 
-    const session = createCloudSession(user.id, gateway);
+    const session = createCloudSession(user.id, gateway, { billing });
 
     setActiveCloudSession(session);
     registerAuthExpiredHandler(() => {
@@ -94,6 +105,7 @@ export const createAccountController = ({
     void settingsSync.start();
     void loadFavorites();
     void loadRecent();
+    void startSubscriptionSession();
   };
 
   /**
@@ -134,8 +146,17 @@ export const createAccountController = ({
 
       if (user) {
         activate(user);
-      } else if (!getActiveCloudSession()) {
-        useAccountStore.getState().setSignedOut(errorMessage);
+
+        return;
+      }
+
+      // 확정은 복귀 시점의 로그인 사용자에게만 한다 — 나중에 다른 계정으로 로그인해 확정이 나가지 않게 바로 버린다
+      const hasDroppedBilling = discardPendingBillingCallback();
+
+      if (!getActiveCloudSession()) {
+        useAccountStore
+          .getState()
+          .setSignedOut(errorMessage ?? (hasDroppedBilling ? BILLING_RETURN_SIGNED_OUT_MESSAGE : null));
       }
     } catch (error) {
       unsubscribe();

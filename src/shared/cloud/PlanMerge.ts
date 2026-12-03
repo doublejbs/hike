@@ -1,7 +1,8 @@
+import { SUBSCRIBER_PLAN_LIMIT } from '../billing/Entitlement';
 import type { RoutePlan } from '../model/RoutePlan';
 
-/** 계정당 계획 최대 개수 (마이그레이션 트리거와 같은 값) */
-export const PLAN_LIMIT = 200;
+/** 계정당 계획 최대 개수 (구독자 한도 — 마이그레이션 트리거와 같은 값). 무료 계정은 호출자가 현재 권한의 한도를 넘긴다 */
+export const PLAN_LIMIT = SUBSCRIBER_PLAN_LIMIT;
 
 export interface PlanImportSelection {
   /** 서버에 upsert할 계획 (updatedAt 내림차순) */

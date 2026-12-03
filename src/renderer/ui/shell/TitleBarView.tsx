@@ -1,17 +1,15 @@
-import { useExploreStore } from '@renderer/state/ExploreStore';
-import { useRouteStore } from '@renderer/state/RouteStore';
+import { PaidFeature } from '@shared/billing/PaidFeature';
+import { PaidFeatureLockVariant } from '@renderer/model/PaidFeatureLockVariant';
 import { AccountMenuView } from '@renderer/ui/account/AccountMenuView';
+import { PaidFeatureLockView } from '@renderer/ui/billing/PaidFeatureLockView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { BrandMarkView } from './BrandMarkView';
-import { useGlobalActions } from './useGlobalActions';
+import { useTitleBarState } from './useTitleBarState';
 
 export const TitleBarView = () => {
-  const mountain = useExploreStore((state) => state.mountain);
-  const planName = useRouteStore((state) => state.name);
-  const planId = useRouteStore((state) => state.planId);
-  const hasRoute = useRouteStore((state) => state.path.length >= 2);
-  const { handleSave, handleOpenPlans, handleExportGpx, handleImportGpx } = useGlobalActions();
+  const { mountain, planName, planId, hasRoute, canExport, handleSave, handleOpenPlans, handleExportGpx, handleImportGpx } =
+    useTitleBarState();
 
   return (
     <header className="titlebar">
@@ -45,10 +43,14 @@ export const TitleBarView = () => {
           <IconView name={IconName.IMPORT} size={12} />
           GPX 가져오기
         </button>
-        <button type="button" className="btn btn--sm btn--ghost" onClick={handleExportGpx} disabled={!hasRoute}>
-          <IconView name={IconName.EXPORT} size={12} />
-          GPX 내보내기
-        </button>
+        {canExport ? (
+          <button type="button" className="btn btn--sm btn--ghost" onClick={handleExportGpx} disabled={!hasRoute}>
+            <IconView name={IconName.EXPORT} size={12} />
+            GPX 내보내기
+          </button>
+        ) : (
+          <PaidFeatureLockView feature={PaidFeature.EXPORT} variant={PaidFeatureLockVariant.INLINE} className="btn--ghost" />
+        )}
         <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={!hasRoute} title="계획 저장 (⌘S)">
           <IconView name={IconName.SAVE} size={12} />
           저장
