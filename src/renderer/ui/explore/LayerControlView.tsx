@@ -1,6 +1,8 @@
 import type { ChangeEvent } from 'react';
+import { BaseMapId } from '@renderer/model/BaseMapId';
 import { LayerId } from '@renderer/model/LayerId';
 import { MAX_EXAGGERATION, MIN_EXAGGERATION, useLayerStore } from '@renderer/state/LayerStore';
+import { BaseMapSwitchView } from './BaseMapSwitchView';
 import { SceneLayerControlView } from './SceneLayerControlView';
 
 interface LayerRow {
@@ -9,8 +11,15 @@ interface LayerRow {
   source: string;
 }
 
+/** 배경 지도 행의 출처 열 (고른 배경에 따라 바뀐다) */
+const BASE_MAP_SOURCES: Record<BaseMapId, string> = {
+  [BaseMapId.SATELLITE]: 'Esri World Imagery',
+  [BaseMapId.STANDARD]: 'OpenFreeMap',
+};
+
 const LAYER_ROWS: LayerRow[] = [
-  { id: LayerId.SATELLITE, label: '위성영상', source: 'Esri World Imagery' },
+  { id: LayerId.SATELLITE, label: '배경 지도 표시', source: BASE_MAP_SOURCES[BaseMapId.SATELLITE] },
+  { id: LayerId.PLACE_LABELS, label: '지명·도로명', source: 'OpenFreeMap' },
   { id: LayerId.TERRAIN, label: '3D 지형', source: 'Terrarium DEM' },
   { id: LayerId.HILLSHADE, label: '음영기복', source: 'Terrarium DEM' },
   { id: LayerId.TRAILS, label: '등산로', source: 'OSM Overpass' },
@@ -22,6 +31,7 @@ const LAYER_ROWS: LayerRow[] = [
 export const LayerControlView = () => {
   const visibility = useLayerStore((state) => state.visibility);
   const exaggeration = useLayerStore((state) => state.exaggeration);
+  const baseMap = useLayerStore((state) => state.baseMap);
   const toggleLayer = useLayerStore((state) => state.toggleLayer);
   const setExaggeration = useLayerStore((state) => state.setExaggeration);
 
@@ -29,8 +39,12 @@ export const LayerControlView = () => {
     setExaggeration(Number(event.target.value));
   };
 
+  const resolveSource = (row: LayerRow): string =>
+    row.id === LayerId.SATELLITE ? BASE_MAP_SOURCES[baseMap] : row.source;
+
   return (
     <div className="layer-control">
+      <BaseMapSwitchView />
       <ul className="list">
         {LAYER_ROWS.map((row) => (
           <li key={row.id}>
@@ -43,7 +57,7 @@ export const LayerControlView = () => {
             >
               <span className={`switch${visibility[row.id] ? ' switch--on' : ''}`} />
               <span className="layer-row__label">{row.label}</span>
-              <span className="layer-row__source">{row.source}</span>
+              <span className="layer-row__source">{resolveSource(row)}</span>
             </button>
           </li>
         ))}

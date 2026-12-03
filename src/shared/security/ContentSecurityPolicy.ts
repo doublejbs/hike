@@ -16,10 +16,18 @@ const SATELLITE_TILE_HOST = 'https://server.arcgisonline.com';
 const ELEVATION_TILE_SOURCE = 'https://s3.amazonaws.com/elevation-tiles-prod/';
 /** MapLibre 데모 글리프·스타일 호스트 */
 const MAP_ASSET_HOSTS = ['https://demotiles.maplibre.org'];
+/** 일반 지도·지명 벡터 타일 호스트 (OpenFreeMap — TileJSON·타일 모두 fetch로 받으므로 connect-src에만 둔다) */
+const BASE_MAP_TILE_HOST = 'https://tiles.openfreemap.org';
 /** 현장 사진 썸네일 호스트 (이미지만 허용, connect-src에는 넣지 않는다) */
 const PHOTO_HOSTS = COMMONS_IMAGE_HOSTS.map((host) => `https://${host}`);
 const IMG_SOURCES = ["'self'", 'data:', 'blob:', SATELLITE_TILE_HOST, ...PHOTO_HOSTS];
-const CONNECT_SOURCES = ["'self'", SATELLITE_TILE_HOST, ELEVATION_TILE_SOURCE, ...MAP_ASSET_HOSTS];
+const CONNECT_SOURCES = [
+  "'self'",
+  SATELLITE_TILE_HOST,
+  ELEVATION_TILE_SOURCE,
+  ...MAP_ASSET_HOSTS,
+  BASE_MAP_TILE_HOST,
+];
 /**
  * production 스타일 정책: 스타일시트는 앱 파일만, 인라인 `<style>` 요소는 막고 style 속성만 허용한다.
  * (빌드본에 인라인 `<style>`이 없음을 확인함 — CSS는 모두 추출된 파일이고, MapLibre·React는 style 속성/CSSOM만 쓴다.
