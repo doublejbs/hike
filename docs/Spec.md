@@ -386,6 +386,44 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 
 **범위 밖**: 등고선, 일반 지도의 밝은(라이트) 테마, 지도 위 아이콘(스프라이트), 오프라인 타일.
 
+### F16. 데이터 출처 표기 (링크)
+
+상태바 오른쪽의 출처 문구를 **항목별 링크**로 바꾼다. 제공처가 요구하는 표기 조건(2026-12-03 공식 문서 확인)을 맞추기 위해서다.
+
+- OpenStreetMap: "OpenStreetMap" 표기를 저작권 페이지(`https://www.openstreetmap.org/copyright`)로 잇고, 데이터가 ODbL임을 밝혀야 한다.
+- Open-Meteo: 데이터가 보이는 곳 가까이에 `open-meteo.com` 링크("Weather data by Open-Meteo.com").
+- AWS Terrain Tiles: 지역별 원 출처가 달라 원 출처 목록 문서로 잇는다.
+- OpenFreeMap: "© OpenMapTiles" 표기와 링크(OpenFreeMap 표기는 선택이지만 함께 둔다).
+
+**항목 (이 순서로 표시 — 필수 조건이 엄격한 것부터)**
+
+| 키 | 표시 문구 | 링크 |
+| --- | --- | --- |
+| `OPEN_STREET_MAP` | `© OpenStreetMap contributors (ODbL)` | `https://www.openstreetmap.org/copyright` |
+| `OPEN_METEO` | `Weather data by Open-Meteo.com` | `https://open-meteo.com/` |
+| `OPEN_MAP_TILES` | `© OpenMapTiles` | `https://www.openmaptiles.org/` |
+| `OPEN_FREE_MAP` | `OpenFreeMap` | `https://openfreemap.org/` |
+| `SATELLITE` | `© Esri, Maxar, Earthstar Geographics` | `https://www.esri.com/en-us/legal/terms/data-attributions` |
+| `TERRAIN` | `Mapzen / AWS Terrain Tiles` | `https://github.com/tilezen/joerd/blob/master/docs/attribution.md` |
+| `WIKIMEDIA_COMMONS` | `Wikimedia Commons` | `https://commons.wikimedia.org/` |
+
+**동작**
+
+- 각 항목은 버튼이고, 누르면 기존 외부 링크 통로(`HikeApi.openExternal` — 데스크탑: 기본 브라우저, 웹: 새 탭)로 연다. 실패는 조용히 무시한다(상태바에 오류를 띄우지 않는다).
+- 버튼의 접근성 이름은 `<표시 문구> — 출처 페이지 열기`. 항목 사이는 `·`로 구분하고 구분 기호는 보조 기술에서 숨긴다.
+- 폭이 좁아 넘치면 뒤쪽부터 잘린다(말줄임 유지). 그래서 필수 조건이 엄격한 항목을 앞에 둔다. 묶음의 `title`에는 전체 문구를 한 줄로 넣는다.
+- 말줄임은 **항목 단위**다(버튼은 중간에서 잘리지 않고 넘친 항목이 통째로 숨는다).
+- 잘려서 안 보이는 항목도 키보드로 닿을 수 있어야 한다: 항목이 포커스를 받으면 묶음을 가로로 스크롤해 그 항목을 보이게 하고(`scrollIntoView({ inline: 'nearest', block: 'nearest' })`), 포커스가 묶음 밖으로 나가면 처음 위치(`scrollLeft = 0`)로 되돌린다. 훅의 `handleFocus(event)`·`handleBlur(event)`가 맡는다.
+- 모든 링크는 `validateHttpsUrl`을 통과하는 고정 상수다(사용자 입력·서버 값 아님).
+- 지도 소스의 `attribution` 값(`SATELLITE_ATTRIBUTION`, `DEM_ATTRIBUTION`, `BASE_MAP_ATTRIBUTION`)은 그대로 두고, 상태바 문구와 어긋나지 않게 테스트로 묶는다.
+
+**구조**
+
+- `src/renderer/model/DataAttributionKey.ts`(enum), `src/renderer/model/DataAttribution.ts`(`DataAttribution` 인터페이스 `{ key, label, url }`, 목록 `DATA_ATTRIBUTIONS`, `formatDataAttributionSummary()` — 전체 문구 한 줄, `formatDataAttributionActionLabel(attribution)` — 접근성 이름).
+- UI: `src/renderer/ui/shell/DataAttributionView.tsx`(목록 렌더링), `src/renderer/ui/shell/useDataAttributionState.ts`(`handleOpen(attribution)`), `StatusBarView`는 조립만 한다. 스타일은 `Shell.css`.
+
+**범위 밖**: 제공처 교체(Open-Meteo 유료 플랜·Overpass 유료 제공처·위성영상), 지역별 DEM 원 출처를 화면에 개별 표기, 별도 "출처" 대화상자.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.

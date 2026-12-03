@@ -1,10 +1,9 @@
 import { LoadState } from '@renderer/model/LoadState';
-import { BASE_MAP_ATTRIBUTION } from '@renderer/map/BaseMapLayers';
-import { DEM_ATTRIBUTION, SATELLITE_ATTRIBUTION } from '@renderer/map/MapStyle';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
 import { formatElevation, formatLatitude, formatLongitude } from '@renderer/util/Format';
+import { DataAttributionView } from './DataAttributionView';
 
 interface SourceDotProps {
   label: string;
@@ -65,10 +64,7 @@ export const StatusBarView = () => {
         <SourceDotView label="기상" state={weatherState} />
         <SourceDotView label="사진" state={photosState} />
       </div>
-      <div className="statusbar__attribution" title="데이터 출처">
-        © {SATELLITE_ATTRIBUTION} · {DEM_ATTRIBUTION} · {BASE_MAP_ATTRIBUTION} · © OpenStreetMap contributors
-        · Open-Meteo · Wikimedia Commons
-      </div>
+      <DataAttributionView />
     </footer>
   );
 };
