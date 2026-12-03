@@ -1,0 +1,243 @@
+/* 하단 고도 프로파일 도크 */
+.dock {
+  display: flex;
+  flex-direction: column;
+  height: var(--dock-height);
+  min-width: 0;
+  border-top: var(--hairline);
+  background: var(--panel);
+}
+
+.dock--collapsed {
+  height: var(--dock-collapsed-height);
+}
+
+.dock__header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: var(--dock-collapsed-height);
+  flex: none;
+  padding-right: 12px;
+  border-bottom: var(--hairline);
+  white-space: nowrap;
+}
+
+.dock--collapsed .dock__header {
+  border-bottom: 0;
+}
+
+.dock__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.dock__toggle:hover .caps {
+  color: var(--text-muted);
+}
+
+.dock__stats {
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.dock__stat-up {
+  color: var(--warning-bright);
+}
+
+.dock__stat-down {
+  color: var(--viz-cerulean);
+}
+
+.dock__loading {
+  font-size: var(--text-xs);
+}
+
+.dock__legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: var(--text-xs);
+}
+
+.dock__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+.dock__swatch {
+  width: 10px;
+  height: 3px;
+}
+
+.dock__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.dock__progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
+.dock__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 24px;
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* 차트 */
+.profile-chart {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.profile-chart__svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.profile-chart__grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.profile-chart__axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.profile-chart__tick {
+  fill: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-chart__tick--y {
+  dominant-baseline: middle;
+  text-anchor: end;
+}
+
+.profile-chart__tick--x {
+  text-anchor: middle;
+}
+
+.profile-chart__unit {
+  fill: var(--text-disabled);
+  text-anchor: end;
+}
+
+.profile-chart__unit--y {
+  text-anchor: start;
+}
+
+.profile-chart__area {
+  fill: rgb(76 144 240 / 10%);
+}
+
+.profile-chart__line {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.profile-chart__waypoint line {
+  stroke: var(--text-faint);
+  stroke-dasharray: 2 3;
+  stroke-width: 1;
+}
+
+.profile-chart__waypoint rect {
+  fill: var(--raised);
+  stroke: var(--border-strong);
+}
+
+.profile-chart__waypoint text {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.profile-chart__crosshair line {
+  stroke: var(--text-muted);
+  stroke-dasharray: 3 2;
+  stroke-width: 1;
+}
+
+.profile-chart__crosshair circle {
+  fill: var(--warning-bright);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.profile-chart__hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.profile-playhead__done {
+  fill: rgb(76 144 240 / 8%);
+}
+
+.profile-playhead__line {
+  stroke: var(--accent-soft);
+  stroke-width: 1.5;
+}
+
+.profile-playhead__head {
+  fill: var(--accent-soft);
+}
+
+.profile-tooltip {
+  position: absolute;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: var(--hairline-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+.profile-tooltip__row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-faint);
+}
+
+.profile-tooltip__row .num {
+  color: var(--text);
+  font-size: var(--text-sm);
+}

@@ -1,0 +1,77 @@
+import { getCloudOrigin } from '@renderer/cloud/CloudEnv';
+import type { HikeApi } from '@shared/ipc/HikeApi';
+import type { CachePort } from '@shared/port/CachePort';
+import type { PlanRepository } from '@shared/port/PlanRepository';
+import { WEB_OVERPASS_ENDPOINTS } from '@shared/service/DataEndpoints';
+import { createHikeDataGateway } from '@shared/service/HikeDataGateway';
+import { validateRoutePlan } from '@shared/validation/InputValidator';
+import { resolvePagePrivacyPolicyUrl } from '@shared/validation/PublicSiteUrl';
+import { BROWSER_HTTP_ADAPTER } from './BrowserHttpAdapter';
+import { openExternalLink } from './ExternalLinkAdapter';
+import { exportGpxAsDownload, importGpxFromPicker } from './GpxFileAdapter';
+import { IndexedDbCache } from './IndexedDbCache';
+import { createAppDatabaseConnection } from './IndexedDbConnection';
+import { IndexedDbPlanRepository } from './IndexedDbPlanRepository';
+import { MemoryCache } from './MemoryCache';
+import { MemoryPlanRepository } from './MemoryPlanRepository';
+import { createOAuthRedirectAdapter } from './OAuthRedirectAdapter';
+
+/** 이 시간 안에 IndexedDB가 열리지 않으면(이벤트가 오지 않는 환경·blocked) 메모리 저장소로 시작한다 (ms) */
+const DATABASE_OPEN_TIMEOUT_MS = 3_000;
+
+interface WebStorage {
+  cache: CachePort;
+  plans: PlanRepository;
+}
+
+/** IndexedDB(계획·캐시 공용 연결)를 열어 보고, 시간 안에 열리지 않거나 쓸 수 없으면 메모리 저장소로 대체한다 */
+const openStorage = async (): Promise<WebStorage> => {
+  const connection = createAppDatabaseConnection(DATABASE_OPEN_TIMEOUT_MS);
+
+  try {
+    await connection.getDatabase();
+  } catch {
+    console.warn(
+      '[RIDGELINE] IndexedDB를 쓸 수 없어 계획·조회 캐시를 이 탭에만 둡니다. 탭을 닫으면 사라집니다.',
+    );
+
+    return { cache: new MemoryCache(), plans: new MemoryPlanRepository() };
+  }
+
+  const cache = new IndexedDbCache(connection);
+
+  // 시작을 늦추지 않도록 기다리지 않는다 (같은 스토어의 이후 트랜잭션은 IndexedDB가 순서대로 처리한다)
+  void cache.removeExpired();
+
+  return { cache, plans: new IndexedDbPlanRepository(connection, cache.clear) };
+};
+
+/**
+ * 웹용 HikeApi: 데스크탑과 같은 공용 게이트웨이(검증·조회·캐시 규칙)에 브라우저 어댑터(fetch·IndexedDB)를 주입하고,
+ * GPX는 다운로드·파일 선택, 외부 링크는 새 탭, 로그인은 페이지 리디렉션으로 대체한다.
+ */
+export const createWebHikeApi = async (): Promise<HikeApi> => {
+  const { cache, plans } = await openStorage();
+  const gateway = createHikeDataGateway({
+    http: BROWSER_HTTP_ADAPTER,
+    cache,
+    plans,
+    overpassEndpoints: WEB_OVERPASS_ENDPOINTS,
+  });
+
+  const oauth = createOAuthRedirectAdapter({
+    getLocation: () => window.location,
+    supabaseOrigin: getCloudOrigin(),
+  });
+
+  return {
+    ...gateway,
+    ...oauth,
+    exportGpx: async (plan) => exportGpxAsDownload(validateRoutePlan(plan)),
+    importGpx: async () => importGpxFromPicker(),
+    openExternal: async (url) => {
+      openExternalLink(url);
+    },
+    getPrivacyPolicyUrl: () => resolvePagePrivacyPolicyUrl(window.location.href),
+  };
+};

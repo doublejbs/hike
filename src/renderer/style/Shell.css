@@ -1,0 +1,258 @@
+/* 앱 골격: 타이틀바 · 3열 본문 · 상태바 · 토스트 */
+.app {
+  display: grid;
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr) var(--statusbar-height);
+  height: 100vh;
+  background: var(--bg);
+}
+
+.app__body {
+  display: grid;
+  grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
+  min-height: 0;
+}
+
+.app__center {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  border-right: var(--hairline);
+  border-left: var(--hairline);
+}
+
+/* 타이틀바 */
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 10px;
+  border-bottom: var(--hairline);
+  background: var(--bg-deep);
+  -webkit-app-region: drag;
+}
+
+.titlebar__traffic {
+  width: 80px;
+  height: 100%;
+  flex: none;
+}
+
+.titlebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-right: var(--hairline);
+}
+
+.titlebar__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
+.titlebar__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-faint);
+  font-size: var(--text-base);
+}
+
+.titlebar__crumb {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titlebar__crumb--current {
+  color: var(--text);
+}
+
+.titlebar__sep {
+  flex: none;
+  color: var(--text-disabled);
+}
+
+.titlebar__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar button,
+.titlebar input {
+  -webkit-app-region: no-drag;
+}
+
+/* 상태바 */
+.statusbar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-top: var(--hairline);
+  background: var(--bg-deep);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.statusbar__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border-right: var(--hairline);
+}
+
+.statusbar__cursor {
+  min-width: 330px;
+}
+
+.statusbar__key {
+  margin-left: 4px;
+  color: var(--text-faint);
+}
+
+.statusbar__sources {
+  gap: 10px;
+}
+
+.statusbar__attribution {
+  overflow: hidden;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0 10px;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+}
+
+.status-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-disabled);
+}
+
+.status-dot--ready {
+  background: var(--success-bright);
+}
+
+.status-dot--loading {
+  background: var(--accent-bright);
+  animation: dot-pulse 1s ease-in-out infinite;
+}
+
+.status-dot--error {
+  background: var(--danger-bright);
+}
+
+@keyframes dot-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* 토스트 */
+.toast-stack {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--statusbar-height) + 12px);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 340px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 6px 8px 10px;
+  border: var(--hairline-strong);
+  border-left: 2px solid var(--accent-bright);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  pointer-events: auto;
+  animation: toast-in var(--duration) var(--ease);
+}
+
+.toast > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-soft);
+}
+
+.toast__message {
+  flex: 1;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.toast .icon-btn {
+  width: 18px;
+  height: 18px;
+}
+
+.toast--success {
+  border-left-color: var(--success-bright);
+}
+
+.toast--success > svg {
+  color: var(--success-bright);
+}
+
+.toast--warning {
+  border-left-color: var(--warning-bright);
+}
+
+.toast--warning > svg {
+  color: var(--warning-bright);
+}
+
+.toast--danger {
+  border-left-color: var(--danger-bright);
+}
+
+.toast--danger > svg {
+  color: var(--danger-bright);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.kbd,
+kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border: var(--hairline-strong);
+  border-radius: 2px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}

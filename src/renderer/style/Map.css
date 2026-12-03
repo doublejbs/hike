@@ -1,0 +1,573 @@
+/* 3D 지도 스테이지와 지도 위 오버레이 */
+.map-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-deep);
+}
+
+.map-stage__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map-stage__canvas .maplibregl-canvas:focus-visible {
+  outline: none;
+}
+
+.map-overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.map-overlays > * {
+  pointer-events: auto;
+}
+
+.map-overlays__progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
+/* 오버레이 공통 표면: 반투명 없이 단색 + 헤어라인 */
+.map-toolbar__group,
+.map-controls,
+.map-legend,
+.hud,
+.fly-bar,
+.map-hint,
+.photo-card,
+.map-toolbar__hint {
+  border: var(--hairline-strong);
+  border-radius: var(--radius);
+  background: var(--overlay);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 40%);
+}
+
+/* 경로 작성 툴바 */
+.map-toolbar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 80px);
+}
+
+.map-toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+}
+
+.map-toolbar__hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* 지도 컨트롤 */
+.map-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-controls__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-bottom: var(--hairline);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.map-controls__button:last-child {
+  border-bottom: 0;
+}
+
+.map-controls__button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.map-controls__button--active {
+  color: var(--accent-soft);
+}
+
+.map-controls__button svg {
+  transition: transform var(--duration-fast) linear;
+}
+
+.map-controls__label {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* 범례 */
+.map-legend {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 200px;
+  padding: 7px 9px;
+  font-size: var(--text-xs);
+}
+
+.map-legend__title {
+  margin-bottom: 5px;
+}
+
+.map-legend__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 8px;
+}
+
+.map-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.map-legend__swatch {
+  width: 12px;
+  height: 3px;
+  flex: none;
+  box-shadow: 0 0 0 1px #0a0c0f;
+}
+
+.map-legend__swatch--route {
+  height: 4px;
+  background: var(--accent-soft);
+  box-shadow:
+    0 0 0 1px #0a0c0f,
+    0 0 4px var(--accent-bright);
+}
+
+.map-legend__meta {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: var(--hairline);
+  color: var(--text-faint);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.map-legend__badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border: 1px solid currentcolor;
+  border-radius: 1px;
+  background: #111418;
+}
+
+/* 축척 막대 */
+.scale-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.scale-bar__ruler {
+  position: relative;
+  height: 6px;
+  border: 1px solid var(--text);
+  border-top: 0;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 70%);
+}
+
+.scale-bar__half {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 3px;
+  background: var(--text);
+}
+
+.scale-bar__label {
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1;
+  text-shadow:
+    0 0 2px #000,
+    0 0 4px #000;
+}
+
+/* 시작 안내 */
+.map-hint {
+  position: absolute;
+  bottom: 48px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.map-hint .caps {
+  color: var(--accent-soft);
+}
+
+/* 가상 등산 HUD */
+.hud {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  overflow: hidden;
+  transform: translateX(-50%);
+}
+
+.hud__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 84px;
+  padding: 6px 10px 7px;
+  border-right: var(--hairline);
+}
+
+.hud__cell:last-of-type {
+  border-right: 0;
+}
+
+.hud__label {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.hud__value {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hud__sub {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.hud__progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--accent-bright);
+}
+
+/* 가상 등산 컨트롤 바 */
+.fly-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(860px, calc(100% - 24px));
+  padding: 5px 8px;
+  transform: translateX(-50%);
+}
+
+.fly-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fly-bar__play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.fly-bar__play:hover {
+  background: var(--accent-hover);
+}
+
+.fly-bar__scrub {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.fly-bar__position {
+  min-width: 118px;
+  font-size: var(--text-sm);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.segmented {
+  display: flex;
+  border: var(--hairline-strong);
+  border-radius: var(--radius);
+}
+
+.segmented__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-right: var(--hairline);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.segmented__item:last-child {
+  border-right: 0;
+}
+
+.segmented__item:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.segmented__item--active {
+  background: var(--accent-tint);
+  color: var(--accent-soft);
+}
+
+.fly-bar .kbd {
+  margin-left: 2px;
+}
+
+/* HTML 마커 */
+.waypoint-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid #f6f7f9;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px #0a0c0f;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.waypoint-marker--start {
+  background: var(--success);
+}
+
+.waypoint-marker--end {
+  background: var(--danger);
+}
+
+.summit-marker {
+  display: flex;
+  position: relative;
+  align-items: stretch;
+  padding: 0;
+  border: 1px solid #d3d8de;
+  border-radius: 2px;
+  background: #111418;
+  box-shadow: 0 0 0 1px #0a0c0f;
+  color: var(--text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.summit-marker::after {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  width: 1px;
+  height: 5px;
+  background: #d3d8de;
+  content: '';
+}
+
+.summit-marker__name {
+  padding: 2px 6px;
+  font-weight: 600;
+}
+
+.summit-marker__elevation {
+  padding: 2px 6px;
+  background: #d3d8de;
+  color: #111418;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.summit-marker__elevation:empty {
+  display: none;
+}
+
+.profile-hover-marker {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--warning-bright);
+  box-shadow: 0 0 0 1px #0a0c0f;
+  pointer-events: none;
+}
+
+.hiker-marker {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  box-shadow:
+    0 0 0 1px #0a0c0f,
+    0 0 0 6px rgb(76 144 240 / 25%);
+  pointer-events: none;
+}
+
+/* 가상 등산 근처 사진 카드: 컨트롤 바 위 오른쪽 */
+.photo-card {
+  display: flex;
+  position: absolute;
+  right: 12px;
+  bottom: 56px;
+  align-items: stretch;
+  gap: 8px;
+  width: 264px;
+  padding: 4px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 240ms linear;
+}
+
+.photo-card:hover {
+  border-color: var(--accent-bright);
+}
+
+.photo-card--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.photo-card__thumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 84px;
+  height: 63px;
+  border: var(--hairline);
+  border-radius: var(--radius);
+  background: var(--bg-deep);
+  color: var(--text-disabled);
+}
+
+.photo-card__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.photo-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.photo-card__meta .caps {
+  color: #f5498b;
+}
+
+.photo-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.photo-card__credit {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 가상 등산 날씨 효과 (안개·비·눈) — 지도 조작을 막지 않는다 */
+.map-overlays > .weather-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.map-overlays > .weather-overlay--idle {
+  display: none;
+}

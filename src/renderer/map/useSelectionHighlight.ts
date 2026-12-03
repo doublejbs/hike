@@ -1,0 +1,49 @@
+import { useEffect } from 'react';
+import type { GeoJSONSource, Map as MaplibreMap } from 'maplibre-gl';
+import type { FeatureCollection } from 'geojson';
+import { ObjectType } from '@renderer/model/ObjectType';
+import { useExploreStore } from '@renderer/state/ExploreStore';
+import { usePhotoStore } from '@renderer/state/PhotoStore';
+import { useRouteStore } from '@renderer/state/RouteStore';
+import { useSelectionStore } from '@renderer/state/SelectionStore';
+import { buildLineCollection, buildPointFeature, createEmptyCollection } from './FeatureBuilders';
+import { MapSourceId } from './MapSourceId';
+
+/** 인스펙터에서 선택한 객체를 지도 위에 강조한다 */
+export const useSelectionHighlight = (map: MaplibreMap | null): void => {
+  const selected = useSelectionStore((state) => state.selected);
+  const network = useExploreStore((state) => state.network);
+  const mountain = useExploreStore((state) => state.mountain);
+  const waypoints = useRouteStore((state) => state.waypoints);
+  const photos = usePhotoStore((state) => state.photos);
+
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+
+    let collection: FeatureCollection = createEmptyCollection();
+
+    if (selected?.type === ObjectType.TRAIL) {
+      const trail = network?.trails.find((candidate) => candidate.id === selected.id);
+
+      collection = trail ? buildLineCollection(trail.points) : collection;
+    } else if (selected?.type === ObjectType.MOUNTAIN && mountain) {
+      collection = { type: 'FeatureCollection', features: [buildPointFeature(mountain.summit)] };
+    } else if (selected?.type === ObjectType.WAYPOINT) {
+      const waypoint = waypoints[Number(selected.id)];
+
+      collection = waypoint ? { type: 'FeatureCollection', features: [buildPointFeature(waypoint.point)] } : collection;
+    } else if (selected?.type === ObjectType.PHOTO) {
+      const photo = photos.find((candidate) => candidate.id === selected.id);
+
+      collection = photo ? { type: 'FeatureCollection', features: [buildPointFeature(photo.point)] } : collection;
+    } else if (selected && selected.type !== ObjectType.ROUTE) {
+      const poi = network?.pois.find((candidate) => candidate.id === selected.id);
+
+      collection = poi ? { type: 'FeatureCollection', features: [buildPointFeature(poi.point)] } : collection;
+    }
+
+    map.getSource<GeoJSONSource>(MapSourceId.SELECTION)?.setData(collection);
+  }, [map, selected, network, mountain, waypoints, photos]);
+};

@@ -1,0 +1,119 @@
+import { COMMONS_IMAGE_HOSTS } from '../domain/photo/CommonsParser';
+import {
+  COMMONS_API_URL,
+  NOMINATIM_URL,
+  OPEN_METEO_URL,
+  WEB_OVERPASS_ENDPOINTS,
+  collectOrigins,
+} from '../service/DataEndpoints';
+
+/** 위성영상(Esri) 타일 호스트 */
+const SATELLITE_TILE_HOST = 'https://server.arcgisonline.com';
+/**
+ * DEM(AWS Terrain Tiles) 버킷 경로. s3.amazonaws.com 전체가 아니라 이 버킷 경로만 허용한다(끝의 `/`는 경로 접두사 일치).
+ * MapLibre(raster-dem, 만료 갱신용 fetch)와 ElevationSampler(fetch) 모두 fetch로 받으므로 connect-src에만 둔다.
+ */
+const ELEVATION_TILE_SOURCE = 'https://s3.amazonaws.com/elevation-tiles-prod/';
+/** MapLibre 데모 글리프·스타일 호스트 */
+const MAP_ASSET_HOSTS = ['https://demotiles.maplibre.org'];
+/** 현장 사진 썸네일 호스트 (이미지만 허용, connect-src에는 넣지 않는다) */
+const PHOTO_HOSTS = COMMONS_IMAGE_HOSTS.map((host) => `https://${host}`);
+const IMG_SOURCES = ["'self'", 'data:', 'blob:', SATELLITE_TILE_HOST, ...PHOTO_HOSTS];
+const CONNECT_SOURCES = ["'self'", SATELLITE_TILE_HOST, ELEVATION_TILE_SOURCE, ...MAP_ASSET_HOSTS];
+/**
+ * production 스타일 정책: 스타일시트는 앱 파일만, 인라인 `<style>` 요소는 막고 style 속성만 허용한다.
+ * (빌드본에 인라인 `<style>`이 없음을 확인함 — CSS는 모두 추출된 파일이고, MapLibre·React는 style 속성/CSSOM만 쓴다.
+ * index.html 루트의 style 속성 때문에 style-src-attr을 둔다)
+ */
+const PRODUCTION_STYLE_DIRECTIVES = ["style-src 'self'", "style-src-attr 'unsafe-inline'"];
+/** dev 서버는 CSS를 HMR로 `<style>` 요소에 넣으므로 인라인을 허용한다 */
+const DEV_STYLE_DIRECTIVES = ["style-src 'self' 'unsafe-inline'"];
+const DIRECTIVE_SEPARATOR = '; ';
+/** 웹 빌드는 데이터 API도 브라우저가 직접 호출하므로 실제 호출 대상 호스트만 더한다 */
+const WEB_DATA_SOURCES = collectOrigins([
+  ...WEB_OVERPASS_ENDPOINTS,
+  OPEN_METEO_URL,
+  NOMINATIM_URL,
+  COMMONS_API_URL,
+]);
+/**
+ * 웹 빌드에만 더하는 지시문 (meta로 전달 가능한 것만).
+ * frame-ancestors(클릭재킹 방지)는 meta로 전달할 수 없으므로 정적 호스팅의 응답 헤더로 설정해야 한다.
+ */
+const WEB_EXTRA_DIRECTIVES = ["object-src 'none'", "base-uri 'self'", "form-action 'none'"];
+
+/**
+ * connect-src에 더할 Supabase origin 목록. origin 형식(http·https, 경로·쿼리 없음)이 아니면 무시한다 —
+ * 호출부가 parseCloudConfig로 검증한 값을 넘기지만, 정책 문자열에 다른 지시문이 섞이지 않도록 한 번 더 확인한다.
+ */
+const toCloudConnectSources = (cloudOrigin: string | undefined): string[] => {
+  if (cloudOrigin === undefined || cloudOrigin === '') {
+    return [];
+  }
+
+  let url: URL;
+
+  try {
+    url = new URL(cloudOrigin);
+  } catch {
+    return [];
+  }
+
+  const isHttp = url.protocol === 'https:' || url.protocol === 'http:';
+
+  return isHttp && url.origin === cloudOrigin ? [cloudOrigin] : [];
+};
+
+interface DirectiveOptions {
+  /** dev 서버 origin·HMR 소켓. 있으면 React refresh preamble 인라인 스크립트를 허용한다 */
+  devSources?: string[];
+  /** connect-src에 더할 호스트 (웹의 데이터 API, Supabase origin) */
+  extraConnectSources?: string[];
+}
+
+/**
+ * 앱 문서의 CSP 지시문 목록. main 프로세스의 응답 헤더와 production 빌드의 meta 태그가 함께 쓴다.
+ * devSources가 있으면(dev 서버) React refresh preamble 인라인 스크립트와 HMR 연결을 허용한다.
+ * meta로 전달할 수 없는 지시문(frame-ancestors 등)은 넣지 않는다.
+ */
+const buildContentSecurityPolicyDirectives = ({
+  devSources = [],
+  extraConnectSources = [],
+}: DirectiveOptions): string[] => {
+  const isDev = devSources.length > 0;
+  const scriptSources = isDev ? ["'self'", "'unsafe-inline'"] : ["'self'"];
+
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSources.join(' ')}`,
+    ...(isDev ? DEV_STYLE_DIRECTIVES : PRODUCTION_STYLE_DIRECTIVES),
+    `img-src ${IMG_SOURCES.join(' ')}`,
+    `connect-src ${[...CONNECT_SOURCES, ...extraConnectSources, ...devSources].join(' ')}`,
+    "worker-src 'self' blob:",
+    'child-src blob:',
+    "font-src 'self' data:",
+  ];
+};
+
+/**
+ * 데스크탑 정책 (데이터 API는 main 프로세스가 호출하므로 connect-src에 넣지 않는다).
+ * cloudOrigin(설정된 Supabase origin)을 주면 connect-src에 그 origin 하나만 더한다(Realtime 미사용 — wss: 없음).
+ */
+export const buildContentSecurityPolicy = (devSources: string[] = [], cloudOrigin?: string): string =>
+  buildContentSecurityPolicyDirectives({
+    devSources,
+    extraConnectSources: toCloudConnectSources(cloudOrigin),
+  }).join(DIRECTIVE_SEPARATOR);
+
+/**
+ * 웹(정적 호스팅) 빌드 정책: 데스크탑 정책 + 데이터 API 호스트(connect-src) + object-src·base-uri·form-action 제한.
+ * cloudOrigin(설정된 Supabase origin)을 주면 connect-src에 그 origin 하나만 더한다(wss: 없음).
+ * dev 서버에는 넣지 않는다(HMR) — vite.web.config.ts가 build에서만 meta로 넣는다.
+ */
+export const buildWebContentSecurityPolicy = (cloudOrigin?: string): string =>
+  [
+    ...buildContentSecurityPolicyDirectives({
+      extraConnectSources: [...WEB_DATA_SOURCES, ...toCloudConnectSources(cloudOrigin)],
+    }),
+    ...WEB_EXTRA_DIRECTIVES,
+  ].join(DIRECTIVE_SEPARATOR);

@@ -1,0 +1,386 @@
+import type {
+  ExpressionSpecification,
+  FillExtrusionLayerSpecification,
+  LightSpecification,
+  SkySpecification,
+  StyleSpecification,
+} from 'maplibre-gl';
+import { OBJECT_TYPE_META } from '@renderer/data/ObjectCatalog';
+import { LightAnchor } from '@renderer/model/LightAnchor';
+import { ObjectType } from '@renderer/model/ObjectType';
+import { TreePart } from '@renderer/model/TreePart';
+import { TRUNK_COLOR } from '@renderer/util/TreeAppearance';
+import { createEmptyCollection } from './FeatureBuilders';
+import { MapLayerId } from './MapLayerId';
+import { MapSourceId } from './MapSourceId';
+import { PHOTO_IMAGE_ID } from './PoiImages';
+
+/** Esri World Imagery 타일 URL 템플릿 (장면 나무 색 샘플링도 같은 타일을 쓴다) */
+export const SATELLITE_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const TERRARIUM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const GLYPHS_URL = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
+/** demotiles에서 200을 돌려주는 것을 확인한 폰트 스택 (한글은 MapLibre가 로컬 폰트로 그린다) */
+const LABEL_FONT = ['Noto Sans Regular'];
+
+/** 현장 사진 클러스터: 이 줌을 넘으면 개별 핀으로 풀린다 */
+const PHOTO_CLUSTER_MAX_ZOOM = 16;
+/** 클러스터 병합 반경 (px) */
+const PHOTO_CLUSTER_RADIUS = 42;
+const PHOTO_COLOR = OBJECT_TYPE_META[ObjectType.PHOTO].color;
+const IS_CLUSTER: ExpressionSpecification = ['has', 'point_count'];
+
+export const SATELLITE_ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics';
+export const DEM_ATTRIBUTION = 'Mapzen / AWS Terrain Tiles';
+
+/** 낮 시간 대기: 위성영상과 자연스럽게 이어지는 옅은 연무 */
+export const SKY_DAY_COLOR = '#5d86b5';
+export const SKY_DAY_HORIZON_COLOR = '#c4d0dc';
+export const SKY_DAY_FOG_COLOR = '#aab8c6';
+export const SKY_DAY_FOG_GROUND_BLEND = 0.72;
+export const SKY_DAY_HORIZON_FOG_BLEND = 0.55;
+
+export const SKY_ON: SkySpecification = {
+  'sky-color': SKY_DAY_COLOR,
+  'horizon-color': SKY_DAY_HORIZON_COLOR,
+  'fog-color': SKY_DAY_FOG_COLOR,
+  'fog-ground-blend': SKY_DAY_FOG_GROUND_BLEND,
+  'horizon-fog-blend': SKY_DAY_HORIZON_FOG_BLEND,
+  'sky-horizon-blend': 0.65,
+  'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 13, 0],
+};
+
+/** 위성영상 기본 보정 — 가상 등산 장면 조명이 바꿨다가 이 값으로 되돌린다 */
+export const SATELLITE_SATURATION = -0.12;
+export const SATELLITE_BRIGHTNESS_MAX = 0.94;
+/** 음영기복 기본값 (광원 방위·고도는 스타일 스펙 기본값을 명시) — 장면 조명 복원 기준 */
+export const HILLSHADE_EXAGGERATION = 0.28;
+export const HILLSHADE_ILLUMINATION_DIRECTION = 335;
+export const HILLSHADE_ILLUMINATION_ALTITUDE = 45;
+/** 입체(fill-extrusion) 기본 광원 (스타일 스펙 기본값) — 장면 조명 복원 기준 */
+export const DEFAULT_LIGHT_ANCHOR = LightAnchor.VIEWPORT;
+/** [거리, 방위, 극각] */
+export const DEFAULT_LIGHT_POSITION: [number, number, number] = [1.15, 210, 30];
+export const DEFAULT_LIGHT_COLOR = '#ffffff';
+export const DEFAULT_LIGHT_INTENSITY = 0.5;
+export const DEFAULT_LIGHT: LightSpecification = {
+  anchor: DEFAULT_LIGHT_ANCHOR,
+  position: DEFAULT_LIGHT_POSITION,
+  color: DEFAULT_LIGHT_COLOR,
+  intensity: DEFAULT_LIGHT_INTENSITY,
+};
+
+/** 장면 입체 레이어: 이보다 멀리(작은 줌)에서는 그리지 않는다 */
+const TREE_CROWN_MIN_ZOOM = 13;
+/** 작은 맨 위 수관 단은 조금 더 가까이에서만 그린다 (먼 거리 폴리곤 수 절감) */
+const TREE_CROWN_TOP_MIN_ZOOM = 14;
+/** 가는 줄기는 가까이에서만 보이므로 더 큰 줌에서만 그린다 */
+const TREE_TRUNK_MIN_ZOOM = 15;
+const BUILDING_MIN_ZOOM = 13;
+/** 장면 GeoJSON 타일링 상한 줌 (이후는 오버줌) */
+const SCENE_SOURCE_MAX_ZOOM = 16;
+
+/** 건물 기본 색 — 장면 조명이 밝기 계수를 곱했다가 이 값으로 되돌린다 */
+export const BUILDING_COLOR = '#b3a99c';
+const createTreePartFilter = (part: TreePart): ExpressionSpecification => ['==', ['get', 'part'], part];
+
+/**
+ * 수관 색 = 피처의 r/g/b × 밝기 계수(1이면 원래 색).
+ * 밤에 광원 색을 낮추면 셰이더가 채널마다 0.3 × (1 − 광원 색) 하한을 둬 회색 판이 되므로, 광원은 흰색으로 두고 색 자체를 어둡게 한다.
+ */
+export const createTreeCrownColor = (shade: number): ExpressionSpecification =>
+  shade === 1
+    ? ['rgb', ['get', 'r'], ['get', 'g'], ['get', 'b']]
+    : ['rgb', ['*', ['get', 'r'], shade], ['*', ['get', 'g'], shade], ['*', ['get', 'b'], shade]];
+
+const createTreeCrownLayer = (id: MapLayerId, part: TreePart, minzoom: number): FillExtrusionLayerSpecification => ({
+  id,
+  type: 'fill-extrusion',
+  source: MapSourceId.TREES,
+  minzoom,
+  filter: createTreePartFilter(part),
+  layout: { visibility: 'none' },
+  paint: {
+    'fill-extrusion-color': createTreeCrownColor(1),
+    'fill-extrusion-height': ['get', 'height'],
+    'fill-extrusion-base': ['get', 'base'],
+    'fill-extrusion-opacity': 1,
+  },
+});
+
+/** 하늘·안개 끔: 배경과 같은 어두운 단색 */
+export const SKY_OFF: SkySpecification = {
+  'sky-color': '#111418',
+  'horizon-color': '#111418',
+  'fog-color': '#111418',
+  'fog-ground-blend': 1,
+  'horizon-fog-blend': 0,
+  'sky-horizon-blend': 0,
+  'atmosphere-blend': 0,
+};
+
+/** 경로 선형 폭 (줌별 px) — 가상 등산 1인칭에서 바꿨다가 복원할 때도 쓴다 */
+export const ROUTE_CASING_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 8, 17, 12];
+export const ROUTE_GLOW_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 8, 14, 14, 17, 22];
+export const ROUTE_LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 2.4, 14, 3.6, 17, 5.5];
+export const ROUTE_CASING_OPACITY = 0.85;
+export const ROUTE_GLOW_OPACITY = 0.45;
+
+/** 원격 스타일 JSON 없이 코드로 정의한 전체 스타일 */
+export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
+  version: 8,
+  name: 'ridgeline-satellite',
+  glyphs: GLYPHS_URL,
+  sources: {
+    [MapSourceId.SATELLITE]: {
+      type: 'raster',
+      tiles: [SATELLITE_TILES],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: SATELLITE_ATTRIBUTION,
+    },
+    // MapLibre 권장: 지형과 음영기복은 별도 소스 인스턴스를 쓴다
+    [MapSourceId.DEM_TERRAIN]: {
+      type: 'raster-dem',
+      tiles: [TERRARIUM_TILES],
+      tileSize: 256,
+      maxzoom: 15,
+      encoding: 'terrarium',
+      attribution: DEM_ATTRIBUTION,
+    },
+    [MapSourceId.DEM_HILLSHADE]: {
+      type: 'raster-dem',
+      tiles: [TERRARIUM_TILES],
+      tileSize: 256,
+      maxzoom: 15,
+      encoding: 'terrarium',
+    },
+    [MapSourceId.TRAILS]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.POIS]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.PHOTOS]: {
+      type: 'geojson',
+      data: createEmptyCollection(),
+      cluster: true,
+      clusterMaxZoom: PHOTO_CLUSTER_MAX_ZOOM,
+      clusterRadius: PHOTO_CLUSTER_RADIUS,
+    },
+    [MapSourceId.ROUTE]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.SELECTION]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.TREES]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
+    [MapSourceId.BUILDINGS]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
+  },
+  terrain: { source: MapSourceId.DEM_TERRAIN, exaggeration },
+  sky: SKY_ON,
+  light: DEFAULT_LIGHT,
+  layers: [
+    { id: MapLayerId.BACKGROUND, type: 'background', paint: { 'background-color': '#0c0e11' } },
+    {
+      id: MapLayerId.SATELLITE,
+      type: 'raster',
+      source: MapSourceId.SATELLITE,
+      paint: {
+        'raster-saturation': SATELLITE_SATURATION,
+        'raster-contrast': 0.06,
+        'raster-brightness-max': SATELLITE_BRIGHTNESS_MAX,
+        'raster-fade-duration': 180,
+      },
+    },
+    {
+      id: MapLayerId.HILLSHADE,
+      type: 'hillshade',
+      source: MapSourceId.DEM_HILLSHADE,
+      paint: {
+        'hillshade-exaggeration': HILLSHADE_EXAGGERATION,
+        'hillshade-illumination-direction': HILLSHADE_ILLUMINATION_DIRECTION,
+        'hillshade-illumination-altitude': HILLSHADE_ILLUMINATION_ALTITUDE,
+        'hillshade-shadow-color': '#05080c',
+        'hillshade-highlight-color': 'rgba(255, 255, 255, 0.06)',
+        'hillshade-accent-color': '#05080c',
+        'hillshade-illumination-anchor': 'map',
+      },
+    },
+    {
+      id: MapLayerId.TRAIL_CASING,
+      type: 'line',
+      source: MapSourceId.TRAILS,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#0a0c0f',
+        'line-opacity': 0.7,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 14, 4, 17, 7],
+      },
+    },
+    {
+      id: MapLayerId.TRAIL_LINE,
+      type: 'line',
+      source: MapSourceId.TRAILS,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-opacity': 0.95,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 14, 1.8, 17, 3.2],
+      },
+    },
+    {
+      // 클릭 판정을 넓히기 위한 투명 레이어
+      id: MapLayerId.TRAIL_HIT,
+      type: 'line',
+      source: MapSourceId.TRAILS,
+      paint: { 'line-color': '#000000', 'line-opacity': 0, 'line-width': 14 },
+    },
+    {
+      id: MapLayerId.SELECTION_LINE,
+      type: 'line',
+      source: MapSourceId.SELECTION,
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#F6F7F9',
+        'line-opacity': 0.9,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 14, 5, 17, 8],
+        'line-gap-width': 0,
+      },
+    },
+    {
+      id: MapLayerId.ROUTE_CASING,
+      type: 'line',
+      source: MapSourceId.ROUTE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#0a0c0f',
+        'line-opacity': ROUTE_CASING_OPACITY,
+        'line-width': ROUTE_CASING_WIDTH,
+      },
+    },
+    {
+      id: MapLayerId.ROUTE_GLOW,
+      type: 'line',
+      source: MapSourceId.ROUTE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#4C90F0',
+        'line-opacity': ROUTE_GLOW_OPACITY,
+        'line-blur': 5,
+        'line-width': ROUTE_GLOW_WIDTH,
+      },
+    },
+    {
+      id: MapLayerId.ROUTE_LINE,
+      type: 'line',
+      source: MapSourceId.ROUTE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#8ABBFF',
+        'line-width': ROUTE_LINE_WIDTH,
+      },
+    },
+    {
+      // 장면 사실감: 가상 등산 중에만 보인다 (useBuildingLayerSync가 visibility 제어)
+      id: MapLayerId.BUILDING_EXTRUSION,
+      type: 'fill-extrusion',
+      source: MapSourceId.BUILDINGS,
+      minzoom: BUILDING_MIN_ZOOM,
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-extrusion-color': BUILDING_COLOR,
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': 0,
+        'fill-extrusion-opacity': 1,
+      },
+    },
+    {
+      id: MapLayerId.TREE_TRUNK,
+      type: 'fill-extrusion',
+      source: MapSourceId.TREES,
+      minzoom: TREE_TRUNK_MIN_ZOOM,
+      filter: createTreePartFilter(TreePart.TRUNK),
+      layout: { visibility: 'none' },
+      paint: {
+        // 줄기는 모두 같은 색이라 상수로 둔다 (장면 조명 밝기 변경 시 재배치 없이 바뀜)
+        'fill-extrusion-color': TRUNK_COLOR,
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': ['get', 'base'],
+        'fill-extrusion-opacity': 1,
+      },
+    },
+    createTreeCrownLayer(MapLayerId.TREE_CROWN, TreePart.CROWN, TREE_CROWN_MIN_ZOOM),
+    createTreeCrownLayer(MapLayerId.TREE_CROWN_TOP, TreePart.CROWN_TOP, TREE_CROWN_TOP_MIN_ZOOM),
+    {
+      id: MapLayerId.SELECTION_POINT,
+      type: 'circle',
+      source: MapSourceId.SELECTION,
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-radius': 13,
+        'circle-color': 'rgba(246, 247, 249, 0.08)',
+        'circle-stroke-color': '#F6F7F9',
+        'circle-stroke-width': 1.5,
+        'circle-pitch-alignment': 'viewport',
+      },
+    },
+    {
+      id: MapLayerId.POI_SYMBOL,
+      type: 'symbol',
+      source: MapSourceId.POIS,
+      layout: {
+        'icon-image': ['get', 'icon'],
+        'icon-size': 1,
+        'icon-allow-overlap': true,
+        'icon-padding': 0,
+        'symbol-sort-key': ['get', 'rank'],
+        'text-field': ['get', 'label'],
+        'text-font': LABEL_FONT,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 12],
+        'text-offset': [0, 1.05],
+        'text-anchor': 'top',
+        'text-optional': true,
+        'text-max-width': 9,
+        'text-letter-spacing': 0.02,
+      },
+      paint: {
+        'text-color': '#F6F7F9',
+        'text-halo-color': 'rgba(10, 12, 15, 0.92)',
+        'text-halo-width': 1.4,
+      },
+    },
+    {
+      // 사진 클러스터: 패널색 원 + 사진색 헤어라인, 개수에 따라 크기 단계
+      id: MapLayerId.PHOTO_CLUSTER,
+      type: 'circle',
+      source: MapSourceId.PHOTOS,
+      filter: IS_CLUSTER,
+      paint: {
+        'circle-radius': ['step', ['get', 'point_count'], 10, 10, 12, 50, 15],
+        'circle-color': 'rgba(17, 20, 24, 0.92)',
+        'circle-stroke-color': PHOTO_COLOR,
+        'circle-stroke-width': 1.2,
+        'circle-pitch-alignment': 'viewport',
+      },
+    },
+    {
+      id: MapLayerId.PHOTO_CLUSTER_COUNT,
+      type: 'symbol',
+      source: MapSourceId.PHOTOS,
+      filter: IS_CLUSTER,
+      layout: {
+        'text-field': ['get', 'point_count_abbreviated'],
+        'text-font': LABEL_FONT,
+        'text-size': 10,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': '#F6F7F9' },
+    },
+    {
+      id: MapLayerId.PHOTO_SYMBOL,
+      type: 'symbol',
+      source: MapSourceId.PHOTOS,
+      filter: ['!', IS_CLUSTER],
+      layout: {
+        'icon-image': PHOTO_IMAGE_ID,
+        'icon-size': 1,
+        'icon-allow-overlap': true,
+        'icon-padding': 0,
+      },
+    },
+  ],
+});

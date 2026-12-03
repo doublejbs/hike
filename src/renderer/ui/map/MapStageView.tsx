@@ -1,0 +1,45 @@
+import { useRef } from 'react';
+import { useFlythroughController } from '@renderer/map/useFlythroughController';
+import { useBuildingLayerSync } from '@renderer/map/useBuildingLayerSync';
+import { useHoverMarker } from '@renderer/map/useHoverMarker';
+import { useLayerControlSync } from '@renderer/map/useLayerControlSync';
+import { useMapInstance } from '@renderer/map/useMapInstance';
+import { useMapPointerHandlers } from '@renderer/map/useMapPointerHandlers';
+import { useMapStatusSync } from '@renderer/map/useMapStatusSync';
+import { useNetworkLayerSync } from '@renderer/map/useNetworkLayerSync';
+import { usePhotoLayerSync } from '@renderer/map/usePhotoLayerSync';
+import { useRouteLayerSync } from '@renderer/map/useRouteLayerSync';
+import { useSceneClockSync } from '@renderer/map/useSceneClockSync';
+import { useSceneLightingSync } from '@renderer/map/useSceneLightingSync';
+import { useSelectionHighlight } from '@renderer/map/useSelectionHighlight';
+import { useSummitMarker } from '@renderer/map/useSummitMarker';
+import { useTreeLayerSync } from '@renderer/map/useTreeLayerSync';
+import { MapOverlaysView } from './MapOverlaysView';
+
+/** 3D 지도 스테이지: MapLibre 인스턴스와 데이터 동기화 훅, 오버레이 UI */
+export const MapStageView = () => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const map = useMapInstance(containerRef);
+
+  useLayerControlSync(map);
+  useNetworkLayerSync(map);
+  usePhotoLayerSync(map);
+  useRouteLayerSync(map);
+  useSummitMarker(map);
+  useSelectionHighlight(map);
+  useHoverMarker(map);
+  useMapPointerHandlers(map);
+  useMapStatusSync(map);
+  useFlythroughController(map);
+  useSceneClockSync();
+  useSceneLightingSync(map);
+  useTreeLayerSync(map);
+  useBuildingLayerSync(map);
+
+  return (
+    <section className="map-stage" aria-label="3D 지도">
+      <div ref={containerRef} className="map-stage__canvas" />
+      <MapOverlaysView map={map} />
+    </section>
+  );
+};

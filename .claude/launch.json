@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ridgeline-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:web"],
+      "port": 5183,
+      "url": "https://localhost:5183"
+    },
+    {
+      "name": "ridgeline-web-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview:web"],
+      "port": 5183,
+      "url": "https://localhost:5183"
+    },
+    {
+      "name": "ridgeline-web-dummy-cloud",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_SUPABASE_URL=https://example.supabase.co",
+        "VITE_SUPABASE_ANON_KEY=dummy-anon-key-for-screen-check-only",
+        "npm",
+        "run",
+        "dev:web",
+        "--",
+        "--port",
+        "5184"
+      ],
+      "port": 5184,
+      "url": "https://localhost:5184"
+    }
+  ]
+}

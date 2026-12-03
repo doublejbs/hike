@@ -1,0 +1,23 @@
+export enum MapLayerId {
+  BACKGROUND = 'background',
+  SATELLITE = 'satellite',
+  HILLSHADE = 'hillshade',
+  TRAIL_CASING = 'trail-casing',
+  TRAIL_LINE = 'trail-line',
+  TRAIL_HIT = 'trail-hit',
+  SELECTION_LINE = 'selection-line',
+  ROUTE_CASING = 'route-casing',
+  ROUTE_GLOW = 'route-glow',
+  ROUTE_LINE = 'route-line',
+  BUILDING_EXTRUSION = 'building-extrusion',
+  TREE_TRUNK = 'tree-trunk',
+  TREE_CROWN = 'tree-crown',
+  TREE_CROWN_TOP = 'tree-crown-top',
+  /** 실사 나무 스프라이트 (커스텀 레이어, three.js) */
+  TREE_SPRITE = 'tree-sprite',
+  SELECTION_POINT = 'selection-point',
+  POI_SYMBOL = 'poi-symbol',
+  PHOTO_CLUSTER = 'photo-cluster',
+  PHOTO_CLUSTER_COUNT = 'photo-cluster-count',
+  PHOTO_SYMBOL = 'photo-symbol',
+}

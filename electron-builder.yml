@@ -1,0 +1,45 @@
+# Ridgeline 데스크탑 패키징 설정 (electron-builder). 사용: npm run dist:mac
+# 코드 서명·공증 없이 macOS DMG(arm64·x64 각각)를 release/ 에 만든다. 절차는 docs/ServerSetup.md "프로덕션 배포" 참고.
+appId: app.ridgeline.desktop
+productName: Ridgeline
+copyright: Copyright © 2026 Ridgeline
+
+directories:
+  output: release
+  buildResources: build
+
+# main·preload·renderer는 electron-vite가 out/ 에 모두 번들하므로 런타임 node_modules가 필요 없다.
+# 소스·테스트·문서·웹 빌드·스크립트·서버 설정·환경 파일(.env*)은 넣지 않는다.
+files:
+  - out/**/*
+  - package.json
+  - '!node_modules/**/*'
+  - '!**/.env'
+  - '!**/.env.*'
+  - '!**/*.map'
+# package.json의 dependencies는 번들에 이미 들어 있으므로 node_modules 수집·네이티브 재빌드를 하지 않는다
+npmRebuild: false
+nodeGypRebuild: false
+asar: true
+# 자동 업데이트를 쓰지 않으므로 업데이트 메타데이터(app-update.yml·latest-mac.yml)를 만들지 않는다
+publish: null
+
+mac:
+  category: public.app-category.travel
+  icon: build/Icon.icns
+  # Developer ID 인증서가 없으므로 ad-hoc 서명만 한다(공증 없음). 서명을 아예 빼면 Apple Silicon에서
+  # 번들 서명이 깨져 내려받은 앱이 "손상됨"으로 막힌다
+  identity: '-'
+  notarize: false
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+
+dmg:
+  # 아키텍처별 파일 이름 (Ridgeline-0.1.0-arm64.dmg, Ridgeline-0.1.0-x64.dmg)
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  sign: false

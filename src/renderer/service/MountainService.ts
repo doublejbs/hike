@@ -1,0 +1,193 @@
+import type { GeocodeResult } from '@shared/model/GeocodeResult';
+import type { Mountain } from '@shared/model/Mountain';
+import { buildTrailGraph } from '@shared/domain/route/TrailGraph';
+import { recordRecentMountain } from '@renderer/cloud/RecentService';
+import { onUserDataReset } from '@renderer/cloud/UserDataReset';
+import { LoadState } from '@renderer/model/LoadState';
+import { ObjectType } from '@renderer/model/ObjectType';
+import { ToastLevel } from '@renderer/model/ToastLevel';
+import { flyToSummit } from '@renderer/map/CameraMoves';
+import { useExploreStore } from '@renderer/state/ExploreStore';
+import { useFlythroughStore } from '@renderer/state/FlythroughStore';
+import { usePhotoStore } from '@renderer/state/PhotoStore';
+import { useRouteStore } from '@renderer/state/RouteStore';
+import { useSelectionStore } from '@renderer/state/SelectionStore';
+import { showToast } from '@renderer/state/ToastStore';
+import { boundsAround } from '@renderer/util/GeoExtra';
+import { toErrorMessage } from '@renderer/util/ErrorMessage';
+import { elevationSampler } from './ElevationSampler';
+
+/** 정상 기준 등산로 조회 범위 (±위도, ±경도) */
+const NETWORK_LAT_SPAN = 0.04;
+const NETWORK_LNG_SPAN = 0.05;
+
+interface SelectOptions {
+  /** 현재 경로를 유지한다 (계획 불러오기·GPX 가져오기) */
+  keepRoute?: boolean;
+  /** 정상으로 카메라 이동 여부 */
+  fly?: boolean;
+}
+
+/** 사진 조회 실패 시 안내 (다른 기능에는 영향 없음) */
+const PHOTO_FAILURE_MESSAGE = '현장 사진을 불러오지 못했습니다. 등산로·기상 정보는 그대로 이용할 수 있습니다.';
+
+let selectionToken = 0;
+/** 지명 검색 최신 요청 번호 (늦게 도착한 이전 결과는 버린다) */
+let searchToken = 0;
+
+// 로그아웃·계정 전환 뒤에 도착한 이전 산의 조회 결과를 버린다
+onUserDataReset(() => {
+  selectionToken += 1;
+  searchToken += 1;
+});
+
+const loadTrailNetwork = async (mountain: Mountain, token: number): Promise<void> => {
+  const explore = useExploreStore.getState();
+
+  explore.setNetwork(null, null, LoadState.LOADING);
+
+  try {
+    const network = await window.hike.fetchTrailNetwork(boundsAround(mountain.summit, NETWORK_LAT_SPAN, NETWORK_LNG_SPAN));
+
+    if (token !== selectionToken) {
+      return;
+    }
+
+    useExploreStore.getState().setNetwork(network, buildTrailGraph(network.trails), LoadState.READY);
+
+    if (network.trails.length === 0) {
+      showToast('이 지역에서 등산로 데이터를 찾지 못했습니다.', ToastLevel.WARNING);
+    }
+  } catch (error) {
+    if (token !== selectionToken) {
+      return;
+    }
+
+    useExploreStore.getState().setNetworkState(LoadState.ERROR);
+    showToast(toErrorMessage(error, '등산로 데이터를 불러오지 못했습니다.'), ToastLevel.DANGER);
+  }
+};
+
+/** 등산로와 같은 영역의 현장 사진. 실패해도 낮은 수준의 안내만 띄운다 */
+const loadPhotos = async (mountain: Mountain, token: number): Promise<void> => {
+  usePhotoStore.getState().setPhotos([], LoadState.LOADING);
+
+  try {
+    const photos = await window.hike.fetchPhotos(boundsAround(mountain.summit, NETWORK_LAT_SPAN, NETWORK_LNG_SPAN));
+
+    if (token === selectionToken) {
+      usePhotoStore.getState().setPhotos(photos, LoadState.READY);
+    }
+  } catch {
+    if (token === selectionToken) {
+      usePhotoStore.getState().setPhotos([], LoadState.ERROR);
+      showToast(PHOTO_FAILURE_MESSAGE, ToastLevel.INFO);
+    }
+  }
+};
+
+const loadWeather = async (mountain: Mountain, token: number): Promise<void> => {
+  useExploreStore.getState().setWeather(null, LoadState.LOADING);
+
+  try {
+    const weather = await window.hike.fetchWeather(mountain.summit, mountain.elevation > 0 ? mountain.elevation : undefined);
+
+    if (token === selectionToken) {
+      useExploreStore.getState().setWeather(weather, LoadState.READY);
+    }
+  } catch (error) {
+    if (token === selectionToken) {
+      useExploreStore.getState().setWeather(null, LoadState.ERROR);
+      showToast(toErrorMessage(error, '기상 예보를 불러오지 못했습니다.'), ToastLevel.WARNING);
+    }
+  }
+};
+
+/** 산 선택: 카메라 이동 → 등산로 네트워크·기상 예보·현장 사진 병렬 조회 */
+export const selectMountain = async (mountain: Mountain, options: SelectOptions = {}): Promise<void> => {
+  const { keepRoute = false, fly = true } = options;
+
+  selectionToken += 1;
+
+  const token = selectionToken;
+
+  useFlythroughStore.getState().exit();
+  useExploreStore.getState().setMountain(mountain);
+  useSelectionStore.getState().select({ type: ObjectType.MOUNTAIN, id: mountain.id });
+
+  if (!keepRoute) {
+    useRouteStore.getState().resetRoute();
+  }
+
+  if (fly) {
+    flyToSummit(mountain.summit);
+  }
+
+  // 최근 본 산 기록 (GPX 임시 산 제외, 실패는 조용히 무시)
+  void recordRecentMountain(mountain);
+
+  await Promise.all([loadTrailNetwork(mountain, token), loadWeather(mountain, token), loadPhotos(mountain, token)]);
+};
+
+export const searchPlaces = async (query: string): Promise<void> => {
+  const trimmed = query.trim();
+
+  searchToken += 1;
+
+  const token = searchToken;
+
+  if (!trimmed) {
+    return;
+  }
+
+  useExploreStore.getState().setSearch([], LoadState.LOADING);
+
+  try {
+    const results = await window.hike.searchPlace(trimmed);
+
+    if (token !== searchToken) {
+      return;
+    }
+
+    useExploreStore.getState().setSearch(results, LoadState.READY);
+  } catch (error) {
+    if (token !== searchToken) {
+      return;
+    }
+
+    useExploreStore.getState().setSearch([], LoadState.ERROR);
+    showToast(toErrorMessage(error, '지명 검색에 실패했습니다.'), ToastLevel.DANGER);
+  }
+};
+
+/** 지명 검색 결과로 임시 Mountain 객체를 만든다 (고도는 DEM에서 샘플링) */
+export const selectGeocodeResult = async (result: GeocodeResult): Promise<void> => {
+  // 고도 샘플링 중에 다른 산을 고르면 그쪽이 이겨야 하므로 선택 번호를 먼저 올려 둔다
+  selectionToken += 1;
+
+  const token = selectionToken;
+  let elevation = 0;
+
+  try {
+    const { elevations } = await elevationSampler.sampleElevations([result.point]);
+
+    elevation = Math.max(0, Math.round(elevations[0] ?? 0));
+  } catch {
+    // 고도를 못 구하면 0(미상)으로 둔다
+  }
+
+  if (token !== selectionToken) {
+    return;
+  }
+
+  const mountain: Mountain = {
+    id: `geo-${result.id}`,
+    name: result.name,
+    elevation,
+    region: result.label.split(',').slice(-3, -1).join(' ').trim() || result.category,
+    summit: result.point,
+  };
+
+  useExploreStore.getState().setSearch([], LoadState.IDLE);
+  await selectMountain(mountain);
+};

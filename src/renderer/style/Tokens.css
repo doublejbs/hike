@@ -1,0 +1,90 @@
+/* RIDGELINE 디자인 토큰 — Blueprint 다크 팔레트 기반. 다크 모드만 지원한다. */
+:root {
+  color-scheme: dark;
+
+  /* 표면 */
+  --bg: #111418;
+  --bg-deep: #0c0e11;
+  --panel: #1c2127;
+  --raised: #252a31;
+  --raised-hover: #2f343c;
+  --overlay: #1c2127;
+
+  /* 보더 */
+  --border: #2f343c;
+  --border-strong: #404854;
+  --border-focus: #4c90f0;
+
+  /* 텍스트 */
+  --text: #f6f7f9;
+  --text-muted: #abb3bf;
+  --text-faint: #738091;
+  --text-disabled: #5f6b7c;
+
+  /* 액센트 */
+  --accent: #2d72d2;
+  --accent-hover: #215db0;
+  --accent-bright: #4c90f0;
+  --accent-soft: #8abbff;
+  --accent-tint: rgb(45 114 210 / 18%);
+  --accent-tint-strong: rgb(45 114 210 / 30%);
+
+  /* 상태 */
+  --success: #238551;
+  --success-bright: #32a467;
+  --success-tint: rgb(35 133 81 / 20%);
+  --warning: #c87619;
+  --warning-bright: #ec9a3c;
+  --warning-tint: rgb(200 118 25 / 20%);
+  --danger: #cd4246;
+  --danger-bright: #e76a6e;
+  --danger-tint: rgb(205 66 70 / 20%);
+
+  /* 데이터 시각화 (등산로·경사·객체 타입) */
+  --viz-cerulean: #4c90f0;
+  --viz-turquoise: #13c9ba;
+  --viz-forest: #43bf4d;
+  --viz-gold: #f0b726;
+  --viz-orange: #ec9a3c;
+  --viz-rose: #ff66a1;
+  --viz-red: #e76a6e;
+  --viz-violet: #bdadff;
+  --viz-sepia: #af855a;
+  --viz-gray: #abb3bf;
+
+  /* 경사 구간 */
+  --grade-gentle: #32a467;
+  --grade-moderate: #f0b726;
+  --grade-steep: #ec9a3c;
+  --grade-severe: #e76a6e;
+
+  /* 타이포 */
+  --font-sans: 'Inter Variable', 'Inter', 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'SFMono-Regular', 'Menlo', 'Apple SD Gothic Neo', monospace;
+  --text-xs: 10px;
+  --text-sm: 11px;
+  --text-base: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --tracking-caps: 0.08em;
+
+  /* 형태 */
+  --radius: 2px;
+  --hairline: 1px solid var(--border);
+  --hairline-strong: 1px solid var(--border-strong);
+
+  /* 레이아웃 */
+  --titlebar-height: 40px;
+  --statusbar-height: 24px;
+  --left-width: 300px;
+  --right-width: 360px;
+  --dock-height: 200px;
+  --dock-collapsed-height: 30px;
+  --panel-header-height: 32px;
+  --row-height: 28px;
+
+  /* 모션 */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 100ms;
+  --duration: 160ms;
+}

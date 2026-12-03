@@ -1,0 +1,55 @@
+import type { Map as MaplibreMap } from 'maplibre-gl';
+import { LoadState } from '@renderer/model/LoadState';
+import { LayerId } from '@renderer/model/LayerId';
+import { useExploreStore } from '@renderer/state/ExploreStore';
+import { useFlythroughStore } from '@renderer/state/FlythroughStore';
+import { useLayerStore } from '@renderer/state/LayerStore';
+import { useMapStatusStore } from '@renderer/state/MapStatusStore';
+import { FlythroughBarView } from './FlythroughBarView';
+import { FlythroughHudView } from './FlythroughHudView';
+import { FlythroughPhotoCardView } from './FlythroughPhotoCardView';
+import { MapControlsView } from './MapControlsView';
+import { RouteToolbarView } from './RouteToolbarView';
+import { ScaleBarView } from './ScaleBarView';
+import { TrailLegendView } from './TrailLegendView';
+import { WeatherOverlayView } from './WeatherOverlayView';
+
+interface Props {
+  map: MaplibreMap | null;
+}
+
+export const MapOverlaysView = ({ map }: Props) => {
+  const isMapReady = useMapStatusStore((state) => state.isMapReady);
+  const mountain = useExploreStore((state) => state.mountain);
+  const networkState = useExploreStore((state) => state.networkState);
+  const isFlying = useFlythroughStore((state) => state.isActive);
+  const isPhotoLayerOn = useLayerStore((state) => state.visibility[LayerId.PHOTOS]);
+  const isWeatherEffectOn = useLayerStore((state) => state.visibility[LayerId.WEATHER_EFFECT]);
+
+  return (
+    <div className="map-overlays">
+      {isFlying && isWeatherEffectOn ? <WeatherOverlayView /> : null}
+      {networkState === LoadState.LOADING || !isMapReady ? <div className="progress map-overlays__progress" /> : null}
+      {isFlying ? (
+        <>
+          <FlythroughHudView />
+          <FlythroughBarView />
+          {isPhotoLayerOn ? <FlythroughPhotoCardView /> : null}
+        </>
+      ) : (
+        <>
+          <RouteToolbarView />
+          <MapControlsView map={map} />
+          <TrailLegendView />
+        </>
+      )}
+      {isFlying ? null : <ScaleBarView />}
+      {isMapReady && !mountain ? (
+        <div className="map-hint">
+          <span className="caps">시작하기</span>
+          <span>좌측 목록에서 산을 선택하면 위성영상·3D 지형·등산로를 불러옵니다.</span>
+        </div>
+      ) : null}
+    </div>
+  );
+};

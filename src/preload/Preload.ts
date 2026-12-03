@@ -1,0 +1,38 @@
+import { IpcChannel } from '@shared/ipc/IpcChannel';
+import type { HikeApi } from '@shared/ipc/HikeApi';
+import { buildPrivacyPolicyUrl } from '@shared/validation/PublicSiteUrl';
+import { contextBridge, ipcRenderer } from 'electron';
+
+/** ipcRenderer.invoke가 붙이는 "Error invoking remote method '...': Error: " 접두사 */
+const REMOTE_ERROR_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/;
+
+/** main에서 던진 한글 메시지만 남긴 Error로 다시 던진다 */
+const invoke = async <T>(channel: IpcChannel, ...args: unknown[]): Promise<T> => {
+  try {
+    return (await ipcRenderer.invoke(channel, ...args)) as T;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    throw new Error(message.replace(REMOTE_ERROR_PREFIX, ''), { cause: error });
+  }
+};
+
+const api: HikeApi = {
+  fetchTrailNetwork: async (bounds) => invoke(IpcChannel.FETCH_TRAIL_NETWORK, bounds),
+  fetchWeather: async (point, elevation) => invoke(IpcChannel.FETCH_WEATHER, point, elevation),
+  searchPlace: async (query) => invoke(IpcChannel.SEARCH_PLACE, query),
+  fetchPhotos: async (bounds) => invoke(IpcChannel.FETCH_PHOTOS, bounds),
+  fetchBuildings: async (path) => invoke(IpcChannel.FETCH_BUILDINGS, path),
+  listPlans: async () => invoke(IpcChannel.LIST_PLANS),
+  savePlan: async (plan) => invoke(IpcChannel.SAVE_PLAN, plan),
+  deletePlan: async (planId) => invoke(IpcChannel.DELETE_PLAN, planId),
+  exportGpx: async (plan) => invoke(IpcChannel.EXPORT_GPX, plan),
+  importGpx: async () => invoke(IpcChannel.IMPORT_GPX),
+  openExternal: async (url) => invoke(IpcChannel.OPEN_EXTERNAL, url),
+  // 빌드 시 정적 치환되는 값이라 IPC가 필요 없다
+  getPrivacyPolicyUrl: () => buildPrivacyPolicyUrl(import.meta.env.VITE_PUBLIC_SITE_URL),
+  getOAuthRedirectUrl: async () => invoke(IpcChannel.GET_OAUTH_REDIRECT_URL),
+  beginOAuth: async (authorizeUrl) => invoke(IpcChannel.BEGIN_OAUTH, authorizeUrl),
+};
+
+contextBridge.exposeInMainWorld('hike', api);

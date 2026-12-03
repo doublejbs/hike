@@ -1,0 +1,85 @@
+import { clearRoute, reverseRoute, setEditing, undoWaypoint, SNAP_RADIUS_METERS } from '@renderer/service/RouteService';
+import { useExploreStore } from '@renderer/state/ExploreStore';
+import { useFlythroughStore } from '@renderer/state/FlythroughStore';
+import { useRouteStore } from '@renderer/state/RouteStore';
+import { IconName } from '@renderer/ui/icon/IconName';
+import { IconView } from '@renderer/ui/icon/IconView';
+
+/** 좌상단 경로 작성 툴바 */
+export const RouteToolbarView = () => {
+  const isEditing = useRouteStore((state) => state.isEditing);
+  const waypointCount = useRouteStore((state) => state.waypoints.length);
+  const canFly = useRouteStore((state) => state.profile.length >= 2);
+  const hasGraph = useExploreStore((state) => (state.graph?.nodes.size ?? 0) > 0);
+  const enterFlythrough = useFlythroughStore((state) => state.enter);
+
+  const handleToggleEditing = () => {
+    setEditing(!isEditing);
+  };
+
+  const handleFly = () => {
+    setEditing(false);
+    enterFlythrough(0);
+    useFlythroughStore.getState().setPlaying(true);
+  };
+
+  return (
+    <div className="map-toolbar">
+      <div className="map-toolbar__group" role="toolbar" aria-label="경로 작성">
+        <button
+          type="button"
+          className={`btn btn--sm${isEditing ? ' btn--active' : ''}`}
+          aria-pressed={isEditing}
+          disabled={!hasGraph}
+          onClick={handleToggleEditing}
+          title={hasGraph ? '지도를 클릭해 경유점을 추가합니다' : '산을 선택해 등산로를 먼저 불러오세요'}
+        >
+          <IconView name={IconName.PENCIL} size={12} />
+          경로 작성
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="마지막 경유점 취소"
+          title="마지막 경유점 취소"
+          disabled={waypointCount === 0}
+          onClick={undoWaypoint}
+        >
+          <IconView name={IconName.UNDO} size={13} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="경로 뒤집기"
+          title="경로 뒤집기"
+          disabled={waypointCount < 2}
+          onClick={reverseRoute}
+        >
+          <IconView name={IconName.REVERSE} size={13} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="경로 초기화"
+          title="경로 초기화"
+          disabled={waypointCount === 0}
+          onClick={clearRoute}
+        >
+          <IconView name={IconName.TRASH} size={13} />
+        </button>
+      </div>
+      <div className="map-toolbar__group">
+        <button type="button" className="btn btn--sm btn--primary" disabled={!canFly} onClick={handleFly}>
+          <IconView name={IconName.PLAY} size={10} />
+          가상 등산
+        </button>
+      </div>
+      {isEditing ? (
+        <div className="map-toolbar__hint">
+          <span className="status-dot status-dot--loading" />
+          등산로를 클릭해 경유점 추가 · <span className="num">{SNAP_RADIUS_METERS} m</span> 이내 노드로 스냅
+        </div>
+      ) : null}
+    </div>
+  );
+};

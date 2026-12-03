@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "generator": "scripts/RenderTreeSprites.mjs",
+  "species": {
+    "Broadleaf": {
+      "image": "Broadleaf.png",
+      "source": {
+        "provider": "Poly Haven",
+        "assetId": "island_tree_02",
+        "url": "https://polyhaven.com/a/island_tree_02",
+        "license": "CC0-1.0"
+      },
+      "variant": "island_tree_02_LOD0",
+      "atlasWidth": 4096,
+      "atlasHeight": 384,
+      "cellCount": 8,
+      "cellWidth": 512,
+      "cellHeight": 384,
+      "pitchDeg": 12,
+      "azimuthsDeg": [
+        0,
+        45,
+        90,
+        135,
+        180,
+        225,
+        270,
+        315
+      ],
+      "treeHeight": 3.4066057968884706,
+      "treeWidth": 5.053469008029809,
+      "treeAspect": 1.4834322810832858,
+      "cellWorldWidth": 6.788589733909033,
+      "cellWorldHeight": 5.091442300431775,
+      "anchor": {
+        "u": 0.5,
+        "v": 0.9694153745106155
+      },
+      "leafColor": {
+        "r": 65,
+        "g": 70,
+        "b": 33
+      }
+    },
+    "Fir": {
+      "image": "Fir.png",
+      "source": {
+        "provider": "Poly Haven",
+        "assetId": "fir_sapling",
+        "url": "https://polyhaven.com/a/fir_sapling",
+        "license": "CC0-1.0"
+      },
+      "variant": "fir_sapling_a",
+      "atlasWidth": 3072,
+      "atlasHeight": 512,
+      "cellCount": 8,
+      "cellWidth": 384,
+      "cellHeight": 512,
+      "pitchDeg": 12,
+      "azimuthsDeg": [
+        0,
+        45,
+        90,
+        135,
+        180,
+        225,
+        270,
+        315
+      ],
+      "treeHeight": 1.300737977027893,
+      "treeWidth": 0.8803160934682375,
+      "treeAspect": 0.6767820337495689,
+      "cellWorldWidth": 1.0283261022575823,
+      "cellWorldHeight": 1.3711014696767763,
+      "anchor": {
+        "u": 0.5,
+        "v": 0.957559122992094
+      },
+      "leafColor": {
+        "r": 69,
+        "g": 80,
+        "b": 44
+      }
+    },
+    "Pine": {
+      "image": "Pine.png",
+      "source": {
+        "provider": "Poly Haven",
+        "assetId": "pine_sapling_small",
+        "url": "https://polyhaven.com/a/pine_sapling_small",
+        "license": "CC0-1.0"
+      },
+      "variant": "pine_sapling_small_a",
+      "atlasWidth": 3072,
+      "atlasHeight": 512,
+      "cellCount": 8,
+      "cellWidth": 384,
+      "cellHeight": 512,
+      "pitchDeg": 12,
+      "azimuthsDeg": [
+        0,
+        45,
+        90,
+        135,
+        180,
+        225,
+        270,
+        315
+      ],
+      "treeHeight": 1.2989574084058404,
+      "treeWidth": 0.7911874680359615,
+      "treeAspect": 0.609094234280518,
+      "cellWorldWidth": 1.0093833944976833,
+      "cellWorldHeight": 1.3458445259969112,
+      "anchor": {
+        "u": 0.5,
+        "v": 0.9779830994544112
+      },
+      "leafColor": {
+        "r": 58,
+        "g": 63,
+        "b": 40
+      }
+    }
+  },
+  "conventions": {
+    "cells": "셀 i 는 아틀라스 왼쪽부터 i 번째. 카메라가 나무 둘레 방위 azimuthsDeg[i] 에 있음(+Z 에서 시작해 +X 쪽으로, 위에서 볼 때 반시계).",
+    "pitchDeg": "카메라가 수평 아래로 내려다보는 각도. 직교 투영.",
+    "anchor": "밑동(줄기 최하단 중심)의 셀 내 정규화 좌표. u 는 왼쪽→오른쪽, v 는 위→아래(0..1).",
+    "worldUnits": "treeHeight/treeWidth/cellWorldWidth/cellWorldHeight 는 원본 모델 단위(미터). 셀 전체를 cellWorld 크기 사각형으로 그리면 원본 비율이 유지됨.",
+    "alpha": "straight alpha(프리멀티플라이 아님). 투명 픽셀의 RGB 는 가장자리 색 번짐 + leafColor 로 채움.",
+    "leafColor": "불투명·초록 계열 픽셀의 선형 평균을 sRGB 0..255 로 표시."
+  }
+}

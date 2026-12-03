@@ -1,0 +1,325 @@
+# RIDGELINE — 등산 계획 데스크탑 앱 설계 스펙
+
+## 1. 목표
+
+실제 위성영상·고도(DEM)·등산로·기상 데이터를 조합해, 산을 **실제로 오르는 것처럼** 미리 확인하고 계획을 세우는 Electron 데스크탑 앱.
+디자인은 Palantir(Blueprint / Ontology) 풍의 전문가용 분석 도구 스타일이며 **다크 모드만** 지원한다.
+
+## 2. 기술 스택
+
+| 영역      | 선택                                                             |
+| --------- | ---------------------------------------------------------------- |
+| 셸        | Electron 45 + electron-vite 6 (main / preload / renderer)        |
+| UI        | React 19 + TypeScript 6 (strict)                                 |
+| 지도      | MapLibre GL JS 6 — 3D terrain, sky, hillshade, free camera       |
+| 3D 렌더링 | three.js 0.187 — MapLibre 커스텀 레이어(나무 스프라이트)         |
+| 상태      | zustand 5                                                        |
+| 천문      | suncalc                                                          |
+| 서버      | Supabase(인증 + Postgres) — `@supabase/supabase-js` 2.x (F12)    |
+| 웹 빌드   | Vite 8 (`vite.web.config.ts` — 같은 렌더러를 정적 웹앱으로 빌드) |
+| 테스트    | vitest 5                                                         |
+| 품질      | eslint 10 (flat config) + typescript-eslint, prettier            |
+
+## 3. 데이터 소스 (모두 API 키 불필요)
+
+| 데이터          | 소스                                                                                                                                                                                                    | 비고                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 위성영상        | Esri World Imagery 래스터 타일 `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`                                                                          | 출처 표기 필수                                                                          |
+| 고도(DEM)       | AWS Terrain Tiles (Terrarium PNG) `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`                                                                                             | maxzoom 15, 3D 지형·음영·고도 샘플링 공용                                               |
+| 등산로·POI·건물 | OpenStreetMap Overpass API — 기본 `https://overpass-api.de/api/interpreter`, 미러 `https://overpass.kumi.systems/api/interpreter`(데스크탑만)·`https://maps.mail.ru/osm/tools/overpass/api/interpreter` | 길(path/footway/track/steps), 봉우리, 대피소, 약수터, 전망대, 건물. 미러에 시차 헤징    |
+| 기상            | Open-Meteo `https://api.open-meteo.com/v1/forecast`                                                                                                                                                     | 정상 고도 기준 시간별 예보                                                              |
+| 지명 검색       | Nominatim `https://nominatim.openstreetmap.org/search`                                                                                                                                                  | 공용 서비스에서 호출(요청 간격 1.1초, 데스크탑은 일반 User-Agent 지정, 개인정보 미포함) |
+| 일출·일몰       | suncalc (로컬 계산)                                                                                                                                                                                     |                                                                                         |
+| 현장 사진       | Wikimedia Commons API `https://commons.wikimedia.org/w/api.php` (geosearch)                                                                                                                             | 공용 서비스에서 호출(익명 CORS `origin=*`), 저작자·라이선스 표기 필수, 지역별 편차 큼   |
+
+데이터 API 호출(Overpass / Open-Meteo / Nominatim / Commons)은 플랫폼 중립 **공용 서비스**(`src/shared/service`)가 수행한다. 데스크탑은 main 프로세스에서 호출해 IPC로 renderer에 전달하고, 웹은 브라우저에서 직접 호출한다(CORS). 타일(위성·DEM)은 renderer가 직접 로드한다(CSP에서 해당 호스트·경로만 허용).
+등산로·건물(Overpass, 7일)·기상(30분)·사진(7일) 응답을 캐시한다 — 데스크탑은 `userData/cache` 디스크 캐시, 웹은 IndexedDB(최대 200개, 오래 저장한 것부터 정리). 신선도 판정은 양쪽이 같은 함수를 쓴다(저장 후 기간 초과·저장 시각이 미래면 미스).
+
+## 4. 기능
+
+### F1. 산 탐색
+
+- 좌측 패널에 큐레이션된 한국 명산 목록(이름, 고도, 지역, 좌표) — 최소 20개.
+- 검색창: 목록 필터 + Enter 시 Nominatim 검색 결과 표시.
+- 산 선택 → 지도가 해당 산으로 flyTo, 반경 내 등산로/POI 로드.
+
+### F2. 3D 지형 뷰
+
+- 위성영상을 DEM 지형 위에 드레이프. 지형 과장(1.0–2.0) 조절.
+- 레이어 토글: 위성영상 / 음영기복(hillshade) / 등산로 / POI / 하늘·안개.
+- 등산로는 난이도(sac_scale)별 색상. POI는 종류별 심볼 + 라벨.
+- 커서 위치의 좌표·고도를 하단 상태바에 실시간 표시.
+
+### F3. 경로 계획
+
+- 지도 클릭으로 웨이포인트 추가 → 가장 가까운 등산로 그래프 노드로 스냅(허용 반경 150 m, 벗어나면 무시하고 알림).
+- 연속 웨이포인트 사이를 등산로 그래프 A* 최단경로로 연결.
+- 웨이포인트 삭제 / 마지막 취소 / 전체 초기화 / 경로 뒤집기.
+- 경로가 확정되면 DEM에서 고도를 샘플링(약 20 m 간격)해 고도 프로파일 생성.
+
+### F4. 경로 분석
+
+- 총 거리, 누적 상승/하강, 최고·최저 고도, 평균·최대 경사, 예상 소요 시간(Tobler), 난이도 등급.
+- 고도 프로파일 차트(SVG): 경사도 구간별 색, 호버 시 지도 위 마커와 동기화, 웨이포인트·가상등산 현재 위치 표시.
+- 구간(웨이포인트 사이)별 표: 거리 / 상승 / 하강 / 시간.
+
+### F5. 가상 등산 (플라이스루)
+
+- 경로를 따라 카메라가 등산자 시점(지면 위 낮은 고도, 진행 방향 응시)으로 이동.
+- 재생 / 일시정지 / 배속(1×–16×) / 스크럽 / 시점 전환(1인칭 · 추적 · 조감).
+- HUD: 현재 고도, 경사, 진행 거리/잔여 거리, 방위, 출발 후 예상 경과 시간·예상 시각.
+
+### F6. 기상·일조
+
+- 선택한 산의 시간별 예보(기온, 체감, 풍속, 강수확률, 운량) 48시간.
+- 출발 일시 입력 → 예상 하산 시각 계산, 일몰 대비 여유 시간 표시. 일몰 이후 하산이면 경고.
+- 시민 박명 종료 이후 출발은 다음 날 일출·일몰과 비교하며, 산행 구간이 어느 날의 일출→일몰과도 겹치지 않으면 전 구간 야간 산행으로 보고 여유 시간 대신 야간 장비 경고를 표시한다.
+- 산행 구간 중 일출→일몰 밖에 있는 시간(어둠 속 이동, 여러 날에 걸친 산행·극야·백야 포함)을 함께 계산해 표시하며, 30분 이상이면 경고색과 '어둠 속 이동' 경고를 띄운다. 성공(녹색)은 어둠 속 이동이 30분 미만이고 일몰 여유가 60분 이상일 때만이다.
+
+### F7. 계획 저장·내보내기
+
+- 계획(산, 웨이포인트, 경로, 출발 시각, 메모)을 `userData/plans/*.json`으로 저장/불러오기/삭제(웹은 IndexedDB — F11). 같은 계획의 쓰기·삭제는 호출 순서대로 처리하고, 쓰기 도중 남은 임시 파일은 시작 시 정리한다.
+- GPX 내보내기(저장 대화상자) / GPX 가져오기(트랙을 경로로 로드).
+
+### F8. 현장 사진 (Wikimedia Commons)
+
+- 산 선택 시 등산로와 같은 영역의 좌표 달린 사진을 불러온다(최대 200장, 디스크 캐시 7일). 실패해도 다른 기능에 영향 없음.
+- 지도에 사진 핀 레이어(토글 가능, 밀집 시 클러스터). 핀 클릭 → 객체 인스펙터에서 사진 객체(미리보기, 제목, 설명, 촬영 위치·일시, 저작자, 라이선스, "Commons에서 보기").
+- 산·경로 객체의 연결 객체에 사진 포함(경로는 150 m 이내). 사진이 없으면 빈 상태 안내.
+- 가상 등산 중 현재 위치 300 m 이내의 가장 가까운 사진을 지도 위 카드로 표시(저작자·라이선스 포함).
+- 이미지는 `upload.wikimedia.org` / `thumb.wikimedia.org` 썸네일만 로드(CSP img-src에 추가). 그 외 호스트의 URL은 공용 데이터 서비스(파서·캐시 타입 가드)에서 걸러낸다.
+
+### F9. 장면 사실감 (가상 등산)
+
+실사 3D 메시는 국내 데이터가 없어(구글 실사 3D 타일 한국 미제공) 현재 데이터로 장면을 연출한다. 모두 레이어 패널의 "장면" 섹션에서 개별 토글 가능하며 기본값은 켜짐. 계획(평면 조망) 화면의 가독성을 해치지 않도록 **가상 등산 중에만** 적용하고 종료 시 원래 스타일로 되돌린다.
+
+- **시간대 조명**: `출발 시각 + 현재 지점까지의 예상 경과 시간`의 태양 위치(고도·방위)로 하늘·지평선·안개 색, 위성영상 밝기·채도, 음영기복의 광원 방위와 세기를 바꾼다. 나무·건물은 광원을 흰색으로 두고 색 자체에 밝기 계수(10단계 양자화, 위성영상 밝기 비율 이하)를 곱해 어둡게 해 밤에도 지형보다 밝게 뜨지 않고 색조·면 음영이 남게 한다(계수 단계가 바뀔 때만 갱신). 낮/골든아워/박명/밤 4단계 사이는 부드럽게 보간. 해가 박명 아래로 지면(태양 고도 −6°~−12°) 음영기복 광원 방위를 태양 방위에서 북서 315°(달빛 가정)로 서서히 옮기고, −12° 이하에서는 315°로 고정한다. 음영기복·입체 광원 고도는 태양 고도를 8–85°로 묶어 쓴다(해가 지평선 아래여도 음영이 사라지지 않게). 시간대 조명을 끄고 날씨 효과만 켜면 운량에 따라 음영기복과 입체 광원 세기를 함께 낮춘다. 적용할 값이 직전과 같으면(예: 깊은 밤에 방위만 바뀜) 스타일을 갱신하지 않는다. HUD에 현재 시간대와 태양 고도 표시.
+- **3D 나무**: 경로 양쪽 회랑(기본 250 m) 안에 결정적(시드 고정) 분포로 나무를 세운다. 등산로 위(여유 4 m)는 비우고, 위성영상의 해당 지점 픽셀이 식생색일 때만 심으며(암반·시설 제외), 나무 색은 그 픽셀 색을 기준으로 한다. 최대 1만 5천 그루(피처 약 6만 개 이하), 지형 위 fill-extrusion(줄기 + 위로 갈수록 좁아지는 수관 단)으로 렌더링. 수관은 좌표 해시로 침엽수형(뾰족, 3단)과 활엽수형(둥근 편, 2단)을 섞고, 위 단일수록 색을 조금 밝게 한다. 맨 위 단은 더 가까운 줌에서만 그린다. 후보 위치·솎기 순위는 경로와 무관한 고정 원점(경위도 0°) 격자 칸으로 정해 경로를 조금 바꿔도 같은 장소의 나무가 유지된다. 위성영상 타일은 한 번에 최대 64장이라 긴 경로는 일부 구간에만 나무가 설 수 있으며, 이때 레이어 패널에 "일부 구간만"으로 표시한다.
+- **날씨 효과**: 현재 예상 시각의 예보(WMO 코드·강수량·운량)에 따라 안개/비/눈 효과를 지도 위에 표시하고 흐린 날은 그림자를 약하게 한다. 예보 범위 밖이면 효과 없음.
+- **건물 입체화**: 경로 주변 300 m(경로 폴리라인 버퍼)의 OSM 건물을 높이값으로 입체 표시(사찰·대피소·탐방지원센터 등). 공용 데이터 서비스가 경로를 단순화(허용 오차 15 m, 최대 400점)해 Overpass `around` 질의로 조회하고(최대 3000동, 캐시 7일, 캐시 키는 단순화·반올림된 경로의 SHA-256 해시 — Web Crypto가 없으면 캐시 없이 조회), 상한에 닿으면 레이어 패널에 "상한 도달"로 표시한다. Overpass는 미러에 시차 헤징(15초 간격 — 평소 응답 10–30초를 고려, 앞선 요청이 실패하면 즉시 다음)으로 요청해 가장 먼저 성공한 응답을 쓰고 나머지는 취소한다.
+- 성능: 나무·건물은 가상 등산에 들어갈 때(토글 켜짐) 한 번 만들고, 같은 경로(좌표 내용이 같음)면 가상 등산을 나갔다 다시 들어와도 재생성하지 않는다. 계획 화면에서 경로를 고치는 동안에는 만들지 않으며, 프레임마다 재생성 금지. 나무 생성은 경로 단순화·작은 거리 인덱스 칸으로 계산량을 줄이고, 샘플링·피처 생성을 묶음 단위로 나눠 메인 스레드를 양보한다. 조명 갱신은 태양 고도 변화가 의미 있을 때만(스로틀).
+
+### F10. 실사 나무 스프라이트
+
+F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더링한 사진 스프라이트로 교체한다.
+
+- 에셋: Poly Haven(CC0) 포토스캔 모델 3종(활엽수·전나무·소나무)을 개발용 스크립트(`npm run sprites`)로 8방향 투명 PNG 아틀라스로 렌더링해 `src/renderer/assets/trees/`에 둔다. 원본 모델은 저장소·앱에 넣지 않는다. 출처·라이선스는 같은 폴더 `LICENSE.md`.
+- 렌더링: MapLibre 커스텀 레이어(three.js) 위에 인스턴싱한 빌보드로 그린다. 각 나무는 카메라 방위에 맞는 방향 셀을 고르고(8방향, 나무마다 고정 회전 오프셋으로 변주), 수직축 기준으로 카메라를 향한다. 밑동은 지형 고도(과장 배율 포함)에 놓고, 지형에 가려지는 나무는 깊이 테스트로 가린다.
+- 배치·식생 판정·그루 수 상한(1만 5천)·수종 혼합(좌표 해시)·높이 변주는 F9 그대로. 단, 활엽수 스프라이트는 수관 폭이 높이의 약 1.5배라 높이를 0.75배로 보정한다. 위성영상 픽셀 색으로 스프라이트 색조를 살짝 맞춘다(곱셈 틴트).
+- 시간대 조명: F9의 밝기 계수로 스프라이트를 어둡게 하고, 골든아워에는 지평선 색조를 약하게 입힌다. 색조는 태양 고도 −6°에서 0으로 시작해 0°까지 선형으로 올라가 0°~6°에서 최대, 6°~12°에서 다시 0으로 선형으로 줄어든다(경계에서 끊기지 않게 부드럽게 페이드). 조명 값은 지도 화면 React 렌더를 거치지 않고 레이어에 전달해 다시 그린다. 알파 컷아웃으로 가장자리 헤일로를 없앤다.
+- 표시 조건(가상 등산 중 + "나무" 토글), 생성 시점(가상 등산 진입 시 한 번), 종료 시 복원은 F9와 같다. WebGL 컨텍스트 손실·맵 제거 시 리소스를 해제한다.
+- 밑동 고도: 나무 생성 시 DEM 타일로 한 번 구한다. 고도 타일이 빠진 나무만 스프라이트에서 제외하고(이웃 값으로 채우지 않는다) 나머지는 스프라이트로 그리며, 제외가 있으면 상태 표시에 "일부 구간만"으로 알린다. 전부 실패할 때만 이번 생성을 도형 나무로 대체한다. 경로 변경·가상 등산 종료 시 진행 중인 고도 샘플링도 취소한다.
+- 지연 로드: three.js(별도 청크)와 아틀라스 PNG는 앱 시작 시가 아니라 처음 필요할 때(처음 가상 등산에 들어가거나 스프라이트 묶음이 처음 생길 때) 불러온다.
+- three.js 모듈·아틀라스 로드, 레이어 추가(스타일이 이미 로드된 상태의 예외 포함), 셰이더·렌더에 실패하면 기존 도형 나무로 대체한다. 대체 경고는 사유 종류(고도 일부 제외·고도 전부 실패·스프라이트 실패)마다 한 번씩 콘솔에 남긴다.
+
+### F11. 웹 버전
+
+같은 화면(렌더러) 코드를 브라우저에서 서버 없이 실행하는 정적 웹앱을 함께 제공한다.
+
+- 실행·빌드: `npm run dev:web`(HTTPS, 데스크탑 dev 서버와 다른 포트 5183; `.cert/` 인증서가 없으면 경고를 출력하고 HTTP로 뜬다 — `npm run cert`로 발급), `npm run build:web` → `dist-web/`(정적 호스팅 가능, 상대 경로 base).
+- 실행 환경: **보안 컨텍스트(https 또는 localhost)** 가 필요하다. 아니면 앱을 시작하지 않고 안내 문구를 표시한다. 시작에 실패해도 빈 화면 대신 한글 오류 문구를 표시한다.
+- 플랫폼 경계: 렌더러는 `window.hike`(`HikeApi`)만 사용한다. 데스크탑은 preload(IPC), 웹은 브라우저 구현을 시작 시 주입한다. 렌더러 코드에 플랫폼 분기를 흩뿌리지 않는다. `src/shared`·`src/web`·`src/renderer`에서 `electron`·`node:*` import는 lint로 금지한다.
+- 데이터 서비스 공용화: Overpass(등산로·건물)·Open-Meteo·Nominatim·Commons 조회 로직은 플랫폼 중립 모듈로 두고, HTTP·캐시·저장소만 포트/어댑터로 주입한다(데스크탑: Node fetch + 디스크 캐시 + userData 파일, 웹: 브라우저 fetch + IndexedDB). 캐시 기간·신선도 판정·입력 검증·타입 가드·Nominatim 1.1초 간격(간격을 기다리는 검색은 최신 하나만 남기고 앞선 대기 검색은 취소)·Overpass 시차 헤징(15초)은 양쪽이 같다.
+- 웹 저장소: 계획과 조회 캐시는 IndexedDB 연결 하나를 공유한다. 3초 안에 열리지 않으면(열기 이벤트가 오지 않거나 다른 탭 때문에 blocked) 메모리 저장소로 시작한다(탭을 닫으면 사라짐). 어댑터는 작업마다 연결을 받으며, 브라우저가 연결을 닫으면(사이트 데이터 삭제 등) 다음 작업에서 다시 열고 닫힌 연결 오류는 한 번 재시도한다. 시작 시 영구 저장(`navigator.storage.persist`)을 요청하고(실패 무시), 계획 저장이 용량 초과로 실패하면 조회 캐시를 비운 뒤 한 번 재시도한다.
+- 웹에서의 대체: 계획 저장/목록/삭제는 IndexedDB, GPX 내보내기는 파일 다운로드, 가져오기는 파일 선택(크기 상한·형식 검증 동일; cancel 이벤트를 지원하지 않는 브라우저는 창 포커스가 돌아온 뒤 파일이 없으면 취소로 처리), 외부 링크는 데스크탑과 같은 검증(https만, 2048자 이하, 사용자 정보가 든 URL 거부) 후 `noopener,noreferrer` 새 탭.
+- 보안: 웹 빌드도 CSP `<meta>`를 넣는다. 허용 대상은 실제 호출 대상만이다 — img-src: 위성 타일(server.arcgisonline.com)·사진 썸네일(upload.wikimedia.org, thumb.wikimedia.org), connect-src: 위성 타일, DEM 버킷 경로(`https://s3.amazonaws.com/elevation-tiles-prod/`), demotiles.maplibre.org, Overpass 미러 2곳(overpass-api.de, maps.mail.ru), api.open-meteo.com, nominatim.openstreetmap.org, commons.wikimedia.org. 웹 전용으로 `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`을 더한다. 스타일은 `style-src 'self'`(인라인 `<style>` 금지)와 `style-src-attr 'unsafe-inline'`이다(데스크탑 production도 같고, dev 서버는 HMR이 `<style>`을 넣으므로 인라인 허용). 클릭재킹 방지(`frame-ancestors`)는 meta로 전달할 수 없으므로 정적 호스팅 시 응답 헤더(예: `Content-Security-Policy: frame-ancestors 'none'`)로 설정해야 한다. 요청에 개인정보를 넣지 않는다. 브라우저는 User-Agent를 바꿀 수 없으므로 기본값을 쓴다.
+- 데스크탑과의 차이(문서화): 저장 데이터는 브라우저별이며 사이트 데이터 삭제 시 사라진다. Overpass는 브라우저 호출(CORS)이 확인된 미러만 쓴다 — 현재 overpass-api.de, maps.mail.ru 2곳(overpass.kumi.systems는 2026-12-03 확인 시 무응답이라 CORS를 확인하지 못해 제외, 데스크탑은 3곳). 그래서 웹의 시차 헤징 단계가 데스크탑보다 하나 적다. 공개 API의 CORS·요청 제한 정책에 따라 일부 조회가 데스크탑보다 자주 실패할 수 있고, 실패 시 기존 오류 표시를 그대로 쓴다. 창 타이틀바 등 데스크탑 전용 여백은 웹에서 제거한다.
+
+### F12. 서버 연동·로그인 (Supabase)
+
+서버는 Supabase(인증 + Postgres)를 쓴다. 로그인은 필수이며 소셜 로그인(OAuth)만 지원한다. 계획·사용자 설정·즐겨찾기·최근 본 산을 계정에 저장한다.
+
+**설정**
+
+- 환경 변수: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`(공개용 anon/publishable 키만 — service_role 키는 어떤 경우에도 클라이언트에 넣지 않는다), `VITE_AUTH_PROVIDERS`(쉼표 구분, 기본 `google,kakao`, 허용값 `google`·`kakao`·`github`, 알 수 없는 값은 무시, 중복 제거, 결과가 비면 기본값).
+- `.env.local`에 두고 git에 올리지 않는다(`.gitignore`에 `.env*.local`). 형식은 `.env.example`에 둔다. 데스크탑 main·renderer와 웹이 같은 변수명을 읽는다.
+- URL은 `https:`만 허용한다(로컬 Supabase용으로 `http://127.0.0.1`·`http://localhost`는 예외). 경로·쿼리·사용자 정보가 붙은 URL은 거부하고 origin만 쓴다. 키는 공백 없는 20–4096자. 서버 전용 키(`sb_secret_` 접두사, 또는 JWT 형식(점 3부분, payload를 base64url 디코드한 JSON — 서명은 검증하지 않음)이면서 `role`이 `anon`이 아닌 키 — 예: `service_role`)는 별도 사유(`SECRET_KEY`)로 거부하고, 설정 안내 화면에 "service_role/secret 키는 넣을 수 없습니다. 이 키가 노출됐다면 Supabase 에서 즉시 재발급하세요" 경고를 보여 준다(빌드 시 CSP origin 계산도 같은 검증을 거쳐 아무것도 더하지 않는다). 키 값은 오류·로그에 넣지 않는다.
+- `VITE_*`는 번들에 정적으로 치환되므로, 앱이 설정을 무효 처리해도 키 문자열이 산출물에 남는다. 그래서 빌드 설정(`electron.vite.config.ts`·`vite.web.config.ts`)이 loadEnv 결과를 같은 검증(`CloudBuildGuard`)에 넣어 `SECRET_KEY` 사유면 build와 dev(serve) 모두 시작하지 않고 실패한다("VITE_SUPABASE_ANON_KEY 에 service_role/secret 키가 들어 있습니다. 클라이언트에는 anon/publishable 키만 넣을 수 있습니다. 이 키가 노출됐다면 Supabase 에서 재발급하세요." — 키 값은 넣지 않는다). 설정 없음·형식 오류(MISSING·INVALID)는 빌드를 막지 않고 앱이 설정 안내 화면을 보여 준다. 비밀 키 판정은 형식 검사보다 먼저 하며 값 전체가 아니라 값 안을 본다 — 값 어디에든 `sb_secret_`가 있거나, 값 안의 JWT 모양 부분 문자열(점으로 이어진 base64url 3부분 — `Bearer `·따옴표·공백·앞뒤 다른 글자가 붙어도) 중 payload `role`이 `anon`이 아닌 것이 하나라도 있으면 `SECRET_KEY`다(정상 anon JWT·`sb_publishable_` 키는 통과). JWT 판정은 base64url 부분 끝의 `=` 패딩(개수 제한 없음)·URL 인코딩된 패딩 `%3D`(대소문자 무관)·표준 base64 문자도 받아들여 패딩으로 판정을 피하지 못하게 한다(패딩을 떼고 payload를 디코드한다). 판정에 쓰는 정규식·문자열 처리는 입력 길이에 선형이다.
+- 설정이 없거나 잘못되면 앱 대신 **설정 안내 화면**(필요한 변수명과 `docs/ServerSetup.md` 안내)을 보여준다. 우회 경로는 두지 않는다.
+- Supabase 프로젝트 생성, OAuth 공급자 등록, 마이그레이션 적용 절차는 `docs/ServerSetup.md`에 적는다.
+
+**로그인**
+
+- 세션이 없으면 **로그인 화면**만 보여주고, 지도·데이터 요청을 시작하지 않는다. 설정된 공급자마다 버튼 하나.
+- PKCE 흐름(`flowType: 'pkce'`)을 쓴다. 세션은 supabase-js가 localStorage에 보관하고 자동 갱신한다. 교환하지 않고 끝난 시도(취소·시간 초과·콜백 오류)의 PKCE verifier 항목(`…-flow-<flowId>-code-verifier`·`…-flows-code-verifier`)은 supabase-js가 관리한다(최대 5개를 넘으면 오래된 것부터 지우고, 로그아웃 때 모두 지운다) — 앱은 정상 로그인 경로에서 이 항목을 직접 지우지 않는다.
+- **웹**: 현재 페이지(origin + pathname)를 redirect URL로 삼아 페이지 이동으로 로그인한다. 돌아오면 `code`를 세션으로 교환하고 주소에서 `code`·`error` 계열 쿼리를 지운다(history.replaceState). 두 탭이 동시에 로그인해도 각자의 PKCE verifier로 교환하도록, 이동 전에 흐름 id(`flowId`)를 sessionStorage(`ridgeline.oauth-flow-id.v1`)에 남겼다가 교환할 때 넘기고 지운다.
+- **데스크탑**: 시스템 브라우저로 인가 URL을 열고, 루프백 `http://127.0.0.1:47821/auth/callback`으로 돌아온다.
+  - main 프로세스는 로그인 시도 동안만 `127.0.0.1`에 바인드해 듣는다. 다음 요청은 400: 요청 URL(경로 + 쿼리)이 8192자를 넘음, absolute-form 요청 대상(`/`로 시작하지 않음), `Host` 헤더가 정확히 `127.0.0.1:<듣는 포트>`가 아님(DNS rebinding 방어), Sec-Fetch 위반(아래). 그 밖에 `GET /auth/callback`이 아니거나 대기 중이 아닌 요청은 404. 콜백을 한 번 받으면 닫는다. 3분 안에 오지 않으면 닫고 null. 새 로그인 시도는 이전 대기를 취소한다. 포트를 쓸 수 없으면 한글 오류로 reject.
+  - 응답은 "앱으로 돌아가세요" 정적 HTML(스크립트 없음, `Cache-Control: no-store`). 완료 문구는 교환할 `code`가 있을 때만 보여 주고, 콜백에 `error`가 있거나 `code`·`error`가 모두 없으면 "로그인을 완료하지 못했습니다. Ridgeline 앱으로 돌아가 다시 시도해 주세요."로 바꾼다(어느 경우든 대기는 콜백 URL로 끝나고 서버를 닫는다). 콜백의 쿼리 값을 응답 HTML에 넣지 않는다.
+  - 웹페이지의 img·fetch 등 하위 요청으로 수신을 소모시키지 못하도록 `Sec-Fetch-Dest`가 있으면서 `document`가 아니거나, `Sec-Fetch-Mode`가 있으면서 `navigate`가 아니면 400(헤더가 없으면 허용).
+  - 인가 URL은 설정된 Supabase origin의 `/auth/v1/authorize`로 시작하는 https(또는 로컬 예외) URL만 연다. 그 밖은 거부.
+  - renderer는 받은 `code`(1–2048자, 제어문자 없음)를 세션으로 교환한다. 콜백에 `error`가 있으면 한글 안내, `code`·`error`가 모두 없으면 교환하지 않고 "로그인하지 못했습니다. 다시 시도해 주세요."로 실패 처리한다.
+- `HikeApi` 추가: `getOAuthRedirectUrl(): Promise<string>`, `beginOAuth(authorizeUrl: string): Promise<string | null>`(데스크탑: 콜백 URL 전체 반환·시간 초과 시 null, 웹: 페이지를 이동시키고 resolve하지 않는다).
+- 로그인 화면: 공급자 버튼은 텍스트 버튼(외부 로고 이미지 없음). 진행 중에는 버튼을 막고 진행 표시와 취소 버튼을 보여 주며 포커스를 취소 버튼으로 옮긴다. redirect URL이 루프백 주소면(데스크탑) "브라우저에서 로그인을 마치면 자동으로 돌아옵니다"를 안내한다. 취소는 이 시도의 결과를 버리는 것이며(늦게 온 콜백은 교환하지 않음) 루프백 수신은 3분 시간 초과나 다음 로그인 시도 때 닫힌다. 시간 초과(null)·콜백 오류·교환 실패는 한글 안내로 바꾼다(콜백의 `error_description`·Supabase 원문은 쓰지 않는다).
+- 세션 확인 중에는 대기 화면을 보여 준다. 본 화면(`AppShellView`, 지도·three.js 포함)은 로그인한 뒤에만 지연 로드·마운트하고, 계정이 바뀌면 사용자 id를 key로 새로 마운트한다. supabase-js도 설정이 유효할 때 처음 필요한 순간 별도 청크로 불러와 클라이언트를 한 번만 만든다.
+- 로그아웃: 이 기기의 세션을 지우고(`signOut({ scope: 'local' })` — 네트워크가 없어도 로컬 세션은 지워진다) 사용자 데이터 스토어(계획 목록·즐겨찾기·최근 본 산·가져오기 배너·현재 경로·선택·탐색 결과·사진·가상 등산·레이어 설정)를 초기화한 뒤 로그인 화면으로. 인증 클라이언트의 로그아웃이 실패(throw·오류 결과)해도 로그아웃은 끝난다. supabase-js(auth-js 2.120)의 `local` 로그아웃은 이 기기의 세션을 먼저 지우고 SIGNED_OUT을 알린 뒤 서버에 refresh token 폐기를 요청하고, 그 요청이 네트워크 오류 등으로 실패하면 오류 결과를 돌려준다. 그래서 오류 결과일 때는 세션 항목(저장 키 `sb-<ref>-auth-token`)이 아직 남아 있을 때만 이 기기의 세션 저장 항목(그 저장 키와 그 키로 시작하는 `-user`·verifier 항목)을 직접 지우고, 이미 지워졌으면 아무것도 지우지 않는다(서버 요청을 기다리는 사이 다시 로그인했다면 늦은 삭제가 새 세션·진행 중인 verifier를 지우지 않게). throw 하면 세션 항목이 남아 있을 때만 직접 지운다. 직접 지웠거나 throw로 끝난 경우에는 로그아웃 알림(SIGNED_OUT)이 온다고 장담할 수 없으므로, 그 알림을 받았을 때와 같은 정리(명시적 로그아웃 뒤 알림 무시 해제·되돌린 계정 기록 삭제)를 앱이 직접 한다 — 이미 대기 중인 알림이 먼저 처리되도록 알림과 같은 다음 틱에 한다. 그래야 다음 로그인 전에도 다른 탭의 로그인·토큰 갱신 알림을 받는다. 계정 상태 시작이 실패한 상태에서도 로그아웃은 시작을 다시 기다리지 않고 세션을 지운다. 타이틀바의 계정 메뉴(표시 이름 또는 이메일, 로그아웃 — Esc·바깥 클릭으로 닫힘, ↓로 열기, 키보드로 항목 선택)에서 한다.
+- 인증 상태가 바뀌면(로그아웃·토큰 만료·다른 탭 로그아웃) 곧바로 로그인 화면으로 돌아간다(안내 문구 포함). 계정이 바뀌면 이전 계정의 데이터가 화면에 남지 않아야 한다 — 비동기 조회는 시작할 때의 계정 세션을 잡아 두고, 끝났을 때 세션이 바뀌었으면 결과를 버린다. 어떤 서버 요청이든 인증 만료로 분류되면 로그아웃 처리한다. 인증 알림은 종류(로그인·로그아웃·토큰 갱신·사용자 변경)로 구분해, 세션은 로그인 알림에서만 새로 열고 토큰 갱신·사용자 변경은 이미 열린 같은 계정의 정보만 갱신한다(명시적 로그아웃 뒤 늦게 온 알림이 세션을 다시 열지 않게). 취소한 로그인 시도의 교환이 뒤늦게 성공하면 이 기기의 세션을 지워(`signOut({ scope: 'local' })`) 되돌리고, 취소 직후 새 시도는 앞 시도의 교환이 끝난 뒤 시작해 그 결과가 계정을 바꾸지 않게 한다. 이 대기의 상한은 15초(`SIGN_IN_SETTLE_TIMEOUT_MS`)다 — 넘기면 새 시도를 시작하지 않고 "이전 로그인 처리가 끝나지 않았습니다. 잠시 후 다시 시도해 주세요."로 실패시킨다(늦게 끝난 앞 교환이 세션 저장소를 덮어쓸 수 있어 겹쳐 진행하지 않는다). 그 뒤 앞 교환이 성공하면 새 시도가 없으므로 기존처럼 되돌린다. 한 번 시간 초과로 실패시킨 앞 교환은 "버린 교환"으로 표시해 그다음 시도부터는 기다리지 않는다(앞 교환이 영영 끝나지 않아도 다시 로그인할 수 있게). 버린 교환이 나중에 성공하면: 그 사용자가 지금 로그인된 사용자와 같으면 그대로 두고, 로그인된 세션이 없으면 기존처럼 `signOut({ scope: 'local' })`로 되돌리고, 다른 사용자로 로그인된 상태면(세션 저장소가 덮였을 수 있으므로) 로그아웃시키고 "다른 로그인 처리와 겹쳐 로그아웃했습니다. 다시 로그인해 주세요."를 보여 준다. 단, 버린 교환이 끝났을 때 새 시도가 아직 진행 중이면(브라우저 대기 중이거나 교환은 끝났지만 계정 세션을 열기 전) 곧바로 로그아웃하지 않는다 — 로그아웃은 supabase-js가 진행 중인 시도의 PKCE verifier까지 지워(`_removeSession`) 그 시도를 실패시키거나 막 저장된 세션을 지우기 때문이다. 대신 늦게 성공한 사용자 id만 기록해 두고 진행 중인 시도가 끝날 때 정리한다: 그 시도가 같은 사용자로 성공하면 그대로 두고, 다른 사용자로 성공하면(세션 저장소가 덮였을 수 있으므로) 위와 같이 안내와 함께 로그아웃시키고, 실패·취소·시간 초과로 끝나면 그때 `signOut({ scope: 'local' })`로 되돌린다(취소 직후 새 시도는 이 되돌리기가 끝난 뒤 시작한다). 기록해 둔 동안 그 사용자의 로그인 알림은 무시한다. 버린 교환이 끝나지 않았다는 이유만으로 다른 탭의 로그인 알림을 무시하지 않는다 — 진행 중인 시도가 있는 동안만 무시하고(그 시도의 결과가 계정을 정한다), 버린 교환이 늦게 성공한 알림은 위 처리(되돌린 계정·기록해 둔 사용자)로 거른다. 계정 상태 시작(세션 확인·인증 구독)이 실패하면 구독을 해제하고 캐시를 비워 로그인 화면으로 안내하고, 다음 호출(로그인 버튼 등)이 다시 시작한다. 로그아웃·계정 전환 시 떠 있던 토스트도 지우고, 경로 분석·계획 불러오기·GPX 가져오기·저장·삭제가 끝났을 때 계정이 바뀌었으면 스토어 쓰기와 토스트를 하지 않는다.
+
+**데이터 (모든 테이블 RLS: `auth.uid() = user_id`인 행만 select/insert/update/delete)**
+
+마이그레이션은 `supabase/migrations/0001_Init.sql`. `user_id`는 `default auth.uid()`, `auth.users` 참조(`on delete cascade`).
+
+| 테이블               | 키                        | 내용                                                    | 제한                              |
+| -------------------- | ------------------------- | ------------------------------------------------------- | --------------------------------- |
+| `plans`              | `(user_id, id text)`      | `data jsonb`(RoutePlan), `updated_at`                   | `data` 4 MB 이하, 계정당 200개    |
+| `user_settings`      | `user_id`                 | `data jsonb`, `updated_at`                              | `data` 16 KB 이하                 |
+| `favorite_mountains` | `(user_id, mountain_id)`  | `mountain jsonb`, `created_at`                          | `mountain` 4 KB 이하, 계정당 100개 |
+| `recent_mountains`   | `(user_id, mountain_id)`  | `mountain jsonb`, `viewed_at`                           | `mountain` 4 KB 이하, 최근 20개만 남김(초과분 서버 정리) |
+
+- 크기 제한은 check 제약으로, 개수 제한은 insert 트리거로 서버에서도 지킨다(클라이언트 검증만 믿지 않는다). `plans`·`favorite_mountains`는 한도를 넘는 insert를 거부하고(키 열만 읽어 같은 키의 upsert는 통과), `recent_mountains`는 거부하지 않고 insert 뒤 트리거(AFTER INSERT, security invoker, 계정 단위 advisory 잠금, RLS 아래 본인 행만)가 그 계정의 `viewed_at`이 오래된 초과분을 지운다. `viewed_at`은 서버 시각이다 — BEFORE INSERT OR UPDATE 트리거(security invoker, `search_path = ''`)가 `now()`로 정하므로 클라이언트는 보내지 않는다(보내도 무시된다). 기기 시계가 어긋나도 방금 본 산이 정리되지 않는다. `id`·`mountain_id`는 1–200자.
+- **계획**: 로그인 상태에서는 서버가 유일한 저장소다. 목록은 `updated_at` 내림차순, 저장은 upsert, 삭제는 없는 id여도 성공. 서버에서 읽은 행은 기존 계획 검증기(`validatePlan`)를 통과한 것만 쓰고 깨진 행은 건너뛴다. 저장 시 `updatedAt`은 클라이언트 시각으로 갱신한다(검증·정렬은 `PlanLibraryService`의 함수를 재사용하되, 계정용 `CloudPlanLibrary`는 읽기 실패를 빈 목록으로 바꾸지 않고 저장소 오류를 호출마다 그대로 전달한다 — 동시 요청끼리 오류를 덮어쓰거나 가로채지 않는다).
+- 계획 목록을 읽지 못하면(네트워크 등) 빈 목록으로 보이지 않도록 목록 상태를 오류로 두고 한글 토스트를 띄운다. 저장된 계획 섹션은 "계획 목록을 불러오지 못했습니다"와 "다시 시도" 버튼을 보여 주고 개수 배지를 숨긴다. 저장·삭제 실패는 분류(개수 한도 초과·크기 초과·네트워크)에 맞는 문구로 안내한다. `window.hike.listPlans/savePlan/deletePlan`(기기 저장소)은 로그인 상태의 계획 흐름에서 쓰지 않는다.
+- **기기 계획 가져오기**: 기기에 저장된 계획(`window.hike.listPlans` — 이 배너에서만 쓴다)이 있으면 로그인 후 탐색 패널 위에 "기기에 저장된 계획 N개를 계정으로 가져오기" 배너를 한 번 보여준다(가져오기 / 닫기). 가져와도 기기 쪽은 지우지 않는다. 같은 id가 서버에 있으면 `updatedAt`이 더 최신인 쪽을 남기고(`selectPlansToImport`, 계정당 200개 한도 안에서 최신순), 올리는 계획은 `updatedAt`을 보존한다(저장 시각 갱신 없이 직접 upsert). 남은 자리는 서버의 실제 행 수(검증 전, 깨진 행 포함)로 계산한다. 서버 목록을 읽지 못하면 아무것도 올리지 않는다. 순서대로 올리다 처음 실패하면 멈추고, 가져온 개수·건너뛴 개수(서버가 같거나 최신·한도 초과)·실패 개수를 토스트로 알린다(개수 한도 거부로 멈췄으면 "오류"가 아니라 한도 안내). 요청 직전·직후마다 계정이 바뀌었는지 확인해 바뀌었으면 즉시 멈추고 스토어도 건드리지 않는다. 처리 여부는 계정별 localStorage 플래그(`ridgeline.device-plan-import.v1:<사용자 id>`)로 기억한다 — 닫기, 또는 하나 이상 올렸거나 올릴 것이 없을 때 남기고, 하나도 올리지 못하면 남기지 않고 배너를 유지한다.
+- **설정**: 레이어 표시 여부(`LayerId`별)와 지형 과장. 로그인 직후 불러와 적용하고(알 수 없는 키 무시, 불리언 아닌 값 무시, 과장은 1.0–2.0으로 clamp, 형식이 깨졌으면 기본값), 바뀌면 1.5초 디바운스 후 upsert한다. 서버 값이 기본값으로 덮이지 않도록 불러오기가 끝난 뒤에만 저장을 시작하고, 불러오는 동안 사용자가 바꾼 값이 있으면 그 값을 서버 값으로 덮지 않고 불러오기 뒤 저장한다. 서버 값을 적용하는 중의 변경과 마지막으로 저장(적용)한 값과 같은 상태는 저장하지 않는다. 불러오기 실패는 한 번 안내하고 기본값으로 시작한다(이후 변경은 저장). 저장 실패는 세션당 한 번만 토스트. 로그아웃·계정 전환 시 대기 중인 저장을 취소하고 레이어를 기본값으로 되돌린다.
+- **즐겨찾기**: 산 목록 행(별 아이콘 버튼, 호버·행 안 포커스·즐겨찾기 상태와 호버가 없는 기기에서 보임, 처리 중 `aria-busy`)과 산 인스펙터(현재 산일 때)의 별 버튼으로 토글(`aria-pressed`, 레이블 "<산 이름> 즐겨찾기"). GPX 임시 산에는 버튼이 없다. 탐색 패널에 "즐겨찾기" 섹션(최근 추가순, 비어 있으면 섹션을 숨긴다). 낙관적 갱신 후 실패하면 원래 자리(해제 전 이웃 순서 기준)로 되돌리고 토스트. 즐겨찾기 섹션에서 해제하면 포커스를 이웃 행의 별 버튼(마지막이면 산 탐색 섹션)으로 옮기고, 해제가 실패해 행이 되돌아오면 (그 사이 사용자가 포커스를 옮기지 않았으면) 그 행의 별 버튼으로 되돌린다. 마지막 항목이라 섹션이 사라졌다가 다시 나타나는 경우도 같다 — 새로 그려진 즐겨찾기 목록에서 그 행을 찾고, 아직 그려지지 않았으면 다음 프레임에 다시 찾는다(최대 10프레임, 넘으면 포기). 매 프레임 포커스가 옮겨졌는지 다시 확인한다. 100개면 추가를 막고 안내(서버 한도 초과 오류도 같은 안내). 응답을 기다리는 산의 재클릭은 무시한다.
+- **최근 본 산**: 산을 선택하면(`selectMountain`) 기록한다(GPX 임시 산 `gpx-*`는 제외). 목록은 바로 갱신하고(최근 20개, 로컬 목록의 시각은 기기 시각), 같은 산은 맨 앞으로 옮겨 시각만 갱신. 서버에는 `viewed_at` 없이 upsert만 보내고(서버가 `now()`로 정함) 초과분은 서버 트리거가 지운다(로컬 목록이 서버와 달라도 — 다른 기기에서 바뀜·첫 불러오기 전 — 기록이 거부되지 않는다). 탐색 패널에 "최근 본 산" 섹션(최신순, 비어 있으면 숨김). 기록 실패는 조용히 무시(인증 만료만 로그아웃 처리).
+- 즐겨찾기·최근 본 산을 불러오는 동안 생긴 낙관적 변경(별 토글·산 선택)은 응답에 다시 적용해 덮이지 않게 한다.
+- 서버에서 읽은 `mountain`은 형식 검증(문자열 길이, 좌표 범위, 고도 유한수)을 통과한 것만 쓴다.
+- 오류는 한글 메시지로 바꾼다(네트워크 실패, 인증 만료(401·PGRST301~303·JWT·세션 없음) → 로그인 화면, 권한 없음(403·42501 — 로그아웃하지 않고 "서버 권한 설정을 확인해 주세요" 안내), 제한 초과). Supabase가 준 원문 메시지를 화면에 그대로 노출하지 않는다.
+
+**보안**
+
+- CSP `connect-src`에 설정된 Supabase origin 하나만 더한다(데스크탑·웹 모두, 빌드 시 환경 변수에서 유도. Realtime은 쓰지 않으므로 `wss:`는 넣지 않는다). 설정이 없으면 아무것도 더하지 않는다.
+- 접근 통제는 RLS가 담당한다. 클라이언트는 `user_id`를 보내지 않고 서버 기본값(`auth.uid()`)에 맡긴다.
+- 토큰·`code`·PKCE verifier를 로그·토스트·오류 메시지에 남기지 않는다.
+
+**구조**
+
+- `src/shared/cloud/` — 순수 로직(테스트 대상): `CloudConfig`(환경 값 파싱·검증), `AuthProvider` enum, `OAuthCallback`(콜백 URL 해석), `OAuthUrlRule`(인가 URL 허용 판정), `AuthorizeUrlValidator`(beginOAuth 입력 검증), `CloudEnvOrigin`(빌드 시 CSP용 origin), `CloudBuildGuard`(빌드·dev 시작 시 비밀 키 차단), `SettingsCodec`(설정 직렬화·검증), `MountainCodec`, `RecentList`(최근 목록 갱신·초과분 계산), `PlanMerge`(기기 계획 가져오기 병합), `CloudErrorMessage`.
+- `src/renderer/cloud/` — 설정과 Supabase 클라이언트 생성·저장소. Supabase 호출은 얇은 포트 뒤에 두어 저장소·동기화 로직을 가짜 구현으로 테스트한다.
+  - 포트와 Supabase 구현: `CloudGateway`(테이블 select·upsert·delete 포트)·`SupabaseGateway`, `AuthPort`(세션·인가 URL·code 교환·로그아웃·인증 알림)·`SupabaseAuthPort`, `CloudClient`(supabase-js 지연 로드·클라이언트 1회 생성), `CloudEnv`(`import.meta.env` 검증 결과), `CloudTable` enum.
+  - 오류: `CloudRequestError`(분류 + 한글 문구, 원문 버림), `CloudErrorReporter`(인증 만료 → 등록된 로그아웃 처리).
+  - 저장소: `CloudPlanRepository`(`PlanRepository` 구현, 실패를 분류된 오류로 전달), `CloudPlanLibrary`(계정 계획 목록·저장·삭제·가져오기, 원시 행 수 포함), `CloudSettingsRepository`, `CloudMountainRepository`(즐겨찾기·최근 본 산), `CloudSession`(계정별 저장소 묶음·현재 세션).
+  - 흐름: `AuthService`(로그인·웹 콜백·세션 복원), `AccountController`(계정 상태·세션 수명), `AccountService`(실제 Supabase로 조립), `SettingsSync`, `FavoriteService`, `RecentService`, `DevicePlanImport`, `UserDataReset`, `AccountUserMapper`.
+- `src/renderer/state/` — `AccountStore`, `FavoriteStore`, `RecentStore`, `DeviceImportStore`. `src/renderer/ui/account/` — 설정 안내(`SetupGuideView`)·세션 확인(`AccountSplashView`)·로그인(`LoginView`)·계정 메뉴(`AccountMenuView`)·가져오기 배너(`DevicePlanImportBannerView`) 뷰와 `use*State` 훅. 스타일은 `src/renderer/style/Account.css`.
+- `src/main/CloudEnv.ts` — main용 설정 검증 결과. `src/main/service/OAuthLoopbackServer.ts` — 데스크탑 루프백 수신. `src/web/OAuthRedirectAdapter.ts` — 웹 리디렉션.
+
+**이번 범위 밖**: 실시간 동기화(다른 기기의 변경은 다시 불러올 때 반영), 오프라인 저장·충돌 해결, 계정 삭제 UI, 토큰의 OS 키체인 보관, 이메일·비밀번호 로그인.
+
+### F13. 배포
+
+데스크탑은 서명 없는 macOS DMG로, 웹은 로컬에서 빌드한 `dist-web/`를 Vercel 정적 호스팅으로 배포한다. 환경 변수(`VITE_*`)는 두 경우 모두 로컬 `.env.local`에서 빌드 시 번들에 들어간다(Vercel에 env를 두지 않는다).
+
+**데스크탑 (DMG)**
+
+- `electron-builder`(설정: `electron-builder.yml`). appId `app.ridgeline.desktop`, productName `Ridgeline`, 산출물 `release/`(git 무시), 대상 mac `dmg` — arm64·x64 각각.
+- Developer ID 서명·공증 없음. ad-hoc 서명만 한다(`identity: '-'` — 서명을 아예 빼면 Apple Silicon에서 번들 서명이 깨져 내려받은 앱이 "손상됨"으로 막힌다). 처음 열 때 Gatekeeper 경고는 우클릭 → 열기(또는 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기)로 허용한다.
+- 패키지에는 `out/**`와 `package.json`만 넣는다(소스·tests·docs·dist-web·scripts·supabase·`.env*` 제외). main·preload·renderer는 electron-vite가 번들하므로 런타임 `node_modules`가 필요 없다.
+- 앱 아이콘 원본은 `build/Icon.svg`(512 viewBox 능선 아이콘). `scripts/RenderAppIcon.mjs`가 `sips`·`iconutil`로 `build/Icon.png`(1024px)와 `build/Icon.icns`를 만든다(`npm run icon`).
+- 명령: `npm run dist:mac` = `electron-vite build` + `electron-builder --mac`.
+- 패키지 환경: renderer는 `out/renderer/index.html`을 `loadFile`(패키지된 앱(`app.isPackaged`)은 `ELECTRON_RENDERER_URL` 환경 변수가 있어도 무시해 그 URL을 불러오거나 그 origin을 신뢰하지 않는다), preload는 `out/preload/Preload.cjs`(asar 안 경로), CSP는 meta 태그 + 응답 헤더. main의 서버 설정(`VITE_SUPABASE_*`)은 빌드 시 `import.meta.env`로 정적 치환되므로 패키지에서 `.env*` 파일을 읽지 않는다. 로그인 루프백(`http://127.0.0.1:47821/auth/callback`)은 dev와 같다.
+
+**웹 (Vercel)**
+
+- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/` ·`/index.html`은 `no-cache`.
+- SPA 라우팅이 없으므로 rewrite는 두지 않는다. OAuth 복귀 주소는 사이트 루트(origin + pathname)다. `base: './'`는 루트 배포에서 `./assets/...`가 `/assets/...`로 풀리므로 그대로 둔다.
+- 명령: `npm run deploy:web` = `npm run build:web` + `vercel deploy dist-web --prod`.
+
+**개인정보처리방침 링크**
+
+- 로그인 화면 하단에 "개인정보처리방침" 링크를 둔다. 주소는 플랫폼이 `HikeApi.getPrivacyPolicyUrl()`로 주입한다(렌더러에 플랫폼 분기를 두지 않는다).
+  - 웹: 현재 페이지 기준 `./Privacy.html`(`dist-web/Privacy.html`).
+  - 데스크탑: 선택 환경 변수 `VITE_PUBLIC_SITE_URL`(배포된 웹 주소)이 있으면 `<값>/Privacy.html`, 없거나 잘못되면 null → 링크를 숨긴다.
+- 클릭하면 기존 외부 링크 통로(`HikeApi.openExternal` — 데스크탑: 기본 브라우저, 웹: 새 탭)로 연다.
+- `buildPrivacyPolicyUrl(siteUrl)`(`src/shared/validation/PublicSiteUrl.ts`, 순수 함수): 앞뒤 공백을 무시하고, `https:`만, 사용자 정보·쿼리·해시가 있으면 null. 경로가 있으면 그 아래(`https://a.app/sub` → `https://a.app/sub/Privacy.html`), 비었거나 문자열이 아니면 null. 결과는 `validateHttpsUrl`(2048자 이하)을 통과해야 한다.
+
+## 5. 디자인
+
+- Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
+- 높은 정보 밀도, 1px 보더, 2px 라운드, 그림자 최소. 수치는 모노스페이스(IBM Plex Mono), 라벨은 Inter, 섹션 라벨은 대문자·자간 확대.
+- **온톨로지 관점**: 산·경로·봉우리·대피소·약수터를 "객체 타입"으로 취급. 우측 **Object Inspector**가 선택 객체의 속성 테이블과 연결 객체(Links)를 보여준다.
+- 레이아웃: 상단 타이틀바(드래그 영역, 앱명·현재 산·전역 액션) / 좌측 탐색·레이어 패널 / 중앙 3D 지도 / 우측 인스펙터(탭: 경로·객체·기상) / 하단 고도 프로파일 도크 / 최하단 상태바.
+- UI 문구는 한글, 수치 단위는 SI.
+
+## 6. 구조
+
+파일명은 PascalCase, `index.ts(x)` 금지, re-export 금지, 화살표 함수, string enum.
+
+```
+src/
+  shared/                     # main·renderer·web 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
+    model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
+    ipc/IpcChannel.ts         # IPC 채널 enum
+    ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현)
+    domain/                   # 순수 로직 (테스트 대상, DOM·Node API 미사용)
+      geo/GeoMath.ts, PathSimplifier.ts
+      elevation/TerrariumCodec.ts
+      overpass/OverpassParser.ts, BuildingParser.ts, BuildingQuery.ts
+      photo/CommonsParser.ts
+      route/TrailGraph.ts, RouteStats.ts, HikingTime.ts, DifficultyRater.ts, MinHeap.ts
+      gpx/GpxCodec.ts, GpxFileRules.ts
+      scene/SunPosition.ts, SceneLighting.ts, WeatherEffect.ts, CloudCover.ts, TreeScatter.ts
+      sun/DaylightPlanner.ts
+    port/                     # HttpPort, HttpMethod, CachePort, PlanRepository, ClockPort, SystemClock
+    service/                  # 공용 데이터 서비스: HikeDataGateway(입력 검증 + 서비스 조립), OverpassService(미러 헤징),
+                              #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,
+                              #   DataEndpoints(API·미러 주소), FetchJsonRequest(fetch + 타임아웃), SupersededRequestError
+    cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
+    security/ContentSecurityPolicy.ts  # 데스크탑·웹 CSP
+    validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
+    validation/PublicSiteUrl.ts        # 개인정보처리방침 주소 조립·검증 (F13)
+    util/                     # HedgedRequest, InFlightRegistry, KeyedSerialQueue, CacheFreshness, Sha256, Uuid,
+                              #   TypeGuard, MathUtil, Color
+  main/
+    Main.ts                   # 앱 부트스트랩, 창 생성, CSP 헤더, 창 밖 링크 처리
+    AppOrigin.ts              # 앱 문서 판정, dev 서버 소스
+    CloudEnv.ts               # main용 서버 설정(VITE_SUPABASE_*) 검증 결과
+    IpcRegistry.ts            # ipcMain 핸들러 등록 (공용 게이트웨이 + 데스크탑 어댑터 주입)
+    service/                  # 데스크탑 어댑터: HttpClient(Node fetch), DiskCache, PlanStore(계획 파일), GpxFileService(대화상자)
+    service/OAuthLoopbackServer.ts  # 로그인 루프백 수신 (127.0.0.1:47821, 로그인 시도 동안만)
+  preload/Preload.ts          # contextBridge로 window.hike 노출
+  renderer/
+    index.html, Renderer.tsx, App.tsx
+    assets/trees/             # 나무 스프라이트 아틀라스 (F10)
+    data/                     # Mountains(큐레이션 명산), ObjectCatalog, SceneCatalog
+    model/                    # renderer 전용 enum·타입
+    cloud/                    # 서버 연동 (F12): CloudEnv, CloudClient(supabase-js 지연 로드), CloudGateway·AuthPort(포트)와 Supabase 구현,
+                              #   AuthService, AccountController, AccountService, Cloud*Repository, CloudSession, SettingsSync,
+                              #   FavoriteService, RecentService, DevicePlanImport, UserDataReset
+    service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등
+    state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore)
+    map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러
+    ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
+    util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등)
+    style/                    # 디자인 토큰 CSS
+  web/                        # 웹 진입점과 브라우저 어댑터
+    index.html, WebRenderer.tsx, style/WebPlatform.css
+    WebHikeApi.ts             # 공용 게이트웨이 + 브라우저 어댑터 주입
+    BrowserHttpAdapter.ts, ExternalLinkAdapter.ts, GpxFileAdapter.ts
+    OAuthRedirectAdapter.ts   # 웹 로그인 리디렉션 (redirect URL = origin + pathname)
+    IndexedDbConnection.ts, DatabaseProvider.ts, StorageRetry.ts   # 연결 제공·재연결·용량 초과 재시도
+    IndexedDbCache.ts, IndexedDbPlanRepository.ts, CacheRecord.ts
+    MemoryCache.ts, MemoryPlanRepository.ts                        # IndexedDB를 쓸 수 없을 때
+scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
+build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13)
+tests/                        # vitest (node 환경 단위 테스트)
+```
+
+보안: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP로 허용 호스트 제한. 외부 링크는 데스크탑이 `shell.openExternal`(IPC·창 이동·새 창 요청 모두), 웹이 `noopener,noreferrer` 새 탭으로 열며, 양쪽 모두 같은 `validateHttpsUrl`(https만, 2048자 이하, 사용자 정보가 든 URL 거부)을 통과한 링크만 연다.
+
+## 7. 도메인 계약 (테스트 기준)
+
+정확한 시그니처는 `src/shared/model/*`과 `tests/*`가 기준이다. 요약:
+
+- `GeoMath`: `computeDistance(a, b)` 하버사인(m), `computeBearing(a, b)`(0–360°), `interpolatePoint(a, b, t)`, `computePathLength(points)`, `resamplePath(points, stepMeters)`, `locateAlongPath(points, distance)`.
+- `TerrariumCodec`: `decodeElevation(r, g, b) = r*256 + g + b/256 - 32768`, `toTileCoordinate(point, zoom)` → `{x, y, z, pixelX, pixelY}` (256px 타일).
+- `OverpassParser`: `parseOverpassResponse(json)` → `{ trails: Trail[], pois: Poi[] }`.
+- `TrailGraph`(반환 그래프는 `nodes: Map<nodeId, { point }>` 노출): `buildTrailGraph(trails)`, `findNearestNode(graph, point, maxMeters)`, `findShortestPath(graph, fromId, toId)` → `GeoPoint[] | null`.
+- `RouteStats`: `computeRouteStats(profile)` — 누적 상승/하강은 노이즈 임계값(3 m) 히스테리시스 적용.
+- `HikingTime`: Tobler `speed(km/h) = 6·exp(-3.5·|slope + 0.05|)`, 구간별 적분, 휴식 계수 미포함.
+- `DifficultyRater`: `effort = 거리(km) + 누적상승(m)/100` → <8 쉬움, <16 보통, <28 어려움, 이상 전문가. sac_scale이 최소 등급을 끌어올림(mountain_hiking→보통, demanding_mountain_hiking→어려움, alpine 이상→전문가).
+- `GpxCodec`: `serializeGpx(plan)` / `parseGpx(xml)` 왕복 가능. DOMParser 없이 동작(Node·브라우저 공용).
+- `CommonsParser`: `parseCommonsResponse(json)` → `Photo[]` (좌표·썸네일 없는 항목과 비이미지 제외, HTML 제거), 허용 호스트 외 URL 제외, 라이선스 URL은 표준 라이선스 호스트만 허용(http는 https로 승격), pageid 중복 제거). `stripHtml(text)`.
+- `SunPosition`: `computeSunPosition(point, date)` → 고도·방위(북 0° 시계 방향). `SceneLighting`: `resolveDayPhase(altitude)`(밤 < −6° ≤ 박명 < 0° ≤ 골든아워 < 6° ≤ 낮), `computeSceneLighting({ sun, cloudCover })`. `WeatherEffect`: `resolveWeatherEffect({ weatherCode, precipitation, cloudCover })` → 종류·세기. `TreeScatter`: `scatterTreePoints(...)`, `isVegetationColor(r, g, b)`, `buildTreeRing(point, radius, sides)`.
+- `DaylightPlanner`: `planDaylight({ summit, departure, durationSeconds })` → 일출·일몰·하산 시각·여유(분)·경고 여부·어둠 속 이동 시간(`darkMinutes`: 산행 구간 중 출발 전날~도착 다음 날 각 태양일의 일출→일몰 구간 밖에 있는 분, 일출·일몰이 없으면 정오 태양 고도로 극야=낮 없음/백야=태양일 전체를 판정)·야간 산행 여부(`isNightHike`: 산행 시간 > 0이고 낮 구간과 전혀 겹치지 않음). 기준 태양일은 출발이 속한 지방 태양일이며, 그날 시민 박명 종료 이후 출발이면 다음 날.
+
+## 8. 검증
+
+- `npm run typecheck`, `npm run lint`, `npm test`, `npx electron-vite build`, `npm run build:web` 모두 통과.
+- `npm run dev`로 앱 실행 후 산 선택 → 경로 작성 → 프로파일 → 가상 등산까지 수동 확인.
+- 서버(F12): 환경 변수 없이 실행하면 설정 안내 화면만 보이는지 확인. `.env.local`을 채운 뒤 로그인 화면 → 공급자 로그인(데스크탑: 브라우저 대기 안내·취소, 웹: 페이지 이동 후 돌아와 주소에서 `code`가 지워짐) → 계획 저장·새로 고침 후 목록 유지 → 별 토글·최근 본 산 → 레이어 변경 후 다시 로그인해도 유지 → 기기 계획 가져오기 배너(가져오기·닫기) → 계정 메뉴 로그아웃 시 로그인 화면으로 돌아가고 다른 계정으로 로그인해도 이전 데이터가 보이지 않는지 확인.
+- 웹: `npm run dev:web`(또는 `npm run build:web` 후 `npm run preview:web`)를 https로 열어 산 선택 → 경로 작성 → 계획 저장 후 새로 고침해도 목록 유지 → GPX 내보내기·가져오기(취소 포함) → 외부 링크 새 탭까지 수동 확인.
+
+## 9. 범위 밖 (이번 버전)
+
+오프라인 타일 팩, 국립공원 통제 구간 실시간 정보, 실시간·오프라인 동기화(F12 참고), 라이트 모드, 설치 패키지 서명.

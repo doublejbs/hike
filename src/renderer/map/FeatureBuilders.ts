@@ -1,0 +1,98 @@
+import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+import type { Building } from '@shared/model/Building';
+import { MIN_CLOSED_RING_POINTS } from '@shared/model/GeometryLimits';
+import type { GeoPoint } from '@shared/model/GeoPoint';
+import type { Photo } from '@shared/model/Photo';
+import type { Poi } from '@shared/model/Poi';
+import { PoiKind } from '@shared/model/PoiKind';
+import type { Trail } from '@shared/model/Trail';
+import { SAC_SCALE_META, TRAIL_KIND_META } from '@renderer/data/ObjectCatalog';
+import { toPoiImageId } from './PoiImages';
+
+const LABELLED_KINDS = new Set<PoiKind>([PoiKind.PEAK, PoiKind.HUT]);
+
+export const createEmptyCollection = (): FeatureCollection => ({ type: 'FeatureCollection', features: [] });
+
+const toPosition = (point: GeoPoint): [number, number] => [point.lng, point.lat];
+
+const getTrailColor = (trail: Trail): string =>
+  trail.sacScale ? SAC_SCALE_META[trail.sacScale].color : TRAIL_KIND_META[trail.kind].color;
+
+export const buildTrailCollection = (trails: Trail[]): FeatureCollection<LineString> => ({
+  type: 'FeatureCollection',
+  features: trails.map((trail) => ({
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: trail.points.map(toPosition) },
+    properties: {
+      id: trail.id,
+      name: trail.name ?? '',
+      kind: trail.kind,
+      sac: trail.sacScale ?? '',
+      color: getTrailColor(trail),
+    },
+  })),
+});
+
+const buildPoiLabel = (poi: Poi): string => {
+  if (!poi.name || !LABELLED_KINDS.has(poi.kind)) {
+    return '';
+  }
+
+  if (poi.kind === PoiKind.PEAK && poi.elevation !== undefined) {
+    return `${poi.name} ${Math.round(poi.elevation)}`;
+  }
+
+  return poi.name;
+};
+
+export const buildPoiCollection = (pois: Poi[]): FeatureCollection<Point> => ({
+  type: 'FeatureCollection',
+  features: pois.map((poi) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: toPosition(poi.point) },
+    properties: {
+      id: poi.id,
+      kind: poi.kind,
+      icon: toPoiImageId(poi.kind),
+      label: buildPoiLabel(poi),
+      // 높은 봉우리 → 이름 있는 POI → 나머지 순으로 배치한다
+      rank: poi.kind === PoiKind.PEAK ? -(poi.elevation ?? 0) : poi.name ? 1000 : 2000,
+    },
+  })),
+});
+
+/** 현장 사진 점 (클러스터 소스용, 속성은 id만 둔다) */
+export const buildPhotoCollection = (photos: Photo[]): FeatureCollection<Point> => ({
+  type: 'FeatureCollection',
+  features: photos.map((photo) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: toPosition(photo.point) },
+    properties: { id: photo.id },
+  })),
+});
+
+/** OSM 건물 외곽선 → 입체(fill-extrusion)용 폴리곤 (높이는 properties.height, m) */
+export const buildBuildingCollection = (buildings: Building[]): FeatureCollection<Polygon> => ({
+  type: 'FeatureCollection',
+  features: buildings
+    .filter((building) => building.ring.length >= MIN_CLOSED_RING_POINTS)
+    .map((building) => ({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [building.ring.map(toPosition)] },
+      properties: { id: building.id, name: building.name ?? '', height: building.height },
+    })),
+});
+
+export const buildLineCollection = (points: GeoPoint[]): FeatureCollection<LineString> => ({
+  type: 'FeatureCollection',
+  features:
+    points.length >= 2
+      ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: points.map(toPosition) }, properties: {} }]
+      : [],
+});
+
+export const buildPointFeature = (point: GeoPoint): Feature<Point> => ({
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: toPosition(point) },
+  properties: {},
+});

@@ -1,0 +1,15 @@
+export enum IpcChannel {
+  FETCH_TRAIL_NETWORK = 'hike:fetch-trail-network',
+  FETCH_WEATHER = 'hike:fetch-weather',
+  SEARCH_PLACE = 'hike:search-place',
+  FETCH_PHOTOS = 'hike:fetch-photos',
+  FETCH_BUILDINGS = 'hike:fetch-buildings',
+  LIST_PLANS = 'hike:list-plans',
+  SAVE_PLAN = 'hike:save-plan',
+  DELETE_PLAN = 'hike:delete-plan',
+  EXPORT_GPX = 'hike:export-gpx',
+  IMPORT_GPX = 'hike:import-gpx',
+  OPEN_EXTERNAL = 'hike:open-external',
+  GET_OAUTH_REDIRECT_URL = 'hike:get-oauth-redirect-url',
+  BEGIN_OAUTH = 'hike:begin-oauth',
+}

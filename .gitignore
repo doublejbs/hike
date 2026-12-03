@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+dist-web/
+.cert/
+.DS_Store
+*.log
+.claude/worktrees/
+.env
+# .env.local·.env.production 등 모든 변형을 무시하되 형식 안내 파일은 추적한다
+.env.*
+!.env.example
+
+# electron-builder 산출물 (DMG·.app)
+release/
+.vercel/
