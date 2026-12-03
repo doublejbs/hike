@@ -18,6 +18,11 @@ export const DATA_ATTRIBUTIONS: readonly [DataAttribution, ...DataAttribution[]]
     url: 'https://www.openstreetmap.org/copyright',
   },
   {
+    key: DataAttributionKey.KOREA_FOREST_SERVICE,
+    label: '산림청 등산로 정보',
+    url: 'https://www.data.go.kr/data/3034022/fileData.do',
+  },
+  {
     key: DataAttributionKey.OPEN_METEO,
     label: 'Weather data by Open-Meteo.com',
     url: 'https://open-meteo.com/',

@@ -5,6 +5,8 @@ import { validateHttpsUrl } from './InputValidator';
 export const PRIVACY_POLICY_FILE_NAME = 'Privacy.html';
 /** 웹 빌드 루트(dist-web/)에 복사되는 이용약관 파일 (src/web/public/Terms.html) */
 export const TERMS_FILE_NAME = 'Terms.html';
+/** 웹 빌드 루트(dist-web/) 아래 국내 등산로 타일 경로 (F17) */
+export const TRAIL_TILE_PATH = 'trail-tiles/v1/';
 
 /** 검증기(https만, 2048자 이하, 사용자 정보 없음)를 통과하면 그 URL, 아니면 null */
 const toSafeHttpsUrl = (value: string): string | null => {
@@ -95,3 +97,14 @@ export const buildSubscribePageUrl = (siteUrl: unknown): string | null => {
 
   return base === null ? null : toSafeHttpsUrl(`${base}?${SUBSCRIBE_PARAM}=${SUBSCRIBE_PARAM_VALUE}`);
 };
+
+/**
+ * 데스크탑: 배포된 웹 주소에서 국내 등산로 타일 기준 주소(`<값>/trail-tiles/v1/`)를 만든다 (F17).
+ * 규칙은 buildPrivacyPolicyUrl과 같다. 비었거나 잘못된 값이면 null (Overpass만 쓴다).
+ */
+export const buildTrailTileBaseUrl = (siteUrl: unknown): string | null =>
+  buildPublicSiteFileUrl(siteUrl, TRAIL_TILE_PATH);
+
+/** 웹: 현재 페이지 주소 기준 `./trail-tiles/v1/`의 절대 주소 (쿼리·해시 무시). 페이지 주소가 URL이 아니면 null */
+export const resolvePageTrailTileBaseUrl = (pageUrl: string): string | null =>
+  resolvePageFileUrl(pageUrl, TRAIL_TILE_PATH);

@@ -1,3 +1,4 @@
+import { roundBounds } from '../domain/geo/BoundsRounding';
 import { parseOverpassResponse } from '../domain/overpass/OverpassParser';
 import type { BoundingBox } from '../model/BoundingBox';
 import type { TrailNetwork } from '../model/TrailNetwork';
@@ -8,10 +9,10 @@ import type { HttpPort } from '../port/HttpPort';
 import { runHedged } from '../util/HedgedRequest';
 import { InFlightRegistry } from '../util/InFlightRegistry';
 import { isRecord } from '../util/TypeGuard';
+import { TRAIL_FETCH_ERROR_MESSAGE } from './TrailFetchError';
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const FETCH_ERROR_MESSAGE = '등산로 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
 /**
  * 마지막으로 보낸 요청 뒤 이 시간(ms)이 지나도록 성공한 응답이 없으면 다음 미러에도 요청을 보낸다.
@@ -79,16 +80,6 @@ export class OverpassClient {
     }
   };
 }
-
-const roundCoordinate = (value: number): number => Math.round(value * 1000) / 1000;
-
-/** 캐시 키·동시 요청 합치기용으로 좌표를 소수 셋째 자리(약 100 m)로 반올림한다 */
-const roundBounds = (bounds: BoundingBox): BoundingBox => ({
-  south: roundCoordinate(bounds.south),
-  west: roundCoordinate(bounds.west),
-  north: roundCoordinate(bounds.north),
-  east: roundCoordinate(bounds.east),
-});
 
 const buildQuery = (bounds: BoundingBox): string => {
   const bbox = `${bounds.south},${bounds.west},${bounds.north},${bounds.east}`;
@@ -162,7 +153,7 @@ export class OverpassService {
       return cached;
     }
 
-    const json = await this.overpass.request(buildQuery(rounded), FETCH_ERROR_MESSAGE);
+    const json = await this.overpass.request(buildQuery(rounded), TRAIL_FETCH_ERROR_MESSAGE);
     const { trails, pois } = parseOverpassResponse(json);
     const network: TrailNetwork = {
       bounds: rounded,

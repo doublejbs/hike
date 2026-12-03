@@ -13,7 +13,7 @@ import type { WeatherForecast } from '../model/WeatherForecast';
  * 모든 메서드는 실패 시 한글 메시지를 담은 Error로 reject 한다.
  */
 export interface HikeApi {
-  /** 영역 내 등산로·POI 조회 (Overpass, 캐시 7일) */
+  /** 영역 내 등산로·POI 조회 (국내: 자체 정적 타일 F17, 칸 캐시 7일 / 범위 밖·타일 주소 없음: Overpass, 캐시 7일) */
   fetchTrailNetwork: (bounds: BoundingBox) => Promise<TrailNetwork>;
   /** 지점의 48시간 시간별 예보 (Open-Meteo, 캐시 30분). elevation(m)을 주면 해당 고도로 보정 */
   fetchWeather: (point: GeoPoint, elevation?: number) => Promise<WeatherForecast>;
