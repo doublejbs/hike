@@ -27,14 +27,15 @@
 | 위성영상        | Esri World Imagery 래스터 타일 `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`                                                                          | 출처 표기 필수                                                                          |
 | 일반 지도·지명  | OpenFreeMap 벡터 타일(OpenMapTiles 스키마, OSM 데이터) TileJSON `https://tiles.openfreemap.org/planet`                                                                                                  | 키·가입 불필요, 출처 표기 필수(© OpenMapTiles, © OpenStreetMap contributors) — F15      |
 | 고도(DEM)       | AWS Terrain Tiles (Terrarium PNG) `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`                                                                                             | maxzoom 15, 3D 지형·음영·고도 샘플링 공용                                               |
+| 국내 등산로·POI | 자체 정적 타일 `<공개 웹 주소>/trail-tiles/v1/` — OSM 한국 추출본 + 산림청 등산로로 미리 생성 (F17)                                                                                                          | 범위 밖(국외)은 아래 Overpass                                                           |
 | 등산로·POI·건물 | OpenStreetMap Overpass API — 기본 `https://overpass-api.de/api/interpreter`, 미러 `https://overpass.kumi.systems/api/interpreter`(데스크탑만)·`https://maps.mail.ru/osm/tools/overpass/api/interpreter` | 길(path/footway/track/steps), 봉우리, 대피소, 약수터, 전망대, 건물. 미러에 시차 헤징    |
 | 기상            | Open-Meteo `https://api.open-meteo.com/v1/forecast`                                                                                                                                                     | 정상 고도 기준 시간별 예보                                                              |
 | 지명 검색       | Nominatim `https://nominatim.openstreetmap.org/search`                                                                                                                                                  | 공용 서비스에서 호출(요청 간격 1.1초, 데스크탑은 일반 User-Agent 지정, 개인정보 미포함) |
 | 일출·일몰       | suncalc (로컬 계산)                                                                                                                                                                                     |                                                                                         |
 | 현장 사진       | Wikimedia Commons API `https://commons.wikimedia.org/w/api.php` (geosearch)                                                                                                                             | 공용 서비스에서 호출(익명 CORS `origin=*`), 저작자·라이선스 표기 필수, 지역별 편차 큼   |
 
-데이터 API 호출(Overpass / Open-Meteo / Nominatim / Commons)은 플랫폼 중립 **공용 서비스**(`src/shared/service`)가 수행한다. 데스크탑은 main 프로세스에서 호출해 IPC로 renderer에 전달하고, 웹은 브라우저에서 직접 호출한다(CORS). 타일(위성·DEM·일반 지도 벡터 타일)은 renderer가 직접 로드한다(CSP에서 해당 호스트·경로만 허용).
-등산로·건물(Overpass, 7일)·기상(30분)·사진(7일) 응답을 캐시한다 — 데스크탑은 `userData/cache` 디스크 캐시, 웹은 IndexedDB(최대 200개, 오래 저장한 것부터 정리). 신선도 판정은 양쪽이 같은 함수를 쓴다(저장 후 기간 초과·저장 시각이 미래면 미스).
+데이터 API 호출(등산로 타일(F17) / Overpass / Open-Meteo / Nominatim / Commons)은 플랫폼 중립 **공용 서비스**(`src/shared/service`)가 수행한다. 데스크탑은 main 프로세스에서 호출해 IPC로 renderer에 전달하고, 웹은 브라우저에서 직접 호출한다(CORS). 타일(위성·DEM·일반 지도 벡터 타일)은 renderer가 직접 로드한다(CSP에서 해당 호스트·경로만 허용).
+등산로·건물(Overpass, 7일)·국내 등산로 타일(매니페스트 1일, 칸 7일 — F17)·기상(30분)·사진(7일) 응답을 캐시한다 — 데스크탑은 `userData/cache` 디스크 캐시, 웹은 IndexedDB(최대 200개, 오래 저장한 것부터 정리). 신선도 판정은 양쪽이 같은 함수를 쓴다(저장 후 기간 초과·저장 시각이 미래면 미스).
 
 ## 4. 기능
 
@@ -120,7 +121,7 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 - 실행·빌드: `npm run dev:web`(HTTPS, 데스크탑 dev 서버와 다른 포트 5183; `.cert/` 인증서가 없으면 경고를 출력하고 HTTP로 뜬다 — `npm run cert`로 발급), `npm run build:web` → `dist-web/`(정적 호스팅 가능, 상대 경로 base).
 - 실행 환경: **보안 컨텍스트(https 또는 localhost)** 가 필요하다. 아니면 앱을 시작하지 않고 안내 문구를 표시한다. 시작에 실패해도 빈 화면 대신 한글 오류 문구를 표시한다.
 - 플랫폼 경계: 렌더러는 `window.hike`(`HikeApi`)만 사용한다. 데스크탑은 preload(IPC), 웹은 브라우저 구현을 시작 시 주입한다. 렌더러 코드에 플랫폼 분기를 흩뿌리지 않는다. `src/shared`·`src/web`·`src/renderer`에서 `electron`·`node:*` import는 lint로 금지한다.
-- 데이터 서비스 공용화: Overpass(등산로·건물)·Open-Meteo·Nominatim·Commons 조회 로직은 플랫폼 중립 모듈로 두고, HTTP·캐시·저장소만 포트/어댑터로 주입한다(데스크탑: Node fetch + 디스크 캐시 + userData 파일, 웹: 브라우저 fetch + IndexedDB). 캐시 기간·신선도 판정·입력 검증·타입 가드·Nominatim 1.1초 간격(간격을 기다리는 검색은 최신 하나만 남기고 앞선 대기 검색은 취소)·Overpass 시차 헤징(15초)은 양쪽이 같다.
+- 데이터 서비스 공용화: 등산로 타일(국내 등산로 — F17)·Overpass(국외 등산로·건물)·Open-Meteo·Nominatim·Commons 조회 로직은 플랫폼 중립 모듈로 두고, HTTP·캐시·저장소만 포트/어댑터로 주입한다(데스크탑: Node fetch + 디스크 캐시 + userData 파일, 웹: 브라우저 fetch + IndexedDB). 캐시 기간·신선도 판정·입력 검증·타입 가드·Nominatim 1.1초 간격(간격을 기다리는 검색은 최신 하나만 남기고 앞선 대기 검색은 취소)·Overpass 시차 헤징(15초)은 양쪽이 같다.
 - 웹 저장소: 계획과 조회 캐시는 IndexedDB 연결 하나를 공유한다. 3초 안에 열리지 않으면(열기 이벤트가 오지 않거나 다른 탭 때문에 blocked) 메모리 저장소로 시작한다(탭을 닫으면 사라짐). 어댑터는 작업마다 연결을 받으며, 브라우저가 연결을 닫으면(사이트 데이터 삭제 등) 다음 작업에서 다시 열고 닫힌 연결 오류는 한 번 재시도한다. 시작 시 영구 저장(`navigator.storage.persist`)을 요청하고(실패 무시), 계획 저장이 용량 초과로 실패하면 조회 캐시를 비운 뒤 한 번 재시도한다.
 - 웹에서의 대체: 계획 저장/목록/삭제는 IndexedDB, GPX 내보내기는 파일 다운로드, 가져오기는 파일 선택(크기 상한·형식 검증 동일; cancel 이벤트를 지원하지 않는 브라우저는 창 포커스가 돌아온 뒤 파일이 없으면 취소로 처리), 외부 링크는 데스크탑과 같은 검증(https만, 2048자 이하, 사용자 정보가 든 URL 거부) 후 `noopener,noreferrer` 새 탭.
 - 보안: 웹 빌드도 CSP `<meta>`를 넣는다. 허용 대상은 실제 호출 대상만이다 — img-src: 위성 타일(server.arcgisonline.com)·사진 썸네일(upload.wikimedia.org, thumb.wikimedia.org), connect-src: 위성 타일, DEM 버킷 경로(`https://s3.amazonaws.com/elevation-tiles-prod/`), demotiles.maplibre.org, Overpass 미러 2곳(overpass-api.de, maps.mail.ru), api.open-meteo.com, nominatim.openstreetmap.org, commons.wikimedia.org. 웹 전용으로 `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`을 더한다. 스타일은 `style-src 'self'`(인라인 `<style>` 금지)와 `style-src-attr 'unsafe-inline'`이다(데스크탑 production도 같고, dev 서버는 HMR이 `<style>`을 넣으므로 인라인 허용). 클릭재킹 방지(`frame-ancestors`)는 meta로 전달할 수 없으므로 정적 호스팅 시 응답 헤더(예: `Content-Security-Policy: frame-ancestors 'none'`)로 설정해야 한다. 요청에 개인정보를 넣지 않는다. 브라우저는 User-Agent를 바꿀 수 없으므로 기본값을 쓴다.
@@ -424,6 +425,84 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 
 **범위 밖**: 제공처 교체(Open-Meteo 유료 플랜·Overpass 유료 제공처·위성영상), 지역별 DEM 원 출처를 화면에 개별 표기, 별도 "출처" 대화상자.
 
+### F17. 국내 등산로 자체 데이터 (OSM 추출본 + 산림청)
+
+공용 Overpass 서버(`overpass-api.de` 등)는 상업 앱의 이용을 허용하지 않는다. 국내 등산로·POI는 **미리 만든 정적 타일**을 앱이 직접 받는다. 타일은 OSM 한국 추출본을 바탕으로 하고, OSM에 없는 길을 산림청 등산로로 채운다. 국외(타일 범위 밖)는 지금처럼 Overpass를 쓴다. 건물 입체화(F9)는 이번 범위가 아니다(계속 Overpass).
+
+**원천 데이터 (저장소에 넣지 않는다. 사람이 내려받는다)**
+
+| 원천 | 받는 곳 | 조건 |
+| --- | --- | --- |
+| OSM 한국 추출본 | Geofabrik `https://download.geofabrik.de/asia/south-korea-latest.osm.pbf` | ODbL. 출처 표기, 파생 DB는 ODbL로 공개 |
+| 산림청 등산로 | 산림청 등산로 정보 "전체" 묶음 `mountain.zip` (공공데이터포털 3034022 "산림청_등산로(산림문화·휴양정보)") — 내려받을 때 약관 동의가 필요하다 | 이용허락범위 제한 없음. 자료 기준일 2016-12-31 |
+
+- 산림청 묶음: 바깥 zip 안에 산마다 `<산코드>.zip`(SHP), `<산코드>_geojson.zip`, `<산코드>_gpx.zip`가 있다. **`_geojson.zip`만 읽는다.** 그 안에 Esri JSON 2개가 있고 `geometryType`으로 구분한다(`esriGeometryPolyline` = 등산로 구간, `esriGeometryPoint` = 산악안전지점). 안쪽 파일 이름은 CP949라 이름에 기대지 않는다.
+- 좌표계: `spatialReference.wkid === 4326`이거나 WKT가 `GEOGCS`로 시작하면 경위도(x=경도, y=위도). 그 밖에는 ITRF2000 TM 중부원점(GRS80, 원점 위도 38°, 중앙 자오선 127°, 가산 동 200000 m·북 600000 m, 축척 1)으로 보고 경위도로 바꾼다. 변환 결과가 위도 32–39.5°, 경도 124–132° 밖이면 그 구간·지점은 버린다.
+- 구간 속성: `MNTN_CODE`(산 코드), `PMNTN_SN`(구간 번호), `PMNTN_NM`(구간 이름, 공백이면 없음). 지점 속성: `MNTN_CODE`, `PMNTN_SPOT`(지점 번호), `MANAGE_SP2`(관리 분류 — 앞뒤 공백 제거, 비면 없음), `DETAIL_SPO`(세부 — 쉼표로 나누고 앞뒤 공백 제거, 빈 항목 제외).
+- 읽은 결과(`readKfsArchive(bytes)`): `KfsSegment { mountainCode, serial, name?, paths: GeoPoint[][] }`(피처 하나 = 구간 하나, path마다 점 목록), `KfsSpot { mountainCode, serial, category?, details: string[], point }`. 변환에 실패한 점이 하나라도 있는 path는 버린다.
+
+**생성 (개발용 스크립트)**
+
+`npm run trail-tiles -- --osm <pbf 경로> --kfs <mountain.zip 경로> --out data/trail-tiles` — `data/`는 gitignore. 결과는 `data/trail-tiles/v1/manifest.json`과 칸별 `data/trail-tiles/v1/<칸 키>.json`이다. 읽기·합치기가 끝나고 쓰기 직전에 `v1/` 안의 이전 `.json`을 지운다(중간에 실패하면 이전 타일이 남는다). 매니페스트는 맨 마지막에 쓴다. 끝나면 칸 수·등산로 수(OSM/산림청)·POI 수·전체 크기·가장 큰 칸, OSM 노드에 잇지 못한 산림청 조각 끝점 수를 출력한다.
+
+1. **OSM 등산로·POI**: pbf에서 way `highway` ∈ {path, footway, track, steps}와 그 노드 좌표, POI 노드(기존 Overpass 질의와 같은 태그 조건)를 읽는다. 읽은 원소를 Overpass `out geom` 모양(`{ type, id, nodes, geometry: [{lat, lon}], tags }` / `{ type: 'node', id, lat, lon, tags }`)으로 만들어 **기존 `parseOverpassResponse`로 변환한다** — 접근 제한·이름·sac_scale·고도 규칙이 Overpass 경로와 똑같다.
+2. **산림청 구간 → 등산로** (`mergeKfsIntoOsm`):
+   - 먼저 산림청 조각 끝점 합치기(아래)를 원래 구간 끝점에 적용한 뒤, 선분마다 `ceil(길이 / 10 m)`등분해 점을 끼워 넣는다(원래 꼭짓점은 유지).
+   - 각 점이 OSM 등산로 선분에서 20 m 안이면 "덮임"이다. 덮이지 않은 점이 이어진 구간만 남긴다. 남길 때 앞뒤로 이웃한 덮인 점 하나씩을 포함해 OSM 길에 닿게 한다. 그렇게 만든 조각의 길이가 50 m 미만이면 버린다.
+   - 조각 끝점(처음·마지막 점)이 OSM 등산로 노드 25 m 안이면 가장 가까운 그 노드로 바꾼다(좌표와 노드 id 모두 — 경로 탐색에서 OSM 길과 이어진다).
+   - 산림청 구간끼리는 path 끝점(처음·마지막 점)이 3 m 안이면 같은 점으로 합친다(입력 순서상 먼저 나온 끝점 좌표로 통일).
+   - 등산로 필드: `id` = `kfs/<MNTN_CODE>/<PMNTN_SN>/<조각 순번 0부터>`(한 피처에 path가 여러 개면 path 순서대로 순번을 잇는다), `kind` = `path`, `name` = 구간 이름(있을 때), `sacScale` 없음. OSM 노드로 바꾸지 않은 점의 노드 id는 좌표에서 만든다: `kfs:<위도 소수 6자리>,<경도 소수 6자리>` (`deriveKfsNodeId`). 같은 좌표면 같은 id라 교차점이 된다.
+3. **산림청 지점 → POI**: 분류 규칙(위에서부터 먼저 맞는 것) — `DETAIL_SPO`의 항목 중 `대피소`가 있으면 대피소(`shelter`), `MANAGE_SP2`가 `음수대`이거나 항목 중 `약수터`·`샘터`가 있으면 샘(`spring`), `MANAGE_SP2`가 `조망점`이면 전망(`viewpoint`), 항목 중 `주차장`이 있으면 주차장(`parking`). 나머지는 버린다. 같은 종류의 OSM POI가 100 m 안에 있으면 버린다. `id` = `kfs-spot/<MNTN_CODE>/<PMNTN_SPOT>`, 이름·고도 없음.
+4. **타일로 나누기** (`buildTrailTiles`): 0.1° 격자. 칸 키는 `<floor(경도×10)>_<floor(위도×10)>`(`toTrailTileCellKey`). 칸은 소수 6자리로 반올림한 좌표(타일에 저장되는 좌표)로 정한다. 등산로는 각 선분이 지나는 칸 **모두**에 넣는다 — 선분마다 격자를 정확히 순회해(Amanatides–Woo 방식) 꼭짓점 없이 모서리만 스치는 칸도 빠지지 않게 한다. POI는 좌표가 있는 칸에 넣는다. 등산로나 POI가 하나라도 있는 칸만 파일을 만든다.
+5. **매니페스트**: `{ version: 1, builtAt: ISO 시각, osmTimestamp: pbf 헤더의 복제 시각(ISO) 또는 null, kfsReferenceDate: '2016-12-31', license: 'ODbL-1.0', attribution: '© OpenStreetMap contributors, 산림청', coverage: { south: 33, west: 124.5, north: 38.7, east: 132 }, cells: [칸 키, 정렬] }`.
+
+**타일 형식 v1 (`TrailTileFormat`)**
+
+```
+{ "v": 1, "b": "<builtAt>",
+  "t": [ { "i": "way/123" | "kfs/…", "k": "path", "n"?: "이름", "s"?: "hiking", "c": [경도, 위도, 경도, 위도, …], "d": [노드 id, …] } ],
+  "p": [ { "i": "node/9" | "kfs-spot/…", "k": "peak", "n"?: "이름", "e"?: 고도, "c": [경도, 위도] } ] }
+```
+
+- `b`는 그 타일을 만든 빌드의 `builtAt`(매니페스트와 같은 값, 빈 문자열 불가)이다.
+- 좌표는 소수 6자리로 반올림한다. `d`는 `c`의 점 수와 같다. `d`의 양의 정수는 OSM 노드 id, `0`은 "좌표에서 만든다"(`deriveKfsNodeId`)이다.
+- `encodeTrailTile({ trails, pois, builtAt })` / `decodeTrailTile(json)` → `{ trails, pois, builtAt }`. 디코더는 형식이 하나라도 틀리면(버전, 배열, 종류 enum, 점 2개 미만, `c`·`d` 길이 불일치, 범위 밖 좌표, 음수·소수 노드 id) 타일 전체를 잘못된 것으로 보고 던진다.
+- 디코딩 결과는 기존 `Trail`·`Poi` 모델 그대로다(`nodeIds`는 문자열).
+
+**앱 조회 (`TrailTileService`)**
+
+- 기준 주소: 데스크탑은 `buildTrailTileBaseUrl(VITE_PUBLIC_SITE_URL)` = `<공개 웹 주소>/trail-tiles/v1/`(공개 웹 주소 검증 규칙을 그대로 따라 https가 아니거나 비면 null, `registerIpcHandlers` 호출 시 읽는다). 웹은 `resolvePageTrailTileBaseUrl(location.href)` = 현재 페이지 기준 `./trail-tiles/v1/`(처리방침 링크와 같은 규칙, `createWebHikeApi` 호출 시 읽고 `window`가 없으면 null). 기준 주소가 null이면 지금처럼 Overpass만 쓴다.
+- 요청 영역(검증·반올림된 영역)의 **중심**이 고정 범위 `TRAIL_TILE_COVERAGE` 밖이면 매니페스트를 받지 않고 바로 Overpass로 조회한다(기존 `OverpassService`, 캐시 7일). 그래서 타일 서버가 죽어도 국외 조회는 된다.
+- 범위 안이면: 영역과 겹치는 칸 키 목록(`listTrailTileCellKeys(bounds)`, 남→북·서→동 순) 중 매니페스트 `cells`에 있는 칸만 받는다. 없는 칸은 빈 칸이다(요청하지 않는다).
+- 합치기: 등산로·POI는 id로 중복을 없앤다(먼저 나온 것). 등산로는 점들의 경계 상자가 영역과 겹치는 것만, POI는 영역 안(경계 포함)만 남긴다. 결과는 `TrailNetwork { bounds: 반올림 영역, trails, pois, fetchedAt }`.
+- 캐시: 매니페스트 1일(`trail-tiles:v1:manifest`), 칸 7일(`trail-tiles:v1:<builtAt>:<칸 키>`, 받은 JSON 그대로 저장). 같은 영역의 동시 요청은 하나로 합친다. 요청 타임아웃 20초.
+- 실패: 매니페스트·칸 요청 실패, 형식 오류는 기존과 같은 문구(`등산로 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.`)로 던진다. 실패했다고 Overpass로 넘어가지 않는다. 던지는 오류의 `cause`에 원래 오류를 남긴다.
+- 재배포 대응: 받은 칸의 `b`가 매니페스트 `builtAt`과 다르거나, 칸 요청·디코딩이 실패하면 매니페스트를 **캐시를 건너뛰고** 다시 받아(캐시도 갱신) 칸 목록을 다시 정하고 칸을 다시 받는다. 이 재시도는 조회마다 한 번뿐이고, 그래도 실패하면 위 문구로 던진다. `b`가 다른 칸은 캐시에 쓰지 않는다. 매니페스트 요청 자체가 실패하면 재시도하지 않는다.
+- 매니페스트의 `coverage`는 기록용이다. 앱은 고정값 `TRAIL_TILE_COVERAGE`로 판정하므로 범위를 바꾸려면 앱을 새로 배포해야 한다.
+- 알려진 한계: `TRAIL_TILE_COVERAGE` 상자 안이지만 추출본에 없는 지역(대마도 등)은 빈 결과다.
+
+**호스팅·배포**
+
+- 웹 정적 호스팅(Vercel)이 `dist-web/trail-tiles/v1/`을 함께 서빙한다. 웹은 같은 origin이라 CSP를 바꾸지 않는다. 데스크탑은 main 프로세스가 받으므로 CSP와 무관하다.
+- `vite.web.config.ts` 플러그인: dev 서버는 `/trail-tiles/v1/*`를 `data/trail-tiles/v1/`에서 서빙하고(경로 해석은 `resolveTrailTileRequest(url)` → 접두사가 아니면 `{ handled: false }`, 맞으면 `{ handled: true, fileName }` — 파일 이름이 `^[A-Za-z0-9_.-]+\.json$`가 아니면 `fileName: null`로 404, 쿼리는 무시), build는 끝날 때 `data/trail-tiles/v1/`이 있으면 `dist-web/trail-tiles/v1/`로 복사한다(없으면 경고만).
+- `npm run deploy:web`은 build 뒤 `dist-web/trail-tiles/v1/`을 검사해(`listTrailTileProblems(dir)` → 문제 목록, `scripts/trail-tiles/TrailTileDirectoryCheck.ts`) 매니페스트가 없거나 형식이 틀리거나 매니페스트의 칸 파일이 하나라도 없으면 배포하지 않고 멈춘다. 빠진 칸은 한 문제 항목에 적는다(처음 20개 키와 나머지 개수).
+- 갱신: 월 1회 정도 추출본을 새로 받아 스크립트를 다시 돌리고 웹을 재배포한다. 매니페스트 `builtAt`이 바뀌면 앱 캐시도 새 칸을 받는다(매니페스트 캐시 1일 이내 반영).
+
+**출처·개인정보**
+
+- F16 목록에 `KOREA_FOREST_SERVICE`(`산림청 등산로 정보` → `https://www.data.go.kr/data/3034022/fileData.do`)를 `OPEN_STREET_MAP` 바로 뒤에 더한다.
+- 개인정보처리방침: 국내 등산로는 서비스의 웹 서버에서, 국외 등산로와 건물은 OpenStreetMap(Overpass)에서 받는다고 고친다.
+
+**구조**
+
+- `src/shared/domain/trailtile/TrailTileFormat.ts`(형식·칸 키·인코더·디코더·`deriveKfsNodeId`), `TrailTileManifest.ts`(인터페이스·`isTrailTileManifest`).
+- `src/shared/service/TrailTileService.ts`. `HikeDataPorts.trailTileBaseUrl?: string | null` — 값이 있으면 `fetchTrailNetwork`가 이 서비스를 쓴다(범위 밖은 Overpass 서비스에 넘긴다).
+- `src/shared/validation/PublicSiteUrl.ts`의 `buildTrailTileBaseUrl(siteUrl)`, `resolvePageTrailTileBaseUrl(pageUrl)`.
+- 생성 결과 합치기: `mergeKfsIntoOsm({ osm: { trails, pois }, kfs: { segments, spots } })` → `{ trails, pois, stats: { unsnappedEndpoints } }`(OSM 것을 그대로 앞에, 산림청 것을 뒤에. `unsnappedEndpoints`는 OSM 노드에 잇지 못한 산림청 조각 끝점 수). `buildTrailTiles({ trails, pois, builtAt, osmTimestamp })` → `{ manifest, tiles: Map<칸 키, 인코딩된 타일> }`. `convertKfsPoint(x, y, spatialReference)` → `GeoPoint | null`.
+- 생성 스크립트: `scripts/trail-tiles/`(`BuildTrailTiles.ts` 진입점, `OsmReader.ts`, `KfsReader.ts`, `KfsCoordinate.ts`, `KfsMerge.ts`, `SpatialGrid.ts`, `TrailTileBuilder.ts`), `tsx`로 실행(힙 8 GB). 웹 플러그인 `TrailTilesVitePlugin.ts`, 배포 전 타일 폴더 검사 `CheckTrailTiles.ts`(검사 로직 `TrailTileDirectoryCheck.ts`의 `listTrailTileProblems`). 개발 의존성: `tsx`, `proj4`, `fflate`, `osm-pbf-parser-node`.
+
+**범위 밖**: 건물(F9) Overpass 교체, 국외 데이터, 산림청 소요 시간·난이도 속성 활용(난이도는 98%가 "쉬움"이라 쓰지 않는다), 칸 파일 사전 압축, 자동 갱신.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -509,6 +588,9 @@ src/
     MemoryCache.ts, MemoryPlanRepository.ts                        # IndexedDB를 쓸 수 없을 때
 supabase/                     # 서버 (F14): migrations/, functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
+  trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,
+                              #   TrailTilesVitePlugin.ts(웹 dev 서빙·build 복사), CheckTrailTiles.ts·TrailTileDirectoryCheck.ts(배포 전 타일 폴더 검사)
+data/                         # (gitignore) 원천 데이터·생성한 등산로 타일 data/trail-tiles/v1/
 build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13)
 tests/                        # vitest (node 환경 단위 테스트)
 ```

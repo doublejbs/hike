@@ -23,6 +23,7 @@ describe('데이터 출처 표기 (F16)', () => {
   it('항목 순서: 필수 조건이 엄격한 것부터', () => {
     expect(DATA_ATTRIBUTIONS.map((attribution) => attribution.key)).toEqual([
       DataAttributionKey.OPEN_STREET_MAP,
+      DataAttributionKey.KOREA_FOREST_SERVICE,
       DataAttributionKey.OPEN_METEO,
       DataAttributionKey.OPEN_MAP_TILES,
       DataAttributionKey.OPEN_FREE_MAP,
@@ -51,6 +52,13 @@ describe('데이터 출처 표기 (F16)', () => {
 
     expect(osm.label).toBe('© OpenStreetMap contributors (ODbL)');
     expect(osm.url).toBe('https://www.openstreetmap.org/copyright');
+  });
+
+  it('산림청: 공공데이터포털 등산로 데이터 페이지로 잇는다 (F17)', () => {
+    expect(findAttribution(DataAttributionKey.KOREA_FOREST_SERVICE)).toMatchObject({
+      label: '산림청 등산로 정보',
+      url: 'https://www.data.go.kr/data/3034022/fileData.do',
+    });
   });
 
   it('Open-Meteo: 요구 문구와 링크', () => {

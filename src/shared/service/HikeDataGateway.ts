@@ -23,6 +23,7 @@ import { GeocodeService } from './GeocodeService';
 import { OverpassClient, OverpassService } from './OverpassService';
 import { PhotoService } from './PhotoService';
 import { PlanLibraryService } from './PlanLibraryService';
+import { TrailTileService } from './TrailTileService';
 import { WeatherService } from './WeatherService';
 
 export interface HikeDataPorts {
@@ -34,6 +35,8 @@ export interface HikeDataPorts {
   clock?: ClockPort;
   /** Overpass 헤징 간격 (테스트용). 기본 15초 */
   overpassStaggerMs?: number;
+  /** 국내 등산로 타일 기준 주소 `…/trail-tiles/v1/` (F17). 비었거나 null이면 Overpass만 쓴다 */
+  trailTileBaseUrl?: string | null;
 }
 
 /**
@@ -59,6 +62,18 @@ export const createHikeDataGateway = (ports: HikeDataPorts): HikeDataGateway => 
     staggerMs: ports.overpassStaggerMs,
   });
   const overpassService = new OverpassService({ overpass, cache: ports.cache, clock });
+  const trailTileBaseUrl = ports.trailTileBaseUrl ?? '';
+  // 타일 기준 주소가 있으면 국내는 자체 타일, 범위 밖은 Overpass 서비스로 넘긴다
+  const trailNetworkService =
+    trailTileBaseUrl === ''
+      ? overpassService
+      : new TrailTileService({
+          http: ports.http,
+          cache: ports.cache,
+          clock,
+          baseUrl: trailTileBaseUrl,
+          fallback: overpassService.fetchTrailNetwork,
+        });
   const buildingService = new BuildingService({ overpass, cache: ports.cache });
   const weatherService = new WeatherService({ http: ports.http, cache: ports.cache, clock });
   const geocodeService = new GeocodeService({ http: ports.http, clock });
@@ -66,7 +81,7 @@ export const createHikeDataGateway = (ports: HikeDataPorts): HikeDataGateway => 
   const planLibrary = new PlanLibraryService({ repository: ports.plans, clock });
 
   return {
-    fetchTrailNetwork: async (bounds) => overpassService.fetchTrailNetwork(validateBoundingBox(bounds)),
+    fetchTrailNetwork: async (bounds) => trailNetworkService.fetchTrailNetwork(validateBoundingBox(bounds)),
     fetchWeather: async (point, elevation) =>
       weatherService.fetchWeather(validateGeoPoint(point), validateOptionalElevation(elevation)),
     searchPlace: async (query) => geocodeService.searchPlace(validateQuery(query)),

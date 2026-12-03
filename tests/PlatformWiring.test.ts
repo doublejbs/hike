@@ -96,6 +96,41 @@ describe('플랫폼별로 주입하는 Overpass 미러', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
+
+  it('데스크탑 등산로 타일 기준 주소는 VITE_PUBLIC_SITE_URL에서 만들고, 없으면 null (F17)', async () => {
+    const { registerIpcHandlers } = await import('../src/main/IpcRegistry');
+
+    try {
+      vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://ridgeline.example.app/');
+      registerIpcHandlers();
+      vi.stubEnv('VITE_PUBLIC_SITE_URL', '');
+      registerIpcHandlers();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(capturedPorts.map((ports) => ports.trailTileBaseUrl)).toEqual([
+      'https://ridgeline.example.app/trail-tiles/v1/',
+      null,
+    ]);
+  });
+
+  it('웹 등산로 타일 기준 주소는 현재 페이지 기준 ./trail-tiles/v1/ (F17)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { createWebHikeApi } = await import('@web/WebHikeApi');
+
+    try {
+      vi.stubGlobal('window', { location: { href: 'https://ridgeline.example.app/?code=abc' } });
+      await createWebHikeApi();
+    } finally {
+      vi.unstubAllGlobals();
+      warn.mockRestore();
+    }
+
+    expect(capturedPorts.map((ports) => ports.trailTileBaseUrl)).toEqual([
+      'https://ridgeline.example.app/trail-tiles/v1/',
+    ]);
+  });
 });
 
 describe('로그인(OAuth) 통로 배선', () => {

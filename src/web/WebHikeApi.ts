@@ -5,7 +5,11 @@ import type { PlanRepository } from '@shared/port/PlanRepository';
 import { WEB_OVERPASS_ENDPOINTS } from '@shared/service/DataEndpoints';
 import { createHikeDataGateway } from '@shared/service/HikeDataGateway';
 import { validateRoutePlan } from '@shared/validation/InputValidator';
-import { resolvePagePrivacyPolicyUrl, resolvePageTermsUrl } from '@shared/validation/PublicSiteUrl';
+import {
+  resolvePagePrivacyPolicyUrl,
+  resolvePageTermsUrl,
+  resolvePageTrailTileBaseUrl,
+} from '@shared/validation/PublicSiteUrl';
 import { BROWSER_HTTP_ADAPTER } from './BrowserHttpAdapter';
 import { openExternalLink } from './ExternalLinkAdapter';
 import { exportGpxAsDownload, importGpxFromPicker } from './GpxFileAdapter';
@@ -63,11 +67,15 @@ const openStorage = async (): Promise<WebStorage> => {
  */
 export const createWebHikeApi = async (): Promise<HikeApi> => {
   const { cache, plans } = await openStorage();
+  // 국내 등산로는 같은 origin의 정적 타일 (F17). window가 없는 환경이면 Overpass만 쓴다
+  const trailTileBaseUrl =
+    typeof window === 'undefined' ? null : resolvePageTrailTileBaseUrl(window.location.href);
   const gateway = createHikeDataGateway({
     http: BROWSER_HTTP_ADAPTER,
     cache,
     plans,
     overpassEndpoints: WEB_OVERPASS_ENDPOINTS,
+    trailTileBaseUrl,
   });
 
   const oauth = createOAuthRedirectAdapter({

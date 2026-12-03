@@ -1,9 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildPrivacyPolicyUrl,
+  buildTrailTileBaseUrl,
   PRIVACY_POLICY_FILE_NAME,
   resolvePagePrivacyPolicyUrl,
+  resolvePageTrailTileBaseUrl,
 } from '@shared/validation/PublicSiteUrl';
+
+describe('등산로 타일 기준 주소 (F17)', () => {
+  it.each([
+    ['origin만', 'https://ridgeline.example.app', 'https://ridgeline.example.app/trail-tiles/v1/'],
+    ['하위 경로', 'https://example.app/ridgeline/', 'https://example.app/ridgeline/trail-tiles/v1/'],
+  ])('데스크탑: %s', (_name, value, expected) => {
+    expect(buildTrailTileBaseUrl(value)).toBe(expected);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['빈 문자열', ''],
+    ['http', 'http://ridgeline.example.app'],
+    ['쿼리', 'https://ridgeline.example.app/?x=1'],
+  ])('데스크탑: %s 값은 null', (_name, value) => {
+    expect(buildTrailTileBaseUrl(value)).toBeNull();
+  });
+
+  it.each([
+    ['사이트 루트', 'https://ridgeline.example.app/?code=abc#x', 'https://ridgeline.example.app/trail-tiles/v1/'],
+    ['하위 경로 배포', 'https://example.app/ridgeline/index.html', 'https://example.app/ridgeline/trail-tiles/v1/'],
+    ['로컬 dev 서버', 'https://localhost:5183/', 'https://localhost:5183/trail-tiles/v1/'],
+  ])('웹: %s', (_name, pageUrl, expected) => {
+    expect(resolvePageTrailTileBaseUrl(pageUrl)).toBe(expected);
+  });
+
+  it('웹: 페이지 주소가 URL이 아니면 null', () => {
+    expect(resolvePageTrailTileBaseUrl('not a url')).toBeNull();
+  });
+});
 
 describe('buildPrivacyPolicyUrl (데스크탑: VITE_PUBLIC_SITE_URL)', () => {
   it('처리방침 파일 이름은 웹 public의 Privacy.html', () => {

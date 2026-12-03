@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig, loadEnv } from 'vite';
+import { createTrailTilesPlugin } from './scripts/trail-tiles/TrailTilesVitePlugin';
 import { assertClientSafeCloudEnv } from './src/shared/cloud/CloudBuildGuard';
 import { resolveCloudOrigin } from './src/shared/cloud/CloudEnvOrigin';
 import { buildWebContentSecurityPolicy } from './src/shared/security/ContentSecurityPolicy';
@@ -70,7 +71,7 @@ export default defineConfig(({ command, mode }) => {
         '@web': resolve('src/web'),
       },
     },
-    plugins: [react(), injectWebCsp(cloudOrigin)],
+    plugins: [react(), injectWebCsp(cloudOrigin), createTrailTilesPlugin()],
     server: { https, port: WEB_PORT, strictPort: true },
     preview: { https, port: WEB_PORT, strictPort: true },
     build: {

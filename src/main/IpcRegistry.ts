@@ -7,6 +7,7 @@ import { OAUTH_LOOPBACK_REDIRECT_URL } from '@shared/cloud/OAuthCallback';
 import { OVERPASS_ENDPOINTS } from '@shared/service/DataEndpoints';
 import { createHikeDataGateway } from '@shared/service/HikeDataGateway';
 import { validateHttpsUrl, validateRoutePlan } from '@shared/validation/InputValidator';
+import { buildTrailTileBaseUrl } from '@shared/validation/PublicSiteUrl';
 import { isAppUrl } from './AppOrigin';
 import { getMainCloudOrigin } from './CloudEnv';
 import { DiskCache } from './service/DiskCache';
@@ -56,6 +57,8 @@ export const registerIpcHandlers = (): DisposeIpcHandlers => {
     cache: new DiskCache(join(userData, 'cache')),
     plans: new PlanStore(join(userData, 'plans')),
     overpassEndpoints: OVERPASS_ENDPOINTS,
+    // 국내 등산로는 배포된 웹 주소의 정적 타일 (F17). 주소가 없으면 Overpass만 쓴다
+    trailTileBaseUrl: buildTrailTileBaseUrl(import.meta.env.VITE_PUBLIC_SITE_URL),
   });
   const gpxFileService = new GpxFileService();
   const oauthLoopback = createOAuthLoopbackServer();

@@ -1,6 +1,7 @@
 /** 상태바에 표기하는 데이터 출처 항목 */
 export enum DataAttributionKey {
   OPEN_STREET_MAP = 'OPEN_STREET_MAP',
+  KOREA_FOREST_SERVICE = 'KOREA_FOREST_SERVICE',
   OPEN_METEO = 'OPEN_METEO',
   OPEN_MAP_TILES = 'OPEN_MAP_TILES',
   OPEN_FREE_MAP = 'OPEN_FREE_MAP',

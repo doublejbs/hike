@@ -20,7 +20,8 @@
     "cert": "mkdir -p .cert && mkcert -key-file .cert/key.pem -cert-file .cert/cert.pem localhost 127.0.0.1 ::1",
     "icon": "node scripts/RenderAppIcon.mjs",
     "dist:mac": "electron-vite build && electron-builder --mac --config electron-builder.yml",
-    "deploy:web": "npm run build:web && cp -R .vercel dist-web/.vercel && vercel deploy dist-web --prod"
+    "trail-tiles": "NODE_OPTIONS=--max-old-space-size=8192 tsx scripts/trail-tiles/BuildTrailTiles.ts",
+    "deploy:web": "npm run build:web && tsx scripts/trail-tiles/CheckTrailTiles.ts && cp -R .vercel dist-web/.vercel && vercel deploy dist-web --prod"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -45,7 +46,11 @@
     "electron-vite": "^6.0.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fflate": "^0.8.3",
+    "osm-pbf-parser-node": "^1.1.4",
     "prettier": "^3.10.1",
+    "proj4": "^2.23.0",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",

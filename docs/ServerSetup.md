@@ -129,9 +129,10 @@ VITE_AUTH_PROVIDERS=google,kakao
 2. 배포한다.
 
    ```bash
-   npm run deploy:web   # = npm run build:web && vercel deploy dist-web --prod
+   npm run deploy:web   # = npm run build:web && (등산로 타일 확인) && vercel deploy dist-web --prod
    ```
 
+   - 등산로 타일(`dist-web/trail-tiles/v1/`)의 매니페스트가 없거나 형식이 틀리거나 매니페스트의 칸 파일이 하나라도 없으면 배포하지 않고 멈춘다. 처음이면 10절 순서대로 타일을 먼저 만든다.
    - `dist-web/`를 그대로 올리는 정적 배포다. Vercel의 빌드 단계는 쓰지 않는다.
    - `dist-web/vercel.json`(원본 `src/web/public/vercel.json`)이 보안 헤더(`X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options`·`Strict-Transport-Security`)와 캐시(`assets/` 1년 immutable, `index.html` no-cache)를 설정한다. CSP는 index.html의 meta 태그가 담당한다.
    - 개인정보처리방침은 `https://<배포 주소>/Privacy.html`로 열린다.
@@ -397,3 +398,24 @@ order by created_at desc;
 7. **웹 CSP**: 실제 토스 결제창에서 CSP 위반이 없는지(`form-action 'none'`, 모바일 리디렉트 흐름, 카드사 이미지 등 `img-src`). 브라우저 개발자 도구 콘솔로 확인한다.
 8. **결제 닫기 실패 복구**: 갱신 청구 성공 직후 `ridgeline_billing_settle_payment`가 실패하도록 만든 뒤(예: 테스트 DB에서 그 함수의 execute 권한을 잠시 회수), 10분 뒤 다음 실행에서 결제만 `DONE`으로 닫히고 구독의 `cycle_index`·`version`이 다시 바뀌지 않는지, 그 뒤 해지가 되는지.
 9. **CORS**: supabase-js `functions.invoke`가 보내는 요청 헤더가 허용 헤더 목록(`authorization, x-client-info, apikey, content-type`)을 통과하는지(preflight가 204인지).
+
+## 10. 등산로 타일 (F17)
+
+국내 등산로·POI는 웹 정적 호스팅의 `trail-tiles/v1/`에서 받는다. 타일은 OSM 한국 추출본과 산림청 등산로로 로컬에서 만들어 웹과 함께 배포한다. 원천 데이터와 결과는 `data/`(gitignore)에 둔다.
+
+1. **OSM 추출본**: Geofabrik에서 `https://download.geofabrik.de/asia/south-korea-latest.osm.pbf`를 받아 `data/`에 둔다.
+2. **산림청 등산로**: 공공데이터포털 "산림청_등산로(산림문화·휴양정보)"(`https://www.data.go.kr/data/3034022/fileData.do`)의 산림청 등산로 정보 페이지에서 **"전체"** 버튼으로 `mountain.zip`을 받는다. 내려받기 전에 이용약관에 동의해야 한다. 받은 파일을 `data/`에 둔다(압축은 풀지 않는다).
+3. **생성**:
+
+   ```bash
+   npm run trail-tiles -- --osm data/south-korea-latest.osm.pbf --kfs data/mountain.zip --out data/trail-tiles
+   ```
+
+   - 결과는 `data/trail-tiles/v1/manifest.json`과 칸별 `<칸 키>.json`이다. 읽기·합치기가 끝나고 쓰기 직전에 `v1/`의 이전 `.json`을 지운다(중간에 실패하면 이전 타일이 그대로 남는다).
+   - 끝나면 칸 수, 등산로 수(OSM/산림청), POI 수(OSM/산림청), 전체 크기, 가장 큰 칸, OSM 노드에 잇지 못한 산림청 조각 끝점 수를 출력한다.
+   - pbf를 두 번 읽고 메모리를 많이 쓴다(스크립트가 Node 힙을 8 GB로 늘려 실행한다). 몇 분 걸린다.
+4. **확인·배포**: `npm run dev:web`이면 dev 서버가 `/trail-tiles/v1/*`를 `data/trail-tiles/v1/`에서 서빙한다. `npm run deploy:web`은 build할 때 타일을 `dist-web/trail-tiles/v1/`로 복사하고, 배포 전에 그 폴더를 검사한다(`scripts/trail-tiles/CheckTrailTiles.ts`). 매니페스트가 없거나 형식이 틀리거나 매니페스트에 적힌 칸 파일이 하나라도 없으면 문제 목록(빠진 칸 키는 처음 20개와 나머지 개수)을 출력하고 배포하지 않는다. 검사만 따로 하려면 build 뒤 `npx tsx scripts/trail-tiles/CheckTrailTiles.ts`.
+   - **배포 크기**: 타일은 약 370 MB, 파일 약 1,290개다(2026-12 추출본 기준). 첫 배포 전에 Vercel 요금제의 배포 업로드 한도(파일 수·전체 크기·파일당 크기)를 확인한다. 한도를 넘으면 배포가 실패한다.
+5. **갱신**: 월 1회 정도 추출본을 새로 받아 3–4를 다시 한다. 매니페스트 `builtAt`이 바뀌면 앱은 하루 안에 새 칸을 받는다.
+
+- **라이선스**: 타일은 OSM 파생 데이터베이스라 **ODbL-1.0**이다. 매니페스트에 라이선스·출처(`© OpenStreetMap contributors, 산림청`)가 들어가고, 타일은 누구나 받을 수 있는 정적 파일로 공개된다. 산림청 자료는 이용허락범위 제한이 없다(자료 기준일 2016-12-31).
