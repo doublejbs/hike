@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BillingCheckoutMode } from '@shared/billing/BillingCheckoutMode';
 import type { AuthPort } from '@renderer/cloud/AuthPort';
 import { signOutAccount, startAccount } from '@renderer/cloud/AccountService';
 import { getCloudClient } from '@renderer/cloud/CloudClient';
 import { AccountStatus } from '@renderer/model/AccountStatus';
 import { useAccountStore } from '@renderer/state/AccountStore';
+
+/** 웹 결제 방식 (AccountService가 결제 게이트웨이를 만들지 정할 때 읽는다) */
+const WEB_CHECKOUT = { mode: BillingCheckoutMode.IN_APP, isReady: false, subscribePageUrl: null };
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));
 vi.mock('@renderer/cloud/CloudEnv', () => ({
@@ -41,7 +45,7 @@ describe('AccountService — 시작이 실패한 상태의 로그아웃', () => 
 
   it('시작(start)이 계속 실패해도 로그아웃은 세션을 지우고 로그인 화면으로 돌아간다', async () => {
     vi.stubGlobal('window', {
-      hike: { getOAuthRedirectUrl: vi.fn(), beginOAuth: vi.fn() },
+      hike: { getBillingCheckout: () => WEB_CHECKOUT, getOAuthRedirectUrl: vi.fn(), beginOAuth: vi.fn() },
       location: {
         get href(): string {
           throw new Error('주소를 읽지 못함');

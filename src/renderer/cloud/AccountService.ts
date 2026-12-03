@@ -6,9 +6,12 @@ import type { AuthItemStorage, AuthSessionLocation } from './AuthSessionStorage'
 import { buildAuthStorageKey } from './AuthSessionStorage';
 import type { FlowIdStorage } from './AuthService';
 import { createAuthService } from './AuthService';
+import type { IntentStorage } from './BillingReturn';
+import { captureBillingReturn } from './BillingReturn';
 import { getCloudClient } from './CloudClient';
 import { CLOUD_CONFIG_RESULT } from './CloudEnv';
 import { createSupabaseAuthPort } from './SupabaseAuthPort';
+import { createPlatformBillingGateway } from './SupabaseBillingGateway';
 import { createSupabaseGateway } from './SupabaseGateway';
 
 const CONNECT_FAILED_MESSAGE =
@@ -17,7 +20,7 @@ const START_FAILED_MESSAGE = '로그인 상태를 확인하지 못했습니다. 
 
 let controllerPromise: Promise<AccountController | null> | null = null;
 
-const readSessionStorage = (): FlowIdStorage | null => {
+const readSessionStorage = (): (FlowIdStorage & IntentStorage) | null => {
   try {
     return window.sessionStorage;
   } catch {
@@ -57,6 +60,8 @@ const createController = async (): Promise<AccountController | null> => {
       }),
       subscribeAuth: authPort.subscribe,
       gateway: createSupabaseGateway(client),
+      // 데스크탑은 null(읽기 전용) — file:// origin은 Edge Function CORS를 통과할 수 없다
+      billing: createPlatformBillingGateway(window.hike.getBillingCheckout(), client),
     });
   } catch {
     useAccountStore.getState().setSignedOut(CONNECT_FAILED_MESSAGE);
@@ -99,6 +104,18 @@ const getController = async (): Promise<AccountController | null> => {
   }
 
   return controller;
+};
+
+/**
+ * 앱 시작 시 startAccount보다 먼저: 결제 복귀 쿼리(authKey·토스 오류 code)와 `subscribe=1`을 주소에서 지우고 기억한다.
+ * 세션 확인(웹 OAuth 콜백 처리)이 토스 오류 `code`를 OAuth code로 오인하지 않게 한다. 여러 번 불러도 안전하다.
+ */
+export const captureBillingReturnFromLocation = (): void => {
+  captureBillingReturn({
+    getCurrentUrl: () => window.location.href,
+    replaceUrl: (url) => window.history.replaceState(window.history.state, '', url),
+    intentStorage: readSessionStorage(),
+  });
 };
 
 /** 앱 시작 시 한 번: 설정이 없으면 설정 안내, 있으면 세션 확인 (여러 번 불러도 한 번만 시작한다) */

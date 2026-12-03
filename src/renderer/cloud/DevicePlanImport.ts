@@ -2,14 +2,17 @@ import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import { PLAN_LIMIT, selectPlansToImport } from '@shared/cloud/PlanMerge';
 import type { RoutePlan } from '@shared/model/RoutePlan';
 import { DeviceImportStatus } from '@renderer/model/DeviceImportStatus';
+import { LoadState } from '@renderer/model/LoadState';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { useDeviceImportStore } from '@renderer/state/DeviceImportStore';
+import { selectCurrentEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { reportCloudError } from './CloudErrorReporter';
 import type { CloudPlanList } from './CloudPlanLibrary';
 import { describeCloudFailure } from './CloudRequestError';
 import type { CloudSession } from './CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from './CloudSession';
+import { ensureSubscriptionLoaded, loadSubscription, showFreePlanLimit } from './SubscriptionService';
 
 /** 계정별 "기기 계획 가져오기를 처리했다" 플래그 키 접두사 (localStorage) */
 const FLAG_KEY_PREFIX = 'ridgeline.device-plan-import.v1:';
@@ -64,7 +67,45 @@ const markHandled = (storage: FlagStorage | null, userId: string): void => {
   }
 };
 
-/** 로그인 후 한 번: 기기에 계획이 있고 이 계정에서 아직 처리하지 않았으면 배너를 띄운다 */
+/** 지금 계정의 계획 한도 */
+interface PlanQuota {
+  /** 권한으로 정한 한도. 구독 상태를 모르면 null (안내에 숫자를 단정하지 않는다) */
+  limit: number | null;
+  /** 무료 한도로 판정했는지 (서버가 한도로 거부하면 무료 한도 안내·구독 화면) */
+  isFree: boolean;
+}
+
+/** 구독 상태를 읽었으면 그 권한의 한도(무료 3·구독 200), 읽지 못했으면 모름(null) */
+const resolvePlanQuota = (): PlanQuota => {
+  const state = useSubscriptionStore.getState();
+
+  if (state.loadState !== LoadState.READY) {
+    return { limit: null, isFree: false };
+  }
+
+  const entitlement = selectCurrentEntitlement(state, Date.now());
+
+  return { limit: entitlement.planLimit, isFree: !entitlement.isSubscriber };
+};
+
+/**
+ * 서버가 개수 한도로 거부했을 때의 권한. 이미 알면 그대로, 모르면 구독 상태를 한 번 다시 읽어 판정한다
+ * (그래도 모르면 숫자 없이 한도에 걸린 사실만 안내한다).
+ */
+const resolveQuotaAfterLimit = async (quota: PlanQuota): Promise<PlanQuota> => {
+  if (quota.limit !== null) {
+    return quota;
+  }
+
+  await loadSubscription();
+
+  return resolvePlanQuota();
+};
+
+/**
+ * 로그인 후 한 번: 기기에 계획이 있고 이 계정에서 아직 처리하지 않았으면 배너를 띄운다.
+ * 구독 상태를 아직 읽지 않았으면 읽기가 끝난 뒤에 제안한다 (한도 안내가 권한과 맞게).
+ */
 export const checkDevicePlanImport = async (
   dependencies: DevicePlanImportDependencies = createDefaultDependencies(),
 ): Promise<void> => {
@@ -74,6 +115,12 @@ export const checkDevicePlanImport = async (
   if (!session || isHandled(dependencies.storage, session.userId)) {
     store.hide();
 
+    return;
+  }
+
+  await ensureSubscriptionLoaded();
+
+  if (!isActiveCloudSession(session)) {
     return;
   }
 
@@ -98,6 +145,8 @@ export const checkDevicePlanImport = async (
 };
 
 interface ImportSummary {
+  /** 한도 (모르면 null — 숫자를 넣지 않는다) */
+  limit: number | null;
   uploaded: number;
   skipped: number;
   /** 첫 실패로 올리지 못한 개수 */
@@ -106,18 +155,19 @@ interface ImportSummary {
   failureKind: CloudErrorKind | null;
 }
 
-const buildSummary = ({ uploaded, skipped, notUploaded, failureKind }: ImportSummary): string => {
+const buildSummary = ({ limit, uploaded, skipped, notUploaded, failureKind }: ImportSummary): string => {
   const parts = [uploaded > 0 ? `계획 ${uploaded}개를 계정으로 가져왔습니다.` : '가져올 새 계획이 없습니다.'];
+  const limitText = limit === null ? '개수 한도' : `개수 한도 ${limit}개`;
 
   if (skipped > 0) {
-    parts.push(
-      `${skipped}개는 건너뛰었습니다(계정에 같거나 더 최신인 계획이 있거나 개수 한도 ${PLAN_LIMIT}개 초과).`,
-    );
+    parts.push(`${skipped}개는 건너뛰었습니다(계정에 같거나 더 최신인 계획이 있거나 ${limitText} 초과).`);
   }
 
   if (notUploaded > 0 && failureKind === CloudErrorKind.LIMIT_EXCEEDED) {
+    const limitSuffix = limit === null ? '' : `(${limit}개)`;
+
     parts.push(
-      `${notUploaded}개는 계정의 계획 개수 한도(${PLAN_LIMIT}개)에 걸려 가져오지 못했습니다. 기존 계획을 정리한 뒤 다시 가져와 주세요.`,
+      `${notUploaded}개는 계정의 계획 개수 한도${limitSuffix}에 걸려 가져오지 못했습니다. 기존 계획을 정리한 뒤 다시 가져와 주세요.`,
     );
   } else if (notUploaded > 0) {
     parts.push(`${notUploaded}개는 오류로 가져오지 못했습니다.`);
@@ -229,7 +279,9 @@ export const importDevicePlans = async (
     return;
   }
 
-  const selection = selectPlansToImport(devicePlans, remote.plans, PLAN_LIMIT, remote.rawCount);
+  // 권한은 한 번만 판정해 고르기·안내에 같이 쓴다. 모르면 미리 줄이지 않고 구독자 한도로 고른 뒤 서버(plans_row_limit)에 맡긴다
+  const quota = resolvePlanQuota();
+  const selection = selectPlansToImport(devicePlans, remote.plans, quota.limit ?? PLAN_LIMIT, remote.rawCount);
   const { uploaded, failure, isAborted } = await uploadPlans(session, selection.toUpload);
 
   if (isAborted || !isActiveCloudSession(session)) {
@@ -237,11 +289,22 @@ export const importDevicePlans = async (
   }
 
   const failureKind = failure === null ? null : reportCloudError(failure);
+  const isLimitFailure = failureKind === CloudErrorKind.LIMIT_EXCEEDED;
+  const resultQuota = isLimitFailure ? await resolveQuotaAfterLimit(quota) : quota;
+
+  if (!isActiveCloudSession(session)) {
+    return;
+  }
+
+  // 서버가 개수 한도로 거부했고 무료 계정이면 무료 한도 안내와 구독 화면 (PlanService 저장과 같은 경로)
+  const isFreeLimitFailure = isLimitFailure && resultQuota.isFree;
 
   if (failure !== null && uploaded === 0) {
     restoreOffer();
 
-    if (failureKind !== CloudErrorKind.AUTH_EXPIRED) {
+    if (isFreeLimitFailure) {
+      showFreePlanLimit();
+    } else if (failureKind !== CloudErrorKind.AUTH_EXPIRED) {
       showToast(describeCloudFailure(failure, UPLOAD_FAILED_MESSAGE), ToastLevel.DANGER);
     }
 
@@ -252,6 +315,7 @@ export const importDevicePlans = async (
   useDeviceImportStore.getState().hide();
   showToast(
     buildSummary({
+      limit: resultQuota.limit,
       uploaded,
       skipped: selection.skippedCount,
       notUploaded: selection.toUpload.length - uploaded,
@@ -259,6 +323,11 @@ export const importDevicePlans = async (
     }),
     failure === null ? ToastLevel.SUCCESS : ToastLevel.WARNING,
   );
+
+  if (isFreeLimitFailure) {
+    showFreePlanLimit();
+  }
+
   await onImported();
 };
 

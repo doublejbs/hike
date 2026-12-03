@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import type { WeatherHour } from '@shared/model/WeatherForecast';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
+import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 
 export const WIND_CAUTION_MS = 10;
 export const PRECIP_CAUTION_PERCENT = 60;
@@ -32,15 +34,16 @@ const describeHours = (hours: WeatherHour[]): string => {
   return hours.length === 1 ? format(first.time) : `${format(first.time)}–${format(last.time)}`;
 };
 
-/** 48시간 예보 + 계획 산행 시간대 강조 + 주의 조건 */
+/** 48시간 예보 + 계획 산행 시간대 강조 + 주의 조건. isAvailable이 false면 탭은 Plus 잠금을 보인다 */
 export const useWeatherTabState = () => {
+  const { isAvailable } = usePaidFeature(PaidFeature.WEATHER);
   const weather = useExploreStore((state) => state.weather);
   const weatherState = useExploreStore((state) => state.weatherState);
   const mountain = useExploreStore((state) => state.mountain);
   const departure = useRouteStore((state) => state.departure);
   const durationSeconds = useRouteStore((state) => state.stats?.durationSeconds ?? 0);
 
-  return useMemo(() => {
+  const forecast = useMemo(() => {
     const hours = weather?.hours ?? [];
     const start = new Date(departure).getTime();
     const end = start + durationSeconds * 1000;
@@ -94,4 +97,6 @@ export const useWeatherTabState = () => {
 
     return { weather, weatherState, mountain, hours, current, cautions, isInWindow, hasWindowOverlap: windowHours.length > 0, scopeLabel };
   }, [weather, weatherState, mountain, departure, durationSeconds]);
+
+  return { isAvailable, ...forecast };
 };

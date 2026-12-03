@@ -1,6 +1,9 @@
 import { PLAN_MEMO_MAX_LENGTH, PLAN_NAME_MAX_LENGTH } from '@shared/model/PlanLimits';
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import { LoadState } from '@renderer/model/LoadState';
+import { PaidFeatureLockVariant } from '@renderer/model/PaidFeatureLockVariant';
 import { SNAP_RADIUS_METERS } from '@renderer/service/RouteService';
+import { PaidFeatureLockView } from '@renderer/ui/billing/PaidFeatureLockView';
 import { CalloutView } from '@renderer/ui/common/CalloutView';
 import { EmptyStateView } from '@renderer/ui/common/EmptyStateView';
 import { SkeletonRowsView } from '@renderer/ui/common/SkeletonRowsView';
@@ -19,6 +22,8 @@ export const RouteTabView = () => {
     route,
     difficulty,
     daylight,
+    canUseFlythrough,
+    canUseWeather,
     departureInput,
     handleNameChange,
     handleMemoChange,
@@ -58,10 +63,14 @@ export const RouteTabView = () => {
             <IconView name={IconName.PENCIL} size={12} />
             {route.isEditing ? '작성 중' : '경로 작성'}
           </button>
-          <button type="button" className="btn btn--primary" disabled={!hasRoute} onClick={handleStartFlythrough}>
-            <IconView name={IconName.PLAY} size={10} />
-            가상 등산
-          </button>
+          {canUseFlythrough ? (
+            <button type="button" className="btn btn--primary" disabled={!hasRoute} onClick={handleStartFlythrough}>
+              <IconView name={IconName.PLAY} size={10} />
+              가상 등산
+            </button>
+          ) : (
+            <PaidFeatureLockView feature={PaidFeature.FLYTHROUGH} variant={PaidFeatureLockVariant.INLINE} />
+          )}
         </div>
       </div>
 
@@ -117,7 +126,9 @@ export const RouteTabView = () => {
           <span className="field__label caps">출발 일시</span>
           <input className="input" type="datetime-local" value={departureInput} onChange={handleDepartureChange} />
         </label>
-        {daylight ? (
+        {!canUseWeather ? (
+          <PaidFeatureLockView feature={PaidFeature.WEATHER} variant={PaidFeatureLockVariant.INLINE} />
+        ) : daylight ? (
           <DaylightCardView daylight={daylight} />
         ) : (
           <div className="faint inspector-note">경로를 만들면 예상 하산 시각과 일몰 여유를 계산합니다.</div>

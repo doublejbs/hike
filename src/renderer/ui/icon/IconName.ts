@@ -57,4 +57,6 @@ export enum IconName {
   STAR = 'star',
   STAR_FILLED = 'star-filled',
   LOG_OUT = 'log-out',
+  LOCK = 'lock',
+  CARD = 'card',
 }

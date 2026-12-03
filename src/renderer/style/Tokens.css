@@ -9,6 +9,8 @@
   --raised: #252a31;
   --raised-hover: #2f343c;
   --overlay: #1c2127;
+  /* 모달 뒤를 가리는 반투명 배경 (--bg-deep 기반) */
+  --backdrop: rgb(12 14 17 / 72%);
 
   /* 보더 */
   --border: #2f343c;
@@ -82,6 +84,11 @@
   --dock-collapsed-height: 30px;
   --panel-header-height: 32px;
   --row-height: 28px;
+
+  /* 쌓임 순서: 토스트 < 팝오버(계정 메뉴) < 모달(구독 화면) */
+  --z-toast: 100;
+  --z-popover: 200;
+  --z-modal: 300;
 
   /* 모션 */
   --ease: cubic-bezier(0.2, 0, 0, 1);

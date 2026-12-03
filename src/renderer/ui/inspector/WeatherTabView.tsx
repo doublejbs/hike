@@ -1,5 +1,7 @@
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import { LoadState } from '@renderer/model/LoadState';
 import { ToastLevel } from '@renderer/model/ToastLevel';
+import { PaidFeatureLockView } from '@renderer/ui/billing/PaidFeatureLockView';
 import { CalloutView } from '@renderer/ui/common/CalloutView';
 import { EmptyStateView } from '@renderer/ui/common/EmptyStateView';
 import { SkeletonRowsView } from '@renderer/ui/common/SkeletonRowsView';
@@ -11,8 +13,22 @@ import { WeatherSparklineView } from './WeatherSparklineView';
 import { WeatherTableView } from './WeatherTableView';
 
 export const WeatherTabView = () => {
-  const { weather, weatherState, mountain, hours, current, cautions, isInWindow, hasWindowOverlap, scopeLabel } =
-    useWeatherTabState();
+  const {
+    isAvailable,
+    weather,
+    weatherState,
+    mountain,
+    hours,
+    current,
+    cautions,
+    isInWindow,
+    hasWindowOverlap,
+    scopeLabel,
+  } = useWeatherTabState();
+
+  if (!isAvailable) {
+    return <PaidFeatureLockView feature={PaidFeature.WEATHER} />;
+  }
 
   if (!mountain) {
     return <EmptyStateView title="선택된 산이 없습니다" hint="산을 선택하면 정상 고도 기준 48시간 예보를 불러옵니다." />;

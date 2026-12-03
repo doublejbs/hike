@@ -5,7 +5,7 @@ import type { PlanRepository } from '@shared/port/PlanRepository';
 import { WEB_OVERPASS_ENDPOINTS } from '@shared/service/DataEndpoints';
 import { createHikeDataGateway } from '@shared/service/HikeDataGateway';
 import { validateRoutePlan } from '@shared/validation/InputValidator';
-import { resolvePagePrivacyPolicyUrl } from '@shared/validation/PublicSiteUrl';
+import { resolvePagePrivacyPolicyUrl, resolvePageTermsUrl } from '@shared/validation/PublicSiteUrl';
 import { BROWSER_HTTP_ADAPTER } from './BrowserHttpAdapter';
 import { openExternalLink } from './ExternalLinkAdapter';
 import { exportGpxAsDownload, importGpxFromPicker } from './GpxFileAdapter';
@@ -15,9 +15,20 @@ import { IndexedDbPlanRepository } from './IndexedDbPlanRepository';
 import { MemoryCache } from './MemoryCache';
 import { MemoryPlanRepository } from './MemoryPlanRepository';
 import { createOAuthRedirectAdapter } from './OAuthRedirectAdapter';
+import type { TossSdkLoader } from './TossBillingAdapter';
+import { createScriptTossSdkLoader, createTossBillingAdapter } from './TossBillingAdapter';
 
 /** 이 시간 안에 IndexedDB가 열리지 않으면(이벤트가 오지 않는 환경·blocked) 메모리 저장소로 시작한다 (ms) */
 const DATABASE_OPEN_TIMEOUT_MS = 3_000;
+
+let tossSdkLoader: TossSdkLoader | null = null;
+
+/** 토스 SDK 로더는 결제를 처음 시작할 때 만든다 (window·document는 그때 읽는다) */
+const loadTossSdk: TossSdkLoader = async () => {
+  tossSdkLoader ??= createScriptTossSdkLoader({ document: window.document, scope: window });
+
+  return tossSdkLoader();
+};
 
 interface WebStorage {
   cache: CachePort;
@@ -48,7 +59,7 @@ const openStorage = async (): Promise<WebStorage> => {
 
 /**
  * 웹용 HikeApi: 데스크탑과 같은 공용 게이트웨이(검증·조회·캐시 규칙)에 브라우저 어댑터(fetch·IndexedDB)를 주입하고,
- * GPX는 다운로드·파일 선택, 외부 링크는 새 탭, 로그인은 페이지 리디렉션으로 대체한다.
+ * GPX는 다운로드·파일 선택, 외부 링크는 새 탭, 로그인은 페이지 리디렉션, 구독 결제는 토스 결제창으로 대체한다.
  */
 export const createWebHikeApi = async (): Promise<HikeApi> => {
   const { cache, plans } = await openStorage();
@@ -64,14 +75,23 @@ export const createWebHikeApi = async (): Promise<HikeApi> => {
     supabaseOrigin: getCloudOrigin(),
   });
 
+  // 토스 SDK는 결제를 시작할 때만 불러온다
+  const billing = createTossBillingAdapter({
+    clientKey: import.meta.env.VITE_TOSS_CLIENT_KEY,
+    getLocation: () => window.location,
+    loadSdk: loadTossSdk,
+  });
+
   return {
     ...gateway,
     ...oauth,
+    ...billing,
     exportGpx: async (plan) => exportGpxAsDownload(validateRoutePlan(plan)),
     importGpx: async () => importGpxFromPicker(),
     openExternal: async (url) => {
       openExternalLink(url);
     },
     getPrivacyPolicyUrl: () => resolvePagePrivacyPolicyUrl(window.location.href),
+    getTermsUrl: () => resolvePageTermsUrl(window.location.href),
   };
 };

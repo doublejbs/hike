@@ -43,6 +43,17 @@ const WEB_DATA_SOURCES = collectOrigins([
 const WEB_EXTRA_DIRECTIVES = ["object-src 'none'", "base-uri 'self'", "form-action 'none'"];
 
 /**
+ * 토스페이먼츠 JS SDK v2 스크립트 origin (공식 문서 sdk/v2/js/environment: https://js.tosspayments.com/v2/standard).
+ * 웹 결제창(F14)에만 쓰므로 웹 정책에만 넣는다 — 데스크탑은 결제창을 앱 안에서 열지 않는다.
+ */
+export const TOSS_SDK_ORIGIN = 'https://js.tosspayments.com';
+/**
+ * 결제창(PC 기본 iframe)과 SDK의 요청 대상. 공식 문서에 브라우저 쪽 도메인 목록이 없어(2026-12-03 확인) 토스페이먼츠 도메인으로만 좁힌다.
+ * 실제 결제창에서 CSP 위반이 보이면 이 목록을 갱신한다.
+ */
+export const TOSS_PAYMENT_SOURCES = ['https://*.tosspayments.com'];
+
+/**
  * connect-src에 더할 Supabase origin 목록. origin 형식(http·https, 경로·쿼리 없음)이 아니면 무시한다 —
  * 호출부가 parseCloudConfig로 검증한 값을 넘기지만, 정책 문자열에 다른 지시문이 섞이지 않도록 한 번 더 확인한다.
  */
@@ -67,8 +78,12 @@ const toCloudConnectSources = (cloudOrigin: string | undefined): string[] => {
 interface DirectiveOptions {
   /** dev 서버 origin·HMR 소켓. 있으면 React refresh preamble 인라인 스크립트를 허용한다 */
   devSources?: string[];
-  /** connect-src에 더할 호스트 (웹의 데이터 API, Supabase origin) */
+  /** connect-src에 더할 호스트 (웹의 데이터 API, Supabase origin, 결제 SDK) */
   extraConnectSources?: string[];
+  /** script-src에 더할 origin (웹의 결제 SDK) */
+  extraScriptSources?: string[];
+  /** frame-src (없으면 지시문을 넣지 않아 child-src를 따른다) */
+  frameSources?: string[];
 }
 
 /**
@@ -79,9 +94,12 @@ interface DirectiveOptions {
 const buildContentSecurityPolicyDirectives = ({
   devSources = [],
   extraConnectSources = [],
+  extraScriptSources = [],
+  frameSources = [],
 }: DirectiveOptions): string[] => {
   const isDev = devSources.length > 0;
-  const scriptSources = isDev ? ["'self'", "'unsafe-inline'"] : ["'self'"];
+  const scriptSources = [...(isDev ? ["'self'", "'unsafe-inline'"] : ["'self'"]), ...extraScriptSources];
+  const frameDirectives = frameSources.length > 0 ? [`frame-src ${frameSources.join(' ')}`] : [];
 
   return [
     "default-src 'self'",
@@ -91,6 +109,7 @@ const buildContentSecurityPolicyDirectives = ({
     `connect-src ${[...CONNECT_SOURCES, ...extraConnectSources, ...devSources].join(' ')}`,
     "worker-src 'self' blob:",
     'child-src blob:',
+    ...frameDirectives,
     "font-src 'self' data:",
   ];
 };
@@ -106,14 +125,17 @@ export const buildContentSecurityPolicy = (devSources: string[] = [], cloudOrigi
   }).join(DIRECTIVE_SEPARATOR);
 
 /**
- * 웹(정적 호스팅) 빌드 정책: 데스크탑 정책 + 데이터 API 호스트(connect-src) + object-src·base-uri·form-action 제한.
+ * 웹(정적 호스팅) 빌드 정책: 데스크탑 정책 + 데이터 API 호스트(connect-src) + object-src·base-uri·form-action 제한
+ * + 토스 결제 SDK(script-src: SDK origin, frame-src·connect-src: 토스페이먼츠 도메인).
  * cloudOrigin(설정된 Supabase origin)을 주면 connect-src에 그 origin 하나만 더한다(wss: 없음).
  * dev 서버에는 넣지 않는다(HMR) — vite.web.config.ts가 build에서만 meta로 넣는다.
  */
 export const buildWebContentSecurityPolicy = (cloudOrigin?: string): string =>
   [
     ...buildContentSecurityPolicyDirectives({
-      extraConnectSources: [...WEB_DATA_SOURCES, ...toCloudConnectSources(cloudOrigin)],
+      extraConnectSources: [...WEB_DATA_SOURCES, ...TOSS_PAYMENT_SOURCES, ...toCloudConnectSources(cloudOrigin)],
+      extraScriptSources: [TOSS_SDK_ORIGIN],
+      frameSources: TOSS_PAYMENT_SOURCES,
     }),
     ...WEB_EXTRA_DIRECTIVES,
   ].join(DIRECTIVE_SEPARATOR);

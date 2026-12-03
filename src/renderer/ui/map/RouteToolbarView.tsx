@@ -1,7 +1,11 @@
+import { PaidFeature } from '@shared/billing/PaidFeature';
+import { PaidFeatureLockVariant } from '@renderer/model/PaidFeatureLockVariant';
+import { startFlythrough } from '@renderer/service/FlythroughLauncher';
 import { clearRoute, reverseRoute, setEditing, undoWaypoint, SNAP_RADIUS_METERS } from '@renderer/service/RouteService';
 import { useExploreStore } from '@renderer/state/ExploreStore';
-import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
+import { PaidFeatureLockView } from '@renderer/ui/billing/PaidFeatureLockView';
+import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 
@@ -11,16 +15,14 @@ export const RouteToolbarView = () => {
   const waypointCount = useRouteStore((state) => state.waypoints.length);
   const canFly = useRouteStore((state) => state.profile.length >= 2);
   const hasGraph = useExploreStore((state) => (state.graph?.nodes.size ?? 0) > 0);
-  const enterFlythrough = useFlythroughStore((state) => state.enter);
+  const { isAvailable: canUseFlythrough } = usePaidFeature(PaidFeature.FLYTHROUGH);
 
   const handleToggleEditing = () => {
     setEditing(!isEditing);
   };
 
   const handleFly = () => {
-    setEditing(false);
-    enterFlythrough(0);
-    useFlythroughStore.getState().setPlaying(true);
+    startFlythrough();
   };
 
   return (
@@ -69,10 +71,14 @@ export const RouteToolbarView = () => {
         </button>
       </div>
       <div className="map-toolbar__group">
-        <button type="button" className="btn btn--sm btn--primary" disabled={!canFly} onClick={handleFly}>
-          <IconView name={IconName.PLAY} size={10} />
-          가상 등산
-        </button>
+        {canUseFlythrough ? (
+          <button type="button" className="btn btn--sm btn--primary" disabled={!canFly} onClick={handleFly}>
+            <IconView name={IconName.PLAY} size={10} />
+            가상 등산
+          </button>
+        ) : (
+          <PaidFeatureLockView feature={PaidFeature.FLYTHROUGH} variant={PaidFeatureLockVariant.INLINE} />
+        )}
       </div>
       {isEditing ? (
         <div className="map-toolbar__hint">

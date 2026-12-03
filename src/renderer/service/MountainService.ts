@@ -1,7 +1,9 @@
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import type { GeocodeResult } from '@shared/model/GeocodeResult';
 import type { Mountain } from '@shared/model/Mountain';
 import { buildTrailGraph } from '@shared/domain/route/TrailGraph';
 import { recordRecentMountain } from '@renderer/cloud/RecentService';
+import { isFeatureAvailable } from '@renderer/cloud/SubscriptionService';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { LoadState } from '@renderer/model/LoadState';
 import { ObjectType } from '@renderer/model/ObjectType';
@@ -86,7 +88,17 @@ const loadPhotos = async (mountain: Mountain, token: number): Promise<void> => {
   }
 };
 
+/**
+ * 기상 예보는 Plus 전용 기능(기상 탭·가상 등산 날씨 효과)만 쓴다. 잠겨 있으면 요청하지 않고 IDLE로 둔다 —
+ * 구독 상태가 나중에 풀리면 loadWeatherIfAllowed가 불러온다.
+ */
 const loadWeather = async (mountain: Mountain, token: number): Promise<void> => {
+  if (!isFeatureAvailable(PaidFeature.WEATHER)) {
+    useExploreStore.getState().setWeather(null, LoadState.IDLE);
+
+    return;
+  }
+
   useExploreStore.getState().setWeather(null, LoadState.LOADING);
 
   try {
@@ -101,6 +113,17 @@ const loadWeather = async (mountain: Mountain, token: number): Promise<void> => 
       showToast(toErrorMessage(error, '기상 예보를 불러오지 못했습니다.'), ToastLevel.WARNING);
     }
   }
+};
+
+/** 기상 기능이 풀렸을 때(구독 상태를 읽은 뒤·구독 시작): 현재 산의 예보를 아직 받지 않았으면 불러온다 */
+export const loadWeatherIfAllowed = async (): Promise<void> => {
+  const { mountain, weatherState } = useExploreStore.getState();
+
+  if (!mountain || weatherState !== LoadState.IDLE || !isFeatureAvailable(PaidFeature.WEATHER)) {
+    return;
+  }
+
+  await loadWeather(mountain, selectionToken);
 };
 
 /** 산 선택: 카메라 이동 → 등산로 네트워크·기상 예보·현장 사진 병렬 조회 */

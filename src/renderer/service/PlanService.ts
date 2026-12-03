@@ -4,12 +4,15 @@ import { PLAN_NAME_MAX_LENGTH } from '@shared/model/PlanLimits';
 import type { RoutePlan } from '@shared/model/RoutePlan';
 import { computeDistance } from '@shared/domain/geo/GeoMath';
 import { parseGpx } from '@shared/domain/gpx/GpxCodec';
+import { FREE_PLAN_LIMIT } from '@shared/billing/Entitlement';
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import { createUuid } from '@shared/util/Uuid';
 import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
 import type { CloudSession } from '@renderer/cloud/CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from '@renderer/cloud/CloudSession';
+import { ensureFeatureAvailable, isFeatureAvailable, showFreePlanLimit } from '@renderer/cloud/SubscriptionService';
 import { MOUNTAINS } from '@renderer/data/Mountains';
 import { LoadState } from '@renderer/model/LoadState';
 import { ObjectType } from '@renderer/model/ObjectType';
@@ -19,6 +22,7 @@ import { useExploreStore } from '@renderer/state/ExploreStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
+import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { toErrorMessage } from '@renderer/util/ErrorMessage';
 import { selectMountain } from './MountainService';
@@ -164,11 +168,47 @@ const showPlanFailure = (session: CloudSession, error: unknown, fallback: string
   }
 };
 
+/** 계정 목록에 아직 없는 계획(새 저장)인지. 기존 계획의 수정은 한도와 관계없다 */
+const isNewPlan = (planId: string): boolean => !usePlanStore.getState().plans.some((plan) => plan.id === planId);
+
+/**
+ * 저장 전에 미리 알 수 있는 무료 한도: 구독 상태와 계획 목록을 모두 읽었고, 구독자가 아니며, 새 계획이 한도를 넘길 때.
+ * 어느 하나라도 확실하지 않으면 막지 않는다 — 서버(plans_row_limit)가 최종 기준이다.
+ */
+const isFreeLimitReached = (planId: string): boolean =>
+  useSubscriptionStore.getState().loadState === LoadState.READY &&
+  usePlanStore.getState().listState === LoadState.READY &&
+  !isFeatureAvailable(PaidFeature.EXTENDED_PLAN_LIMIT) &&
+  usePlanStore.getState().plans.length >= FREE_PLAN_LIMIT &&
+  isNewPlan(planId);
+
+/** 서버가 개수 한도로 거부했을 때: 구독자가 아니면 무료 한도 안내, 구독자면 기존 안내 */
+const showSaveFailure = (session: CloudSession, error: unknown): void => {
+  if (
+    isActiveCloudSession(session) &&
+    error instanceof CloudRequestError &&
+    error.kind === CloudErrorKind.LIMIT_EXCEEDED &&
+    !isFeatureAvailable(PaidFeature.EXTENDED_PLAN_LIMIT)
+  ) {
+    showFreePlanLimit();
+
+    return;
+  }
+
+  showPlanFailure(session, error, SAVE_FAILED_MESSAGE);
+};
+
 export const saveCurrentPlan = async (): Promise<void> => {
   const plan = buildCurrentPlan();
   const session = plan ? requireSession() : null;
 
   if (!plan || !session) {
+    return;
+  }
+
+  if (isFreeLimitReached(plan.id)) {
+    showFreePlanLimit();
+
     return;
   }
 
@@ -183,7 +223,7 @@ export const saveCurrentPlan = async (): Promise<void> => {
     showToast(`'${saved.name}' 계획을 저장했습니다.`, ToastLevel.SUCCESS);
     await refreshPlans();
   } catch (error) {
-    showPlanFailure(session, error, SAVE_FAILED_MESSAGE);
+    showSaveFailure(session, error);
   }
 };
 
@@ -291,7 +331,12 @@ export const loadPlan = async (plan: RoutePlan): Promise<void> => {
   }
 };
 
+/** GPX 내보내기 (Plus 전용 — 구독자가 아니면 구독 화면을 연다). 가져오기는 무료 */
 export const exportCurrentGpx = async (): Promise<void> => {
+  if (!ensureFeatureAvailable(PaidFeature.EXPORT)) {
+    return;
+  }
+
   const plan = buildCurrentPlan();
 
   if (!plan) {
