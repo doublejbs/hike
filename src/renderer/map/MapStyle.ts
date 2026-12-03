@@ -10,6 +10,7 @@ import { LightAnchor } from '@renderer/model/LightAnchor';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { TreePart } from '@renderer/model/TreePart';
 import { TRUNK_COLOR } from '@renderer/util/TreeAppearance';
+import { createBaseMapSource, createPlaceLabelLayers, createStandardMapLayers } from './BaseMapLayers';
 import { createEmptyCollection } from './FeatureBuilders';
 import { MapLayerId } from './MapLayerId';
 import { MapSourceId } from './MapSourceId';
@@ -128,7 +129,7 @@ export const ROUTE_GLOW_OPACITY = 0.45;
 /** 원격 스타일 JSON 없이 코드로 정의한 전체 스타일 */
 export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
   version: 8,
-  name: 'ridgeline-satellite',
+  name: 'ridgeline',
   glyphs: GLYPHS_URL,
   sources: {
     [MapSourceId.SATELLITE]: {
@@ -138,6 +139,7 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
       maxzoom: 19,
       attribution: SATELLITE_ATTRIBUTION,
     },
+    [MapSourceId.BASE_MAP]: createBaseMapSource(),
     // MapLibre 권장: 지형과 음영기복은 별도 소스 인스턴스를 쓴다
     [MapSourceId.DEM_TERRAIN]: {
       type: 'raster-dem',
@@ -173,6 +175,8 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
   light: DEFAULT_LIGHT,
   layers: [
     { id: MapLayerId.BACKGROUND, type: 'background', paint: { 'background-color': '#0c0e11' } },
+    // 일반 지도 면·선 (처음에는 숨김 — 배경 지도 선택이 켠다)
+    ...createStandardMapLayers(),
     {
       id: MapLayerId.SATELLITE,
       type: 'raster',
@@ -317,6 +321,8 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
         'circle-pitch-alignment': 'viewport',
       },
     },
+    // 지명·도로명: 두 배경 모두에 겹치고, 앱이 그리는 POI·사진 심볼보다 아래
+    ...createPlaceLabelLayers(LABEL_FONT),
     {
       id: MapLayerId.POI_SYMBOL,
       type: 'symbol',

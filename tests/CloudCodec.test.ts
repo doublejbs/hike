@@ -5,9 +5,11 @@ import type { UserSettings } from '@shared/cloud/SettingsCodec';
 import type { Mountain } from '@shared/model/Mountain';
 
 const LAYER_IDS = ['satellite', 'terrain', 'trails'];
+const BASE_MAP_IDS = ['satellite', 'standard'];
 const DEFAULTS: UserSettings = {
   visibility: { satellite: true, terrain: true, trails: true },
   exaggeration: 1.3,
+  baseMap: 'satellite',
 };
 
 describe('SettingsCodec', () => {
@@ -16,11 +18,13 @@ describe('SettingsCodec', () => {
       encodeSettings({
         visibility: { satellite: false, terrain: undefined, trails: true },
         exaggeration: 1.5,
+        baseMap: 'standard',
       }),
     ).toEqual({
       version: SETTINGS_VERSION,
       visibility: { satellite: false, trails: true },
       exaggeration: 1.5,
+      baseMap: 'standard',
     });
     expect(SETTINGS_VERSION).toBe(1);
   });
@@ -29,9 +33,10 @@ describe('SettingsCodec', () => {
     const settings: UserSettings = {
       visibility: { satellite: false, terrain: true, trails: false },
       exaggeration: 1.8,
+      baseMap: 'standard',
     };
 
-    expect(decodeSettings(encodeSettings(settings), LAYER_IDS, DEFAULTS)).toEqual(settings);
+    expect(decodeSettings(encodeSettings(settings), LAYER_IDS, DEFAULTS, BASE_MAP_IDS)).toEqual(settings);
   });
 
   it('알 수 없는 키와 불리언 아닌 값은 무시하고 기본값을 유지한다', () => {
@@ -39,36 +44,61 @@ describe('SettingsCodec', () => {
       { version: 1, visibility: { satellite: false, terrain: 'no', unknown: false }, exaggeration: 1.2 },
       LAYER_IDS,
       DEFAULTS,
+      BASE_MAP_IDS,
     );
 
     expect(decoded).toEqual({
       visibility: { satellite: false, terrain: true, trails: true },
       exaggeration: 1.2,
+      baseMap: 'satellite',
     });
     expect(Object.keys(decoded.visibility)).toEqual(['satellite', 'terrain', 'trails']);
   });
 
   it('과장은 1.0–2.0으로 clamp하고 유한수가 아니면 기본값', () => {
-    expect(decodeSettings({ exaggeration: 5 }, LAYER_IDS, DEFAULTS).exaggeration).toBe(2);
-    expect(decodeSettings({ exaggeration: 0.2 }, LAYER_IDS, DEFAULTS).exaggeration).toBe(1);
-    expect(decodeSettings({ exaggeration: Number.NaN }, LAYER_IDS, DEFAULTS).exaggeration).toBe(1.3);
-    expect(decodeSettings({ exaggeration: Infinity }, LAYER_IDS, DEFAULTS).exaggeration).toBe(1.3);
-    expect(decodeSettings({ exaggeration: '1.5' }, LAYER_IDS, DEFAULTS).exaggeration).toBe(1.3);
+    expect(decodeSettings({ exaggeration: 5 }, LAYER_IDS, DEFAULTS, BASE_MAP_IDS).exaggeration).toBe(2);
+    expect(decodeSettings({ exaggeration: 0.2 }, LAYER_IDS, DEFAULTS, BASE_MAP_IDS).exaggeration).toBe(1);
+    expect(decodeSettings({ exaggeration: Number.NaN }, LAYER_IDS, DEFAULTS, BASE_MAP_IDS).exaggeration).toBe(
+      1.3,
+    );
+    expect(decodeSettings({ exaggeration: Infinity }, LAYER_IDS, DEFAULTS, BASE_MAP_IDS).exaggeration).toBe(
+      1.3,
+    );
+    expect(decodeSettings({ exaggeration: '1.5' }, LAYER_IDS, DEFAULTS, BASE_MAP_IDS).exaggeration).toBe(1.3);
   });
 
   it.each([null, undefined, 'x', 3, [], [{ visibility: {} }]])('객체가 아니면 기본값: %s', (raw) => {
-    expect(decodeSettings(raw, LAYER_IDS, DEFAULTS)).toEqual(DEFAULTS);
+    expect(decodeSettings(raw, LAYER_IDS, DEFAULTS, BASE_MAP_IDS)).toEqual(DEFAULTS);
   });
 
   it('visibility가 객체가 아니면 기본 표시 여부를 쓴다', () => {
-    expect(decodeSettings({ visibility: [false], exaggeration: 1.5 }, LAYER_IDS, DEFAULTS)).toEqual({
+    expect(
+      decodeSettings({ visibility: [false], exaggeration: 1.5 }, LAYER_IDS, DEFAULTS, BASE_MAP_IDS),
+    ).toEqual({
       visibility: DEFAULTS.visibility,
       exaggeration: 1.5,
+      baseMap: 'satellite',
     });
   });
 
+  it('배경 지도는 아는 값만 받고, 없거나(이전 저장분) 모르는 값·문자열이 아니면 기본값', () => {
+    const decode = (raw: unknown): string => decodeSettings(raw, LAYER_IDS, DEFAULTS, BASE_MAP_IDS).baseMap;
+
+    expect(decode({ baseMap: 'standard' })).toBe('standard');
+    expect(decode({ baseMap: 'satellite' })).toBe('satellite');
+    expect(decode({ version: 1, visibility: {}, exaggeration: 1.3 })).toBe('satellite');
+    expect(decode({ baseMap: 'topo' })).toBe('satellite');
+    expect(decode({ baseMap: 'toString' })).toBe('satellite');
+    expect(decode({ baseMap: 1 })).toBe('satellite');
+    expect(decode({ baseMap: ['standard'] })).toBe('satellite');
+    expect(decode({ baseMap: null })).toBe('satellite');
+    expect(decodeSettings({}, LAYER_IDS, { ...DEFAULTS, baseMap: 'standard' }, BASE_MAP_IDS).baseMap).toBe(
+      'standard',
+    );
+  });
+
   it('결과는 기본값 객체와 분리된 사본이다', () => {
-    const decoded = decodeSettings({}, LAYER_IDS, DEFAULTS);
+    const decoded = decodeSettings({}, LAYER_IDS, DEFAULTS, BASE_MAP_IDS);
 
     decoded.visibility.satellite = false;
 

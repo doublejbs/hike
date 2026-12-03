@@ -1,12 +1,20 @@
 import { useEffect } from 'react';
 import type { ErrorEvent, Map as MaplibreMap } from 'maplibre-gl';
+import { BaseMapId } from '@renderer/model/BaseMapId';
 import { LoadState } from '@renderer/model/LoadState';
+import { useLayerStore } from '@renderer/state/LayerStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
 import { MapSourceId } from './MapSourceId';
 
 const EARTH_CIRCUMFERENCE_METERS = 40_075_016.686;
 /** MapLibre 월드 타일 크기 512px → zoom 0에서 2^9 px */
 const WORLD_TILE_EXPONENT = 9;
+
+/** 고른 배경의 소스 (상태바 "배경" 점이 이 소스의 적재 상태를 보여 준다) */
+const BASE_MAP_SOURCES: Record<BaseMapId, MapSourceId> = {
+  [BaseMapId.SATELLITE]: MapSourceId.SATELLITE,
+  [BaseMapId.STANDARD]: MapSourceId.BASE_MAP,
+};
 
 const readSourceState = (map: MaplibreMap, sourceId: MapSourceId, hasError: boolean): LoadState => {
   if (!map.getSource(sourceId)) {
@@ -45,18 +53,19 @@ export const useMapStatusSync = (map: MaplibreMap | null): void => {
     const flushTiles = () => {
       tileFrame = null;
 
-      const satellite = readSourceState(map, MapSourceId.SATELLITE, errors.has(MapSourceId.SATELLITE));
+      const baseMapSource = BASE_MAP_SOURCES[useLayerStore.getState().baseMap];
+      const baseMap = readSourceState(map, baseMapSource, errors.has(baseMapSource));
       const dem = readSourceState(map, MapSourceId.DEM_TERRAIN, errors.has(MapSourceId.DEM_TERRAIN));
 
-      if (satellite === LoadState.READY) {
-        errors.delete(MapSourceId.SATELLITE);
+      if (baseMap === LoadState.READY) {
+        errors.delete(baseMapSource);
       }
 
       if (dem === LoadState.READY) {
         errors.delete(MapSourceId.DEM_TERRAIN);
       }
 
-      useMapStatusStore.getState().setTileStates(satellite, dem);
+      useMapStatusStore.getState().setTileStates(baseMap, dem);
     };
 
     const handleMove = () => {
@@ -81,6 +90,13 @@ export const useMapStatusSync = (map: MaplibreMap | null): void => {
       handleData();
     };
 
+    // 배경을 바꾸면 지도 이벤트가 없어도 새 배경 소스 기준으로 다시 평가한다
+    const unsubscribeLayers = useLayerStore.subscribe((state, previous) => {
+      if (state.baseMap !== previous.baseMap) {
+        handleData();
+      }
+    });
+
     map.on('move', handleMove);
     map.on('dataloading', handleData);
     map.on('data', handleData);
@@ -90,6 +106,7 @@ export const useMapStatusSync = (map: MaplibreMap | null): void => {
     flushTiles();
 
     return () => {
+      unsubscribeLayers();
       map.off('move', handleMove);
       map.off('dataloading', handleData);
       map.off('data', handleData);

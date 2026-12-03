@@ -305,6 +305,7 @@ describe('CSP', () => {
     'https://server.arcgisonline.com',
     'https://s3.amazonaws.com/elevation-tiles-prod/',
     'https://demotiles.maplibre.org',
+    'https://tiles.openfreemap.org',
   ];
 
   it('웹 connect-src는 타일·지도 자산 + 실제 호출하는 데이터 API 호스트 + 토스 결제(F14)만 (CORS 미확인 미러 제외)', () => {
@@ -321,7 +322,7 @@ describe('CSP', () => {
         'https://*.tosspayments.com',
       ]),
     );
-    expect(readDirective(web, 'connect-src')).toHaveLength(10);
+    expect(readDirective(web, 'connect-src')).toHaveLength(11);
   });
 
   it('데스크탑 connect-src에는 데이터 API가 없다 (main 프로세스가 호출)', () => {
@@ -330,7 +331,7 @@ describe('CSP', () => {
     expect(readDirective(desktop, 'connect-src')).toEqual(TILE_CONNECT_SOURCES);
   });
 
-  it('img-src는 위성 타일·사진 썸네일만 (DEM은 fetch로 받으므로 s3를 넣지 않는다)', () => {
+  it('img-src는 위성 타일·사진 썸네일만 (DEM·일반 지도 벡터 타일은 fetch로 받으므로 넣지 않는다)', () => {
     for (const policy of [buildContentSecurityPolicy(), buildWebContentSecurityPolicy()]) {
       expect(readDirective(policy, 'img-src')).toEqual([
         "'self'",

@@ -1,4 +1,5 @@
 import { LoadState } from '@renderer/model/LoadState';
+import { BASE_MAP_ATTRIBUTION } from '@renderer/map/BaseMapLayers';
 import { DEM_ATTRIBUTION, SATELLITE_ATTRIBUTION } from '@renderer/map/MapStyle';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
@@ -29,7 +30,7 @@ const normalizeBearing = (bearing: number): number => ((Math.round(bearing) % 36
 export const StatusBarView = () => {
   const cursor = useMapStatusStore((state) => state.cursor);
   const camera = useMapStatusStore((state) => state.camera);
-  const satelliteState = useMapStatusStore((state) => state.satelliteState);
+  const baseMapState = useMapStatusStore((state) => state.baseMapState);
   const demState = useMapStatusStore((state) => state.demState);
   const networkState = useExploreStore((state) => state.networkState);
   const weatherState = useExploreStore((state) => state.weatherState);
@@ -58,14 +59,15 @@ export const StatusBarView = () => {
         <span>{String(normalizeBearing(camera.bearing)).padStart(3, '0')}°</span>
       </div>
       <div className="statusbar__group statusbar__sources">
-        <SourceDotView label="위성" state={satelliteState} />
+        <SourceDotView label="배경" state={baseMapState} />
         <SourceDotView label="DEM" state={demState} />
         <SourceDotView label="OSM" state={networkState} />
         <SourceDotView label="기상" state={weatherState} />
         <SourceDotView label="사진" state={photosState} />
       </div>
       <div className="statusbar__attribution" title="데이터 출처">
-        © {SATELLITE_ATTRIBUTION} · {DEM_ATTRIBUTION} · © OpenStreetMap contributors · Open-Meteo · Wikimedia Commons
+        © {SATELLITE_ATTRIBUTION} · {DEM_ATTRIBUTION} · {BASE_MAP_ATTRIBUTION} · © OpenStreetMap contributors
+        · Open-Meteo · Wikimedia Commons
       </div>
     </footer>
   );
