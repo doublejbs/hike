@@ -4,6 +4,7 @@ import { CloudSettingsRepository } from '@renderer/cloud/CloudSettingsRepository
 import { CloudTable } from '@renderer/cloud/CloudTable';
 import type { SettingsSync } from '@renderer/cloud/SettingsSync';
 import { createSettingsSync, SETTINGS_SAVE_DEBOUNCE_MS } from '@renderer/cloud/SettingsSync';
+import { BaseMapId } from '@renderer/model/BaseMapId';
 import { LayerId } from '@renderer/model/LayerId';
 import { useLayerStore } from '@renderer/state/LayerStore';
 import { showToast } from '@renderer/state/ToastStore';
@@ -161,6 +162,80 @@ describe('설정 동기화 (LayerStore ↔ user_settings)', () => {
     await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DEBOUNCE_MS * 3);
 
     expect(upsertCount(fake)).toBe(0);
+  });
+
+  it('배경 지도 선택을 저장하고, 서버 값을 불러와 적용한다 (F15)', async () => {
+    const fake = createFakeGateway();
+
+    await startSync(fake);
+
+    expect(useLayerStore.getState().baseMap).toBe(BaseMapId.SATELLITE);
+
+    useLayerStore.getState().setBaseMap(BaseMapId.STANDARD);
+    await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DEBOUNCE_MS);
+
+    expect(upsertCount(fake)).toBe(1);
+    expect((fake.tables.get(CloudTable.USER_SETTINGS)?.[0]?.data as { baseMap: string }).baseMap).toBe(
+      BaseMapId.STANDARD,
+    );
+
+    // 같은 값을 다시 고르면 저장하지 않는다
+    useLayerStore.getState().setBaseMap(BaseMapId.STANDARD);
+    await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DEBOUNCE_MS);
+
+    expect(upsertCount(fake)).toBe(1);
+
+    sync?.stop();
+    useLayerStore.getState().resetLayers();
+
+    expect(useLayerStore.getState().baseMap).toBe(BaseMapId.SATELLITE);
+
+    await startSync(fake);
+
+    expect(useLayerStore.getState().baseMap).toBe(BaseMapId.STANDARD);
+
+    await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DEBOUNCE_MS * 3);
+
+    expect(upsertCount(fake)).toBe(1);
+  });
+
+  it.each([
+    ['baseMap이 없는 이전 설정', SERVER_SETTINGS],
+    ['모르는 baseMap 값', { ...SERVER_SETTINGS, baseMap: 'topo' }],
+  ])('%s은 위성영상으로 시작하고 다시 저장하지 않는다 (F15)', async (_label, data) => {
+    const fake = createFakeGateway();
+
+    fake.setRows(CloudTable.USER_SETTINGS, [{ data }]);
+    await startSync(fake);
+
+    expect(useLayerStore.getState().baseMap).toBe(BaseMapId.SATELLITE);
+    expect(useLayerStore.getState().visibility[LayerId.TRAILS]).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DEBOUNCE_MS * 3);
+
+    expect(upsertCount(fake)).toBe(0);
+  });
+
+  it('불러오는 동안 고른 배경 지도는 서버 값으로 덮지 않고, 불러오기 뒤 저장한다 (F15)', async () => {
+    const fake = createFakeGateway();
+
+    fake.setRows(CloudTable.USER_SETTINGS, [{ data: { ...SERVER_SETTINGS, baseMap: BaseMapId.SATELLITE } }]);
+
+    const hold = fake.holdNext('select');
+    const started = startSync(fake);
+
+    useLayerStore.getState().setBaseMap(BaseMapId.STANDARD);
+    hold.release();
+    await started;
+
+    expect(useLayerStore.getState().baseMap).toBe(BaseMapId.STANDARD);
+
+    await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DEBOUNCE_MS);
+
+    expect(upsertCount(fake)).toBe(1);
+    expect((fake.tables.get(CloudTable.USER_SETTINGS)?.[0]?.data as { baseMap: string }).baseMap).toBe(
+      BaseMapId.STANDARD,
+    );
   });
 
   it('stop 뒤에 도착한 불러오기 결과는 적용하지 않는다', async () => {

@@ -25,6 +25,7 @@
 | 데이터          | 소스                                                                                                                                                                                                    | 비고                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | 위성영상        | Esri World Imagery 래스터 타일 `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`                                                                          | 출처 표기 필수                                                                          |
+| 일반 지도·지명  | OpenFreeMap 벡터 타일(OpenMapTiles 스키마, OSM 데이터) TileJSON `https://tiles.openfreemap.org/planet`                                                                                                  | 키·가입 불필요, 출처 표기 필수(© OpenMapTiles, © OpenStreetMap contributors) — F15      |
 | 고도(DEM)       | AWS Terrain Tiles (Terrarium PNG) `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`                                                                                             | maxzoom 15, 3D 지형·음영·고도 샘플링 공용                                               |
 | 등산로·POI·건물 | OpenStreetMap Overpass API — 기본 `https://overpass-api.de/api/interpreter`, 미러 `https://overpass.kumi.systems/api/interpreter`(데스크탑만)·`https://maps.mail.ru/osm/tools/overpass/api/interpreter` | 길(path/footway/track/steps), 봉우리, 대피소, 약수터, 전망대, 건물. 미러에 시차 헤징    |
 | 기상            | Open-Meteo `https://api.open-meteo.com/v1/forecast`                                                                                                                                                     | 정상 고도 기준 시간별 예보                                                              |
@@ -32,7 +33,7 @@
 | 일출·일몰       | suncalc (로컬 계산)                                                                                                                                                                                     |                                                                                         |
 | 현장 사진       | Wikimedia Commons API `https://commons.wikimedia.org/w/api.php` (geosearch)                                                                                                                             | 공용 서비스에서 호출(익명 CORS `origin=*`), 저작자·라이선스 표기 필수, 지역별 편차 큼   |
 
-데이터 API 호출(Overpass / Open-Meteo / Nominatim / Commons)은 플랫폼 중립 **공용 서비스**(`src/shared/service`)가 수행한다. 데스크탑은 main 프로세스에서 호출해 IPC로 renderer에 전달하고, 웹은 브라우저에서 직접 호출한다(CORS). 타일(위성·DEM)은 renderer가 직접 로드한다(CSP에서 해당 호스트·경로만 허용).
+데이터 API 호출(Overpass / Open-Meteo / Nominatim / Commons)은 플랫폼 중립 **공용 서비스**(`src/shared/service`)가 수행한다. 데스크탑은 main 프로세스에서 호출해 IPC로 renderer에 전달하고, 웹은 브라우저에서 직접 호출한다(CORS). 타일(위성·DEM·일반 지도 벡터 타일)은 renderer가 직접 로드한다(CSP에서 해당 호스트·경로만 허용).
 등산로·건물(Overpass, 7일)·기상(30분)·사진(7일) 응답을 캐시한다 — 데스크탑은 `userData/cache` 디스크 캐시, 웹은 IndexedDB(최대 200개, 오래 저장한 것부터 정리). 신선도 판정은 양쪽이 같은 함수를 쓴다(저장 후 기간 초과·저장 시각이 미래면 미스).
 
 ## 4. 기능
@@ -46,7 +47,7 @@
 ### F2. 3D 지형 뷰
 
 - 위성영상을 DEM 지형 위에 드레이프. 지형 과장(1.0–2.0) 조절.
-- 레이어 토글: 위성영상 / 음영기복(hillshade) / 등산로 / POI / 하늘·안개.
+- 레이어 토글: 배경 지도(위성영상 ↔ 일반 지도 선택 — F15) / 지명·도로명 / 음영기복(hillshade) / 등산로 / POI / 하늘·안개.
 - 등산로는 난이도(sac_scale)별 색상. POI는 종류별 심볼 + 라벨.
 - 커서 위치의 좌표·고도를 하단 상태바에 실시간 표시.
 
@@ -222,6 +223,36 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
   - 데스크탑: 선택 환경 변수 `VITE_PUBLIC_SITE_URL`(배포된 웹 주소)이 있으면 `<값>/Privacy.html`, 없거나 잘못되면 null → 링크를 숨긴다.
 - 클릭하면 기존 외부 링크 통로(`HikeApi.openExternal` — 데스크탑: 기본 브라우저, 웹: 새 탭)로 연다.
 - `buildPrivacyPolicyUrl(siteUrl)`(`src/shared/validation/PublicSiteUrl.ts`, 순수 함수): 앞뒤 공백을 무시하고, `https:`만, 사용자 정보·쿼리·해시가 있으면 null. 경로가 있으면 그 아래(`https://a.app/sub` → `https://a.app/sub/Privacy.html`), 비었거나 문자열이 아니면 null. 결과는 `validateHttpsUrl`(2048자 이하)을 통과해야 한다.
+
+### F15. 배경 지도 (일반 지도·지명)
+
+위성영상만으로는 지명과 위치를 확인하기 어려워, 배경을 **일반 지도**(도로·수계·행정 경계·지명)로 바꿀 수 있게 하고 위성영상 위에도 지명을 겹쳐 보여 준다.
+
+**판단**
+
+- "배경 전환"과 "위성 위 지명 겹치기"를 둘 다 제공한다. 벡터 타일 하나로 두 가지가 되고(면·선 레이어 = 일반 지도, 글자 레이어 = 지명), 위성영상을 보면서도 지명을 읽을 수 있어야 요청("지명이나 위치 확인이 어렵다")이 기본 화면에서 풀리기 때문이다.
+- 타일 출처는 **OpenFreeMap 공개 인스턴스**(`tiles.openfreemap.org`, OpenMapTiles 스키마 벡터 타일)다. 2026-12-03 공식 문서(openfreemap.org 첫 화면·이용 약관·빠른 시작)로 확인한 내용: 가입·API 키 없음, 상업 이용 허용, 지도 조회·요청 수 제한 없음, **출처 표기 필수**(MapLibre 기본 표기를 끄는 앱은 직접 넣어야 하며 필수 부분은 "© OpenMapTiles"와 "OpenStreetMap" 표기 — "OpenFreeMap"은 선택), SLA 없음·예고 없이 중단될 수 있음, 자동 수집 금지(오프라인 내려받기는 건당 3,000타일·50 MB 이하만). 이 앱은 화면에 보이는 타일만 요청하고 오프라인 저장을 하지 않는다.
+- OpenStreetMap 표준 래스터 타일(`tile.openstreetmap.org`)은 쓰지 않는다. 같은 날 확인한 타일 이용 정책이 SLA 없음·예고 없는 차단 가능·상업 서비스의 접근 철회 가능성을 명시하고, 데스크탑은 앱 전용 User-Agent가 필요하며, 밝은 래스터라 다크 모드 전용 화면과 맞지 않는다. 벡터 타일은 앱 팔레트로 직접 칠할 수 있다.
+- 확인하지 못한 것: TileJSON 주소 `https://tiles.openfreemap.org/planet`은 위 세 문서에 적혀 있지 않다(OpenFreeMap이 배포하는 공식 스타일 JSON이 쓰는 주소이고 응답·CORS `*`는 직접 확인). 서비스가 중단되면 일반 지도·지명이 비고 나머지 기능은 그대로 동작한다.
+
+**동작**
+
+- 배경 지도 종류(`BaseMapId`): `satellite`(위성영상, 기본값) / `standard`(일반 지도). 레이어 패널 맨 위 "배경 지도" 행에서 고른다(두 칸 선택 버튼, `role="radiogroup"`). 기존 "위성영상" 토글(`LayerId.SATELLITE`, 저장 키 `satellite` 유지)은 "배경 지도" 표시 여부가 된다 — 끄면 어느 배경이든 숨기고 어두운 단색 위에 음영·등산로 등 다른 레이어만 남는다(지명은 자기 토글을 따른다). 배경 표시 행의 라벨은 "배경 지도 표시"다.
+- **일반 지도**: 다크 팔레트로 칠한 땅·수면·숲·공원·주거지·건물(줌 14 이상)·하천·도로(등급별 굵기, 고속/간선·보조간선·이면도로·소로(보행자 도로 포함))·철도·행정 경계. 원격 스타일 JSON·스프라이트는 쓰지 않고 코드로 정의한다(`BaseMapLayers.ts`).
+- **지명·도로명**(`LayerId.PLACE_LABELS`, 저장 키 `place-labels`, 기본 켜짐): 시·구·읍면동·마을·섬 이름(OpenMapTiles `place`의 country·state·province·city·town·village·suburb·quarter·neighbourhood·hamlet·isolated_dwelling·borough·island — 스키마에 군(county) 분류는 없어 군 이름은 군청 소재지 읍 이름으로만 보인다), 도로명, 하천·호수 이름, 봉우리 이름(산을 고르면 앱의 봉우리 POI 이름과 같은 자리에 겹칠 수 있고, 겹치면 위에 있는 POI 라벨이 우선한다). 두 배경 모두에 겹친다(위성영상 위에서도 보임). 글자는 `name:ko`가 있으면 그것을, 없으면 현지 이름(`name`)을 쓴다 — 국내는 한글로 나온다. 한글 글리프는 기존처럼 MapLibre가 로컬 폰트로 그린다. 밝은 글자 + 어두운 테두리로 두 배경에서 모두 읽힌다. 앱이 그리는 POI·사진 심볼보다 아래에 둔다.
+- 표시 판정은 순수 함수 `resolveBaseMapVisibility({ baseMap, isBaseMapOn, isPlaceLabelsOn })` → `{ isSatelliteVisible, isStandardVisible, isPlaceLabelsVisible }` 하나로 한다(위성 = 배경 켜짐 + satellite, 일반 = 배경 켜짐 + standard, 지명 = 토글 그대로). 스타일의 일반 지도 레이어는 처음에 숨김(`visibility: none`)으로 만들어 위성 배경에서는 면·선 타일을 그리지 않는다.
+- 3D 지형·음영기복·하늘과 함께 쓴다(벡터 레이어도 지형 위에 드레이프된다). 가상 등산 중에도 고른 배경이 유지된다. 시간대 조명의 위성영상 밝기·채도 보정은 위성 레이어에만 적용되고, 일반 지도에서는 하늘·음영기복·입체 광원만 바뀐다. 나무 식생 판정은 배경과 관계없이 위성 타일을 직접 샘플링한다(기존 그대로).
+- **설정 저장**: 배경 종류를 `user_settings.data.baseMap`(문자열)으로 저장·복원한다. 형식 버전은 1 그대로(필드 추가). 알 수 없는 값·문자열 아닌 값·필드 없음(이전에 저장된 설정)은 기본값 `satellite`. 이 기능 이전 버전의 앱이 같은 계정으로 설정을 저장하면 `baseMap` 필드가 빠져 다음에 불러올 때 위성영상으로 돌아간다(감수). 저장·불러오기 규칙(디바운스, 불러오는 동안의 변경 보존, 로그아웃 시 기본값 복귀)은 F12 설정과 같고, `LayerStore`의 `baseMap`·`setBaseMap`이 대상이다.
+- **출처 표기**: 상태바의 데이터 출처에 "OpenFreeMap © OpenMapTiles"를 더한다("© OpenStreetMap contributors"는 이미 있음). 배경 종류와 관계없이 항상 보인다(지명 레이어가 같은 타일을 쓰므로). 레이어 패널의 출처 열에도 "OpenFreeMap"을 적는다. 상태바의 배경 소스 점(라벨 "배경")은 고른 배경의 소스(위성 타일 또는 벡터 타일) 적재 상태를 보여 준다.
+- **CSP**: 데스크탑·웹 모두 `connect-src`에 `https://tiles.openfreemap.org` 하나만 더한다(TileJSON·벡터 타일은 fetch로 받는다). `img-src`는 바꾸지 않는다. 글리프는 기존 `demotiles.maplibre.org`를 그대로 쓴다.
+
+**구조**
+
+- `src/renderer/model/BaseMapId.ts`(enum), `src/renderer/util/BaseMapVisibility.ts`(표시 판정, 선택 버튼 방향키 이동 `getNextBaseMapId(current, step)`), `src/renderer/map/BaseMapLayers.ts`(벡터 소스·일반 지도 레이어·지명 레이어·레이어 id 묶음·출처 문구), `MapSourceId.BASE_MAP`, `MapLayerId`의 `STANDARD_*`·`LABEL_*`.
+- `SettingsCodec`: `UserSettings.baseMap`, `decodeSettings(raw, knownLayerIds, defaults, knownBaseMapIds)`.
+- UI: `src/renderer/ui/explore/BaseMapSwitchView.tsx`.
+
+**범위 밖**: 등고선, 일반 지도의 밝은(라이트) 테마, 지도 위 아이콘(스프라이트), 오프라인 타일.
 
 ## 5. 디자인
 

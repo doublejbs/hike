@@ -1,5 +1,6 @@
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import { decodeSettings, encodeSettings } from '@shared/cloud/SettingsCodec';
+import { BaseMapId } from '@renderer/model/BaseMapId';
 import { LayerId } from '@renderer/model/LayerId';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import type { LayerSettings } from '@renderer/state/LayerStore';
@@ -13,6 +14,7 @@ import type { CloudSettingsRepository } from './CloudSettingsRepository';
 export const SETTINGS_SAVE_DEBOUNCE_MS = 1500;
 
 const LAYER_IDS = Object.values(LayerId);
+const BASE_MAP_IDS = Object.values(BaseMapId);
 const SAVE_FAILED_MESSAGE =
   '레이어 설정을 계정에 저장하지 못했습니다. 이 화면에서는 바뀐 설정이 그대로 적용됩니다.';
 const LOAD_FAILED_MESSAGE = '계정의 레이어 설정을 불러오지 못해 기본값으로 시작합니다.';
@@ -30,15 +32,15 @@ interface SettingsSyncOptions {
 }
 
 const readLayerSettings = (): LayerSettings => {
-  const { visibility, exaggeration } = useLayerStore.getState();
+  const { visibility, exaggeration, baseMap } = useLayerStore.getState();
 
-  return { visibility, exaggeration };
+  return { visibility, exaggeration, baseMap };
 };
 
 const toSettingsKey = (settings: LayerSettings): string => JSON.stringify(encodeSettings(settings));
 
 /**
- * LayerStore(레이어 표시·지형 과장) ↔ user_settings 동기화. 계정 세션 하나에 하나를 만든다.
+ * LayerStore(레이어 표시·지형 과장·배경 지도) ↔ user_settings 동기화. 계정 세션 하나에 하나를 만든다.
  * - 불러오기가 끝나기 전에는 저장하지 않는다(서버 값이 기본값으로 덮이지 않게).
  * - 불러오는 동안 사용자가 바꾼 값이 있으면 서버 값으로 덮지 않고, 불러오기 뒤 그 값을 저장한다.
  * - 서버 값을 적용하는 동안의 변경과, 마지막으로 저장(또는 적용)한 값과 같은 상태는 저장하지 않는다.
@@ -125,7 +127,9 @@ export const createSettingsSync = ({
     isApplying = true;
 
     try {
-      useLayerStore.getState().applySettings(decodeSettings(raw, LAYER_IDS, getDefaultLayerSettings()));
+      useLayerStore
+        .getState()
+        .applySettings(decodeSettings(raw, LAYER_IDS, getDefaultLayerSettings(), BASE_MAP_IDS));
     } finally {
       isApplying = false;
     }
@@ -147,7 +151,11 @@ export const createSettingsSync = ({
     }
 
     unsubscribe = useLayerStore.subscribe((state, previous) => {
-      if (state.visibility !== previous.visibility || state.exaggeration !== previous.exaggeration) {
+      if (
+        state.visibility !== previous.visibility ||
+        state.exaggeration !== previous.exaggeration ||
+        state.baseMap !== previous.baseMap
+      ) {
         handleLayerChange();
       }
     });
