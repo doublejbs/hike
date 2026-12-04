@@ -41,7 +41,7 @@
 
 ### F1. 산 탐색
 
-- 좌측 패널에 큐레이션된 한국 명산 목록(이름, 고도, 지역, 좌표) — 최소 20개.
+- 좌측 패널에 큐레이션된 한국 명산 목록(이름, 고도, 지역, 좌표) — 최소 20개. 산림청 자료의 산을 더한 전체 목록은 F18.
 - 검색창: 목록 필터 + Enter 시 Nominatim 검색 결과 표시.
 - 산 선택 → 지도가 해당 산으로 flyTo, 반경 내 등산로/POI 로드.
 
@@ -503,6 +503,42 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 
 **범위 밖**: 건물(F9) Overpass 교체, 국외 데이터, 산림청 소요 시간·난이도 속성 활용(난이도는 98%가 "쉬움"이라 쓰지 않는다), 칸 파일 사전 압축, 자동 갱신.
 
+### F18. 국내 산 목록 확장 (산림청 산 + 큐레이션)
+
+F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 2,900개)을 합쳐 하나의 산 목록으로 보여 준다. 목록은 **미리 만든 JSON을 앱에 묶어** 배포한다(오프라인에서도 검색 가능, 데스크탑·웹·모바일이 같은 파일을 쓴다).
+
+**원천**: F17과 같은 산림청 `mountain.zip`(산마다 `_geojson.zip`), F17이 만든 등산로 타일 `data/trail-tiles/v1/`(OSM 봉우리 POI), AWS Terrain Tiles(Terrarium PNG, `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` — 앱 3D 지형과 같은 DEM, 출처 표기는 기존 TERRAIN 항목).
+
+**생성 (개발용 스크립트)**
+
+`npm run mountain-catalog -- --kfs <mountain.zip> --tiles data/trail-tiles/v1 --dem-cache data/dem-cache --out src/shared/data/KfsMountainCatalog.json`. 결과 JSON은 **저장소에 커밋한다**(원천은 커밋하지 않는다). 끝나면 산 수, 정상 결정 방식별 수(OSM 봉우리/산림청 정상 지점/최고 꼭짓점), 큐레이션과 겹쳐 뺀 수, 산림청끼리 겹쳐 뺀 수, 받은 DEM 타일 수를 출력한다.
+
+1. **산 읽기**: `_geojson.zip`마다(= 산 하나) 산 코드(`MNTN_CODE`, 없으면 파일 이름 앞부분), 산 이름(`MNTN_NM`, 앞뒤 공백 제거 — 비면 그 산은 버린다), 등산로 구간 점들, 산악안전지점 중 `MANAGE_SP2` 또는 `DETAIL_SPO` 항목에 `정상`이 있는 지점을 모은다(F17 `readKfsArchive`를 산 이름까지 읽도록 넓힌다). 좌표 변환·범위 검사는 F17과 같다. 등산로 점이 하나도 없는 산은 버린다.
+2. **지역**: 산 코드 앞 두 자리(시·도 코드) → `11 서울, 26 부산, 27 대구, 28 인천, 29 광주, 30 대전, 31 울산, 36 세종, 41 경기, 42 강원, 43 충북, 44 충남, 45 전북, 46 전남, 47 경북, 48 경남, 49 제주, 50 제주, 51 강원, 52 전북`. 표에 없으면 그 산은 버린다. 시·군·구는 이번 범위가 아니다.
+3. **정상 위치** (위에서부터 먼저 되는 것):
+   1. **OSM 봉우리**: 등산로 타일의 `peak` POI 중 이름이 산 이름과 같은 것(비교 전에 공백·괄호와 그 안 내용을 지운다), 또는 `<산 이름> 정상`인 것이 산의 등산로 범위(모든 점의 경계 상자)를 사방 3 km 넓힌 상자 안에 있으면 그 봉우리. 여럿이면 고도가 있는 것 중 가장 높은 것, 고도가 모두 없으면 경계 상자 중심에 가장 가까운 것.
+   2. **산림청 정상 지점**: 정상 지점 중 DEM 고도가 가장 높은 것.
+   3. **최고 꼭짓점**: 등산로 점 중 DEM 고도가 가장 높은 것.
+4. **고도**: 1번 봉우리에 고도가 있으면 그 값, 아니면 정상 위치의 DEM 고도. 정수 m로 반올림한다. DEM은 Terrarium z12 타일에서 쌍선형 보간한다(고도 = R×256 + G + B/256 − 32768). 타일은 `--dem-cache`에 `<z>/<x>/<y>.png`로 저장해 다시 받지 않는다(`data/`는 gitignore). 동시 요청 최대 8개, 요청마다 30초 제한(`DEM_FETCH_TIMEOUT_MS`). 받은 바이트가 PNG 서명으로 시작해야 캐시에 넣는다(임시 `.part` 파일에 쓴 뒤 옮긴다). 시간 초과·PNG 아닌 응답을 포함해 실패하면 2번 재시도 후 스크립트를 실패로 끝낸다. PNG는 의존성 없이 `node:zlib`으로 푼다(8비트 RGB·RGBA, 비인터레이스, 필터 0–4).
+5. **겹침 정리**:
+   - 큐레이션 산과 이름이 같고(3번의 정규화) 정상이 10 km 안이면 산림청 산을 뺀다(큐레이션이 이긴다 — 즐겨찾기 id 유지).
+   - 산림청 산끼리 이름이 같고 정상이 1 km 안이면 산 코드가 작은 것 하나만 남긴다.
+6. **출력**: `{ version: 1, builtAt, kfsReferenceDate: '2016-12-31', mountains: Mountain[] }`. 산 필드: `id` = `kfs-<산 코드>`, `name`, `elevation`, `region`(2번), `summit`(소수 6자리), `nameEn` 없음. 산 코드 순으로 정렬한다. 쓰기 전에 앱과 같은 `isMountainCatalog`로 검사해 통과하지 못하면 쓰지 않고 실패로 끝낸다. 형식 버전은 `MountainCatalog.ts`의 `MOUNTAIN_CATALOG_VERSION` 하나를 같이 쓴다. 정상을 정하지 못한 산(DEM 값이 모두 유효하지 않음)은 버리고 따로 센다.
+
+**앱**
+
+- 큐레이션 명산 배열은 `src/shared/data/CuratedMountains.ts`의 `CURATED_MOUNTAINS`로 옮긴다(생성 스크립트도 여기서 읽는다 — 스크립트가 자기 출력에 기대지 않는다). `src/renderer/data/Mountains.ts`는 `MOUNTAINS`만 내보낸다: `MOUNTAINS` = 큐레이션(기존 순서) + 산림청 목록(고도 내림차순, 같으면 이름순). 합치기·정렬·검색은 공용 모듈 `src/shared/domain/mountain/MountainCatalog.ts`에 둔다(모바일 재사용).
+  - `mergeMountainCatalog(curated, generated)`: 위 순서로 합친다. `id`가 큐레이션과 같은 산림청 산은 뺀다.
+  - `searchMountains(mountains, query)`: 검색어(앞뒤 공백 제거, 소문자)가 비면 입력 그대로. 아니면 이름·영문 이름·지역 중 하나에 포함되는 산만 남기고, 이름이 검색어와 같음 → 이름이 검색어로 시작 → 나머지 순으로, 같은 단계 안에서는 입력 순서를 유지한다.
+  - `isMountainCatalog(value)`: 묶은 JSON 형식 검사(생성 스크립트·테스트).
+  - `readCatalogMountains(value, handleInvalid?)`: 형식이 맞으면 산 목록, 깨졌으면 `handleInvalid`를 부르고 빈 목록(렌더러는 `[RIDGELINE]` 경고를 남기고 큐레이션만 쓴다).
+- 산 탐색 목록은 검색 결과 중 **앞 100개만 그린다**(`MOUNTAIN_LIST_RENDER_LIMIT`). 더 있으면 목록 끝에 "외 N개 — 검색어로 좁혀 보세요" 안내 줄(버튼 아님)을 두고, 목록 `<ul>`의 `aria-describedby`로 그 줄을 가리킨다(안내 줄이 있을 때만). 즐겨찾기·최근 본 산 목록은 지금처럼 전부 그린다.
+- 산 탐색 섹션과 패널 머리의 개수 배지는 합친 목록 수다.
+- GPX 가져오기의 "가까운 산 찾기"(F7)는 합친 목록에서 찾는다.
+- 산림청 산을 즐겨찾기·최근 본 산에 저장할 수 있다(기존 저장 형식·검증 그대로 — 고도가 항상 있다).
+
+**알려진 한계**: 산림청 자료 기준일이 2016-12-31이다. 정상 위치가 최고 꼭짓점일 때는 실제 정상과 다를 수 있다. DEM 고도는 수십 m 오차가 있을 수 있다. 같은 시·도에 이름이 같은 산이 여럿이면 지역만으로는 구분되지 않는다(고도로 구분).
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -519,6 +555,7 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 src/
   shared/                     # main·renderer·web 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
+    data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
     ipc/IpcChannel.ts         # IPC 채널 enum
     ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현)
     domain/                   # 순수 로직 (테스트 대상, DOM·Node API 미사용)
@@ -530,6 +567,7 @@ src/
       gpx/GpxCodec.ts, GpxFileRules.ts
       scene/SunPosition.ts, SceneLighting.ts, WeatherEffect.ts, CloudCover.ts, TreeScatter.ts
       sun/DaylightPlanner.ts
+      mountain/MountainCatalog.ts, MountainListLimit.ts   # 산 목록 합치기·검색·형식 검사, 목록 그리기 한도 (F18)
     port/                     # HttpPort, HttpMethod, CachePort, PlanRepository, ClockPort, SystemClock
     service/                  # 공용 데이터 서비스: HikeDataGateway(입력 검증 + 서비스 조립), OverpassService(미러 헤징),
                               #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,
@@ -555,7 +593,7 @@ src/
   renderer/
     index.html, Renderer.tsx, App.tsx
     assets/trees/             # 나무 스프라이트 아틀라스 (F10)
-    data/                     # Mountains(큐레이션 명산), ObjectCatalog, SceneCatalog
+    data/                     # Mountains(큐레이션 + 산림청 산을 합친 MOUNTAINS), ObjectCatalog, SceneCatalog
     model/                    # renderer 전용 enum·타입
     cloud/                    # 서버 연동 (F12): CloudEnv, CloudClient(supabase-js 지연 로드), CloudGateway·AuthPort(포트)와 Supabase 구현,
                               #   AuthService, AccountController, AccountService, Cloud*Repository, CloudSession, SettingsSync,
@@ -590,6 +628,9 @@ supabase/                     # 서버 (F14): migrations/, functions/(billing-* 
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
   trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,
                               #   TrailTilesVitePlugin.ts(웹 dev 서빙·build 복사), CheckTrailTiles.ts·TrailTileDirectoryCheck.ts(배포 전 타일 폴더 검사)
+  mountain-catalog/           # 국내 산 목록 생성 (F18, tsx): BuildMountainCatalog.ts(진입점), MountainCatalogBuilder.ts(지역·정상·겹침 정리), SummitSource.ts,
+                              #   DemSampler.ts(Terrarium z12 쌍선형 보간), CachedDemTileSource.ts(디스크 캐시 타일 받기 — 동시 8·30초 제한·재시도·PNG 서명 확인),
+                              #   TerrariumPng.ts(node:zlib PNG 디코더)
 data/                         # (gitignore) 원천 데이터·생성한 등산로 타일 data/trail-tiles/v1/
 build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13)
 tests/                        # vitest (node 환경 단위 테스트)

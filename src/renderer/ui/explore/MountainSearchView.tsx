@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { EmptyStateView } from '@renderer/ui/common/EmptyStateView';
@@ -9,6 +10,7 @@ export const MountainSearchView = () => {
   const {
     query,
     mountains,
+    hiddenCount,
     searchResults,
     searchState,
     selectedId,
@@ -17,6 +19,8 @@ export const MountainSearchView = () => {
     handleSelectMountain,
     handleSelectResult,
   } = useMountainSearchState();
+  const listNoteId = useId();
+  const isListNoteShown = hiddenCount > 0;
 
   return (
     <div className="mountain-search">
@@ -40,12 +44,21 @@ export const MountainSearchView = () => {
         {mountains.length === 0 ? (
           <EmptyStateView title="일치하는 명산이 없습니다" hint="Enter를 눌러 전체 지명에서 검색하세요." />
         ) : (
-          <MountainListView
-            mountains={mountains}
-            selectedId={selectedId}
-            onSelect={handleSelectMountain}
-            ariaLabel="명산 목록"
-          />
+          <>
+            <MountainListView
+              mountains={mountains}
+              selectedId={selectedId}
+              onSelect={handleSelectMountain}
+              ariaLabel="명산 목록"
+              describedById={isListNoteShown ? listNoteId : undefined}
+            />
+            {/* 다 그리지 않은 검색 결과 안내 (버튼 아님 — 포커스 대상이 아니다) */}
+            {isListNoteShown ? (
+              <p id={listNoteId} className="list-note" role="note">
+                외 {hiddenCount.toLocaleString('ko-KR')}개 — 검색어로 좁혀 보세요
+              </p>
+            ) : null}
+          </>
         )}
       </div>
     </div>
