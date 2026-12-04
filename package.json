@@ -21,6 +21,7 @@
     "icon": "node scripts/RenderAppIcon.mjs",
     "dist:mac": "electron-vite build && electron-builder --mac --config electron-builder.yml",
     "trail-tiles": "NODE_OPTIONS=--max-old-space-size=8192 tsx scripts/trail-tiles/BuildTrailTiles.ts",
+    "mountain-catalog": "NODE_OPTIONS=--max-old-space-size=8192 tsx --tsconfig tsconfig.node.json scripts/mountain-catalog/BuildMountainCatalog.ts",
     "deploy:web": "npm run build:web && tsx scripts/trail-tiles/CheckTrailTiles.ts && cp -R .vercel dist-web/.vercel && vercel deploy dist-web --prod"
   },
   "dependencies": {

@@ -19,4 +19,4 @@ release/
 supabase/.temp/
 
 # 원천 데이터(OSM pbf·산림청 묶음)와 생성한 등산로 타일 (F17 — 사람이 내려받아 npm run trail-tiles로 만든다)
-data/
+/data/
