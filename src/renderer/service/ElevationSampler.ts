@@ -1,4 +1,5 @@
 import type { GeoPoint } from '@shared/model/GeoPoint';
+import { removeElevationSpikes } from '@shared/domain/elevation/ElevationSpikeFilter';
 import {
   decodeElevation,
   TILE_SIZE,
@@ -122,7 +123,7 @@ const decodeImage = async (blob: Blob): Promise<DecodedTile> => {
     );
   }
 
-  return { heights };
+  return { heights: removeElevationSpikes(heights, TILE_SIZE) };
 };
 
 /**
