@@ -340,8 +340,10 @@ button.m-row:active {
   word-break: break-all;
 }
 
-/* 계획 상세: 산행 시작 */
+/* 계획 상세: 산행 시작(넓게) · GPX 내보내기(보조) */
 .m-detail-actions {
+  display: flex;
+  gap: 8px;
   flex: none;
   padding: 10px calc(var(--m-safe-right) + var(--m-gutter)) 10px calc(var(--m-safe-left) + var(--m-gutter));
   border-bottom: var(--hairline);
@@ -349,10 +351,19 @@ button.m-row:active {
 }
 
 .m-detail-actions__start {
-  width: 100%;
+  flex: 2 1 0;
+  min-width: 0;
   min-height: var(--m-touch-lg);
   font-size: var(--m-text);
   font-weight: 600;
+}
+
+.m-detail-actions__export {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--m-touch-lg);
+  padding: 0 12px;
+  font-size: var(--m-text-sm);
 }
 
 /* 화면에는 숨기고 화면 낭독기에만 읽히는 문구 */
