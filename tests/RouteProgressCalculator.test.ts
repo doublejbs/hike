@@ -78,6 +78,42 @@ describe('RouteProgressCalculator', () => {
     expect(progress.remainingDescent).toBeCloseTo(30, 1);
   });
 
+  describe('경로 고도 (elevation)', () => {
+    it('구간 중간에서는 양 끝 꼭짓점 고도를 선형 보간한다', () => {
+      const index = requireIndex(STRAIGHT_PATH);
+
+      // 0–500 m 100→150 m 오르막의 절반
+      expect(computeRouteProgress(index, offset(250), null, NOW_MS).elevation).toBeCloseTo(125, 1);
+      // 1,000–1,500 m 150→120 m 내리막의 1/5
+      expect(computeRouteProgress(index, offset(1100), 1000, NOW_MS).elevation).toBeCloseTo(144, 1);
+    });
+
+    it('출발점에서는 첫 꼭짓점 고도다', () => {
+      const index = requireIndex(STRAIGHT_PATH);
+
+      expect(computeRouteProgress(index, offset(0), null, NOW_MS).elevation).toBeCloseTo(100, 5);
+      // 출발점보다 뒤(남쪽)도 첫 꼭짓점 고도
+      expect(computeRouteProgress(index, offset(-100), null, NOW_MS).elevation).toBeCloseTo(100, 5);
+    });
+
+    it('도착점과 끝을 지난 위치에서는 마지막 꼭짓점 고도다', () => {
+      const index = requireIndex(STRAIGHT_PATH);
+
+      expect(computeRouteProgress(index, offset(1500), 1400, NOW_MS).elevation).toBeCloseTo(120, 5);
+      expect(computeRouteProgress(index, offset(1700), 1400, NOW_MS).elevation).toBeCloseTo(120, 5);
+    });
+
+    it('고도가 없는 꼭짓점은 걸러진 색인 기준으로 보간한다', () => {
+      const index = requireIndex([
+        elevated(0, 0, 100),
+        { ...offset(500), elevation: Number.NaN },
+        elevated(1000, 0, 200),
+      ]);
+
+      expect(computeRouteProgress(index, offset(500), null, NOW_MS).elevation).toBeCloseTo(150, 1);
+    });
+  });
+
   it('남은 예상 시간은 진행 지점 이후 프로파일의 estimateDuration과 같고, 도착 시각은 현재 + 남은 시간이다', () => {
     const index = requireIndex(STRAIGHT_PATH);
     const progress = computeRouteProgress(index, offset(250), null, NOW_MS);

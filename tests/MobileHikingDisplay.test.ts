@@ -8,6 +8,7 @@ import { HikingBannerTone } from '@mobile/model/HikingBannerTone';
 import { HikingLocationStatus } from '@mobile/model/HikingLocationStatus';
 import { LocationWatchErrorKind } from '@mobile/model/LocationWatchErrorKind';
 import {
+  ELEVATION_GPS_MARKER,
   LOCATING_TEXT,
   LOCATION_APPROXIMATE_ONLY_MESSAGE,
   LOCATION_PERMISSION_DENIED_MESSAGE,
@@ -38,12 +39,22 @@ const createProgress = (overrides: Partial<RouteProgress> = {}): RouteProgress =
   remainingDescent: 640,
   remainingDurationSeconds: 7200,
   arrivalMs: new Date(2026, 11, 7, 16, 5).getTime(),
+  elevation: 1234.4,
   ...overrides,
 });
 
+/** 경로 위·GPS 고도 없음 (고도 칸 외 테스트의 기본값) */
+const ON_ROUTE_INPUT = { offRouteState: OffRouteState.ON_ROUTE, gpsAltitude: null };
+
 describe('describeProgressCard (산행 상단 진행 카드)', () => {
   it('진행률이 없으면 "위치를 찾는 중…"만 보인다', () => {
-    const card = describeProgressCard({ progress: null, sunset: null, nowMs: NOW_MS, hasRoute: true });
+    const card = describeProgressCard({
+      progress: null,
+      sunset: null,
+      nowMs: NOW_MS,
+      hasRoute: true,
+      ...ON_ROUTE_INPUT,
+    });
 
     expect(card.isLocating).toBe(true);
     expect(card.statusText).toBe(LOCATING_TEXT);
@@ -52,7 +63,13 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
   });
 
   it('경로가 2점 미만이면 진행률을 계산할 수 없다고 알린다', () => {
-    const card = describeProgressCard({ progress: null, sunset: null, nowMs: NOW_MS, hasRoute: false });
+    const card = describeProgressCard({
+      progress: null,
+      sunset: null,
+      nowMs: NOW_MS,
+      hasRoute: false,
+      ...ON_ROUTE_INPUT,
+    });
 
     expect(card.statusText).toBe(NO_ROUTE_TEXT);
   });
@@ -63,6 +80,7 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       sunset: { level: SunsetRiskLevel.SAFE, sunsetMs: SUNSET_MS },
       nowMs: NOW_MS,
       hasRoute: true,
+      ...ON_ROUTE_INPUT,
     });
 
     expect(card).toMatchObject({
@@ -85,6 +103,7 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
         sunset: { level, sunsetMs: SUNSET_MS },
         nowMs: NOW_MS,
         hasRoute: true,
+      ...ON_ROUTE_INPUT,
       });
 
       expect(card.sunsetLabel).toBe('일몰 경고');
@@ -99,6 +118,7 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       sunset: { level: SunsetRiskLevel.AFTER_SUNSET, sunsetMs: SUNSET_MS },
       nowMs: NOW_MS,
       hasRoute: true,
+      ...ON_ROUTE_INPUT,
     });
 
     expect(card.sunsetLabel).toBe('일몰');
@@ -112,6 +132,7 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       sunset: { level: SunsetRiskLevel.SAFE, sunsetMs: null },
       nowMs: NOW_MS,
       hasRoute: true,
+      ...ON_ROUTE_INPUT,
     });
 
     expect(card.sunsetText).toBe('—');
@@ -123,11 +144,64 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       sunset: null,
       nowMs: NOW_MS,
       hasRoute: true,
+      ...ON_ROUTE_INPUT,
     });
 
     expect(card.percentText).toBe('100%');
     expect(card.remainingDistanceText).toBe('0 m');
     expect(card.remainingAscentText).toBe('+0 m');
+  });
+});
+
+describe('describeProgressCard 현재 고도 칸 (docs/MobileSpec.md 12.9)', () => {
+  const describeWith = (
+    progress: RouteProgress | null,
+    offRouteState: OffRouteState,
+    gpsAltitude: number | null,
+  ) => describeProgressCard({ progress, sunset: null, nowMs: NOW_MS, hasRoute: true, offRouteState, gpsAltitude });
+
+  it('경로 위에서는 경로 고도를 formatElevation 형식(정수, 천 단위 쉼표)으로 보인다', () => {
+    const card = describeWith(createProgress({ elevation: 1234.4 }), OffRouteState.ON_ROUTE, 980);
+
+    expect(card).toMatchObject({
+      isElevationVisible: true,
+      elevationText: '1,234 m',
+      isElevationFromGps: false,
+    });
+  });
+
+  it('이탈 의심 중에는 아직 경로 고도를 쓴다', () => {
+    const card = describeWith(createProgress({ elevation: 512 }), OffRouteState.SUSPECT, 600);
+
+    expect(card.elevationText).toBe('512 m');
+    expect(card.isElevationFromGps).toBe(false);
+  });
+
+  it('경로 이탈 중에는 GPS 고도를 쓰고 "GPS"로 표시한다', () => {
+    const card = describeWith(createProgress({ elevation: 512 }), OffRouteState.OFF_ROUTE, 1603.6);
+
+    expect(card).toMatchObject({
+      isElevationVisible: true,
+      elevationText: '1,604 m',
+      isElevationFromGps: true,
+    });
+    expect(ELEVATION_GPS_MARKER).toBe('GPS');
+  });
+
+  it('경로 이탈 중 GPS 고도도 없으면 "—"', () => {
+    for (const gpsAltitude of [null, Number.NaN]) {
+      const card = describeWith(createProgress({ elevation: 512 }), OffRouteState.OFF_ROUTE, gpsAltitude);
+
+      expect(card.isElevationVisible).toBe(true);
+      expect(card.elevationText).toBe('—');
+      expect(card.isElevationFromGps).toBe(false);
+    }
+  });
+
+  it('진행률이 없으면 고도 칸을 보이지 않는다', () => {
+    const card = describeWith(null, OffRouteState.OFF_ROUTE, 700);
+
+    expect(card.isElevationVisible).toBe(false);
   });
 });
 

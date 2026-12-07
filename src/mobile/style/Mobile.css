@@ -355,7 +355,20 @@ button.m-row:active {
   font-weight: 600;
 }
 
-/* 산행 화면 (docs/MobileSpec.md 12.6): 전체 화면 지도 위에 위·오른쪽·아래 겹침, 터치 대상 48px 이상 */
+/* 화면에는 숨기고 화면 낭독기에만 읽히는 문구 */
+.m-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 산행 화면 (docs/MobileSpec.md 12.6): 전체 화면 지도 아래쪽에 정보를 한 덩어리로 겹침, 터치 대상 48px 이상 */
 .m-hiking {
   position: relative;
   flex: 1;
@@ -370,14 +383,14 @@ button.m-row:active {
   inset: 0;
 }
 
+/* 정보 덩어리 바로 위 오른쪽 (덩어리 높이는 useHikingBottomStackState가 --m-hiking-stack-h로 넘긴다) */
 .m-hiking-map__controls {
   position: absolute;
-  top: 50%;
   right: calc(var(--m-safe-right) + 12px);
+  bottom: calc(var(--m-hiking-stack-h, 200px) + 12px);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transform: translateY(-50%);
 }
 
 .m-map-button {
@@ -408,19 +421,38 @@ button.m-row:active {
   opacity: 0.7;
 }
 
-.m-hiking__top {
+/*
+ * 하단 정보 덩어리: 위에서 아래로 배너 → 위치 안내 → 진행 카드 → 고도 그래프 → 하단 버튼.
+ * 지도가 화면의 30% 이상 남도록 높이를 70%로 막고, 넘치면 정보 부분만 스크롤한다 (버튼은 늘 보임).
+ * 빈 곳의 터치는 지도로 넘긴다.
+ */
+.m-hiking-stack {
   position: absolute;
-  top: 0;
   right: 0;
+  bottom: 0;
   left: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: calc(var(--m-safe-top) + 8px) calc(var(--m-safe-right) + 12px) 0 calc(var(--m-safe-left) + 12px);
+  max-height: 70vh;
+  max-height: 70dvh;
+  padding: 24px calc(var(--m-safe-right) + 12px) calc(var(--m-safe-bottom) + 10px) calc(var(--m-safe-left) + 12px);
+  background: linear-gradient(to top, rgb(12 14 17 / 85%) 0%, rgb(12 14 17 / 55%) 60%, rgb(12 14 17 / 0%));
   pointer-events: none;
 }
 
-.m-hiking__top > * {
+.m-hiking-stack__info {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.m-hiking-stack__info > * {
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -554,17 +586,111 @@ button.m-row:active {
   font-weight: 600;
 }
 
+/* 경로 이탈 중 현재 고도가 GPS 고도임을 알리는 표시 */
+.m-hiking-card__badge {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--warning-bright);
+  border-radius: 4px;
+  color: var(--warning-bright);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* 고도 그래프 접기·펼치기 (터치 대상 48pt) */
+.m-hiking-card__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--m-touch-lg);
+  margin: 6px 0 -8px;
+  padding: 0;
+  border: 0;
+  border-top: var(--hairline);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--m-text-sm);
+}
+
+.m-hiking-card__toggle:active {
+  opacity: 0.7;
+}
+
+.m-hiking-card__chevron {
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.m-hiking-card__chevron--open {
+  transform: translateY(2px) rotate(225deg);
+}
+
+/* 고도 그래프 (진행 카드 아래) */
+.m-hiking-elevation {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border: var(--hairline);
+  border-radius: 8px;
+  background: rgb(28 33 39 / 94%);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+.m-hiking-elevation__axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 72px;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.m-hiking-elevation__plot {
+  flex: 1;
+  min-width: 0;
+  height: 72px;
+}
+
+.m-hiking-elevation__svg {
+  display: block;
+  overflow: visible;
+}
+
+.m-hiking-elevation__area--passed {
+  fill: var(--accent);
+}
+
+.m-hiking-elevation__area--remaining {
+  fill: var(--accent-tint-strong);
+}
+
+.m-hiking-elevation__cursor {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.m-hiking-elevation__dot {
+  fill: var(--accent-bright);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+/* 하단 버튼: 정보 덩어리의 맨 아래 (스크롤되지 않는다) */
 .m-hiking-footer {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
   display: grid;
+  flex-shrink: 0;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  padding: 10px calc(var(--m-safe-right) + 12px) calc(var(--m-safe-bottom) + 10px)
-    calc(var(--m-safe-left) + 12px);
-  background: linear-gradient(to top, rgb(12 14 17 / 85%), rgb(12 14 17 / 0%));
+  pointer-events: auto;
 }
 
 .m-hiking-footer__button {
@@ -728,8 +854,8 @@ button.m-row:active {
   width: 100%;
 }
 
-/* 산행 화면: 지도 출처 표기가 하단 버튼에 가리지 않게 올린다 */
-.m-hiking .maplibregl-ctrl-bottom-left,
-.m-hiking .maplibregl-ctrl-bottom-right {
-  bottom: calc(var(--m-safe-bottom) + var(--m-touch-lg) + 24px);
+/* 산행 화면: 지도 출처 표기(오른쪽 위, 접힌 형태)가 상태 막대·다이내믹 아일랜드에 가리지 않게 내린다 */
+.m-hiking .maplibregl-ctrl-top-right {
+  top: var(--m-safe-top);
+  right: var(--m-safe-right);
 }

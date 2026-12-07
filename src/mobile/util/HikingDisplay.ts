@@ -31,6 +31,8 @@ export const LOCATION_SIGNAL_ERROR_MESSAGE =
 export const WEAK_SIGNAL_TEXT = '위치 신호가 약합니다';
 export const LOCATING_TEXT = '위치를 찾는 중…';
 export const NO_ROUTE_TEXT = '경로가 짧아 진행률을 계산할 수 없습니다.';
+/** 경로 이탈 중 현재 고도가 GPS 고도임을 알리는 표시 */
+export const ELEVATION_GPS_MARKER = 'GPS';
 
 const EMPTY_TEXT = '—';
 const MS_PER_MINUTE = 60_000;
@@ -58,6 +60,12 @@ export interface HikingProgressCardText {
   sunsetText: string;
   /** 일몰 경고·위험·지남이면 true (강조 색) */
   isSunsetAlert: boolean;
+  /** 현재 고도 칸을 보이면 true (진행률이 있을 때만) */
+  isElevationVisible: boolean;
+  /** "1,234 m". 경로 이탈 중 GPS 고도도 없으면 "—" */
+  elevationText: string;
+  /** 경로 이탈 중 GPS 고도를 보이면 true — 값 옆에 "GPS" 표시 */
+  isElevationFromGps: boolean;
 }
 
 /** 화면 배너 하나 */
@@ -74,6 +82,10 @@ export interface HikingProgressCardInput {
   nowMs: number;
   /** 경로가 2점 미만이라 진행률을 계산할 수 없으면 false */
   hasRoute: boolean;
+  /** 경로 이탈 상태 — 이탈 중에는 경로 고도 대신 GPS 고도를 쓴다 */
+  offRouteState: OffRouteState;
+  /** 마지막 채택 점의 GPS 고도 (m). 기기가 주지 않으면 null */
+  gpsAltitude: number | null;
 }
 
 /** 진행률(0–1) → 0–100 정수. 끝에 닿기 전에는 100%를 보이지 않는다 */
@@ -131,14 +143,43 @@ const describeSunsetCell = (
   };
 };
 
-/** 상단 진행 카드 (docs/MobileSpec.md 12.6). 진행률이 없으면 "위치를 찾는 중…" */
+type ElevationCell = Pick<HikingProgressCardText, 'isElevationVisible' | 'elevationText' | 'isElevationFromGps'>;
+
+/**
+ * 카드의 현재 고도 칸 (docs/MobileSpec.md 12.9): 경로 고도(진행 지점 보간)를 쓰고, 경로 이탈 중에는
+ * 경로 고도가 내 위치 고도가 아니므로 GPS 고도를 "GPS" 표시와 함께 쓴다. GPS 고도도 없으면 "—"
+ */
+const describeElevationCell = (
+  progress: RouteProgress | null,
+  offRouteState: OffRouteState,
+  gpsAltitude: number | null,
+): ElevationCell => {
+  if (progress === null) {
+    return { isElevationVisible: false, elevationText: EMPTY_TEXT, isElevationFromGps: false };
+  }
+
+  if (offRouteState !== OffRouteState.OFF_ROUTE) {
+    return { isElevationVisible: true, elevationText: formatElevation(progress.elevation), isElevationFromGps: false };
+  }
+
+  if (gpsAltitude === null || !Number.isFinite(gpsAltitude)) {
+    return { isElevationVisible: true, elevationText: EMPTY_TEXT, isElevationFromGps: false };
+  }
+
+  return { isElevationVisible: true, elevationText: formatElevation(gpsAltitude), isElevationFromGps: true };
+};
+
+/** 상단 진행 카드 (docs/MobileSpec.md 12.6·12.9). 진행률이 없으면 "위치를 찾는 중…" */
 export const describeProgressCard = ({
   progress,
   sunset,
   nowMs,
   hasRoute,
+  offRouteState,
+  gpsAltitude,
 }: HikingProgressCardInput): HikingProgressCardText => {
   const sunsetCell = describeSunsetCell(progress === null ? null : sunset, nowMs);
+  const elevationCell = describeElevationCell(progress, offRouteState, gpsAltitude);
 
   if (progress === null) {
     return {
@@ -150,6 +191,7 @@ export const describeProgressCard = ({
       remainingAscentText: EMPTY_TEXT,
       arrivalText: EMPTY_TEXT,
       ...sunsetCell,
+      ...elevationCell,
     };
   }
 
@@ -164,6 +206,7 @@ export const describeProgressCard = ({
     remainingAscentText: `+${formatElevation(Math.max(0, progress.remainingAscent))}`,
     arrivalText: formatArrival(progress.arrivalMs, nowMs),
     ...sunsetCell,
+    ...elevationCell,
   };
 };
 

@@ -134,6 +134,14 @@ const interpolateCumulative = (values: number[], segmentIndex: number, t: number
 const getDistanceAt = (index: RouteProgressIndex, segmentIndex: number): number =>
   index.profile[segmentIndex]?.distance ?? 0;
 
+/** 구간 위 비율 t의 경로 고도 (고도가 없는 꼭짓점은 색인에서 이미 걸러졌다) */
+const getElevationAt = (index: RouteProgressIndex, segmentIndex: number, t: number): number => {
+  const start = index.profile[segmentIndex]?.elevation ?? 0;
+  const end = index.profile[segmentIndex + 1]?.elevation ?? start;
+
+  return (1 - t) * start + t * end;
+};
+
 interface DistanceWindow {
   from: number;
   to: number;
@@ -234,7 +242,7 @@ const selectProjection = (
 };
 
 /**
- * 위치를 계획 경로에 투영해 진행 거리·경로까지 거리·남은 거리·남은 상승/하강·남은 시간·도착 예상 시각을 구한다.
+ * 위치를 계획 경로에 투영해 진행 거리·경로까지 거리·남은 거리·남은 상승/하강·남은 시간·도착 예상 시각·경로 고도를 구한다.
  * 남은 값은 진행 지점(구간 안 부분 포함) 이후의 프로파일 기준이다
  */
 export const computeRouteProgress = (
@@ -262,5 +270,6 @@ export const computeRouteProgress = (
     remainingDescent: Math.max(0, totalDescent - interpolateCumulative(index.cumulativeDescent, segmentIndex, t)),
     remainingDurationSeconds,
     arrivalMs: nowMs + remainingDurationSeconds * MS_PER_SECOND,
+    elevation: getElevationAt(index, segmentIndex, t),
   };
 };

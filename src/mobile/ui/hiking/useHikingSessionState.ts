@@ -200,6 +200,8 @@ export const useHikingSessionState = (plan: RoutePlan, ports: HikingDevicePorts)
     nowMs,
     sunset,
     hasRoute: routeIndex !== null,
+    /** 고도 그래프용 경로 프로파일 (진행률 색인과 같은 표본). 경로가 2점 미만이면 null */
+    routeProfile: routeIndex?.profile ?? null,
     locationStatus,
     locationError,
     staleFixAgeMs,

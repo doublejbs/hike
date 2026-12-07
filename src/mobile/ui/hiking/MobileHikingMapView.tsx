@@ -6,16 +6,19 @@ import { useMobileHikingMap } from '@mobile/map/useMobileHikingMap';
 interface Props {
   path: ElevatedPoint[];
   viewState: HikingMapViewState;
+  /** 아래 정보 덩어리 높이 (px) — 지도 padding으로 뺀다 */
+  bottomInset: number;
   hasFix: boolean;
   onUserPan: () => void;
   onFollowMe: () => void;
   onToggleHeadingUp: () => void;
 }
 
-/** 산행 지도 + 지도 버튼("내 위치" — 따라가기가 꺼졌을 때만, 북쪽 고정/진행 방향 회전) */
+/** 산행 지도 + 지도 버튼("내 위치" — 따라가기가 꺼졌을 때만, 북쪽 고정/진행 방향 회전 — 아래 정보 덩어리 바로 위 오른쪽) */
 export const MobileHikingMapView = ({
   path,
   viewState,
+  bottomInset,
   hasFix,
   onUserPan,
   onFollowMe,
@@ -24,7 +27,7 @@ export const MobileHikingMapView = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const isFollowButtonVisible = hasFix && !viewState.isFollowing;
 
-  useMobileHikingMap(containerRef, path, viewState, onUserPan);
+  useMobileHikingMap(containerRef, path, viewState, bottomInset, onUserPan);
 
   return (
     <div className="m-hiking-map">

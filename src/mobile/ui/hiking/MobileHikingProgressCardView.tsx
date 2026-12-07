@@ -1,11 +1,26 @@
 import type { HikingProgressCardText } from '@mobile/util/HikingDisplay';
+import { ELEVATION_GPS_MARKER } from '@mobile/util/HikingDisplay';
+import { ELEVATION_CHART_ID } from './useHikingElevationChartState';
+
+/** 화면 낭독기가 GPS 표시 대신 읽는 문구 */
+const ELEVATION_GPS_SPOKEN_TEXT = 'GPS 고도';
 
 interface Props {
   card: HikingProgressCardText;
+  /** 고도 그래프 펼침 여부 */
+  isElevationChartOpen: boolean;
+  onToggleElevationChart: () => void;
 }
 
-/** 상단 진행 카드: 진행률·막대, 남은 거리·오르막, 도착 예상, 일몰까지(또는 일몰 경고). 위치 전이면 상태 문구만 */
-export const MobileHikingProgressCardView = ({ card }: Props) => {
+/**
+ * 상단 진행 카드: 진행률·막대, 남은 거리·오르막, 도착 예상, 일몰까지(또는 일몰 경고), 현재 고도와 고도 그래프 토글.
+ * 위치 전이면 상태 문구만
+ */
+export const MobileHikingProgressCardView = ({
+  card,
+  isElevationChartOpen,
+  onToggleElevationChart,
+}: Props) => {
   if (card.isLocating) {
     return (
       <section className="m-hiking-card m-hiking-card--status" aria-live="polite">
@@ -53,7 +68,36 @@ export const MobileHikingProgressCardView = ({ card }: Props) => {
             {card.sunsetText}
           </dd>
         </div>
+        {card.isElevationVisible && (
+          <div className="m-hiking-card__stat">
+            <dt className="m-hiking-card__label">현재 고도</dt>
+            <dd className="m-hiking-card__value num">
+              {card.elevationText}
+              {card.isElevationFromGps && (
+                <>
+                  <span className="m-hiking-card__badge" aria-hidden="true">
+                    {ELEVATION_GPS_MARKER}
+                  </span>
+                  <span className="m-sr-only">{ELEVATION_GPS_SPOKEN_TEXT}</span>
+                </>
+              )}
+            </dd>
+          </div>
+        )}
       </dl>
+      <button
+        type="button"
+        className="m-hiking-card__toggle"
+        aria-expanded={isElevationChartOpen}
+        aria-controls={ELEVATION_CHART_ID}
+        onClick={onToggleElevationChart}
+      >
+        <span>고도 그래프</span>
+        <span
+          className={`m-hiking-card__chevron${isElevationChartOpen ? ' m-hiking-card__chevron--open' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
     </section>
   );
 };

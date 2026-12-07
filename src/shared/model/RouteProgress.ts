@@ -16,4 +16,6 @@ export interface RouteProgress {
   remainingDurationSeconds: number;
   /** 도착 예상 시각 (epoch ms) */
   arrivalMs: number;
+  /** 진행 지점의 경로 지형 고도 (m, 양 끝 꼭짓점 고도의 선형 보간) */
+  elevation: number;
 }
