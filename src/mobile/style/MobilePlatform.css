@@ -1,0 +1,12 @@
+/* 시작 실패 안내 (앱 스타일이 로드되기 전에도 읽히도록 진입점이 바로 불러온다) */
+html[data-platform='mobile'] .startup-message {
+  margin: 30vh 20px 0;
+  padding: 16px 20px;
+  border: 1px solid #404854;
+  border-radius: 2px;
+  background: #1c2127;
+  color: #f6f7f9;
+  font:
+    15px/1.6 system-ui,
+    sans-serif;
+}

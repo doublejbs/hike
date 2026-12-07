@@ -1,0 +1,57 @@
+import { signOutAccount } from '@renderer/cloud/AccountService';
+import { useAccountStore } from '@renderer/state/AccountStore';
+import { selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
+import { useDataAttributionState } from '@renderer/ui/shell/useDataAttributionState';
+import { describeSubscriptionLabel } from '@mobile/util/MobileSubscriptionLabel';
+
+/** 앱 버전 (빌드 시 package.json version) */
+const APP_VERSION = __APP_VERSION__;
+
+/** 정책 링크는 부가 기능이라 열지 못해도 화면에 오류를 띄우지 않는다 */
+const openLinkQuietly = async (url: string): Promise<void> => {
+  try {
+    await window.hike.openExternal(url);
+  } catch {
+    // 검증 실패·시트 열기 실패는 무시한다
+  }
+};
+
+/** 설정 탭: 계정·구독 상태(읽기 전용)·데이터 출처·정책 링크·앱 버전 */
+export const useMobileSettingsTabState = () => {
+  const user = useAccountStore((state) => state.user);
+  const subscriptionLoadState = useSubscriptionStore((state) => state.loadState);
+  const isSubscriber = useSubscriptionStore((state) => selectEntitlement(state).isSubscriber);
+  const { attributions, handleOpen: handleOpenAttribution } = useDataAttributionState();
+  const privacyPolicyUrl = window.hike.getPrivacyPolicyUrl();
+  const termsUrl = window.hike.getTermsUrl();
+
+  const handleSignOut = () => {
+    void signOutAccount();
+  };
+
+  const handleOpenPrivacyPolicy = () => {
+    if (privacyPolicyUrl) {
+      void openLinkQuietly(privacyPolicyUrl);
+    }
+  };
+
+  const handleOpenTerms = () => {
+    if (termsUrl) {
+      void openLinkQuietly(termsUrl);
+    }
+  };
+
+  return {
+    displayName: user?.displayName ?? null,
+    email: user?.email ?? null,
+    subscriptionLabel: describeSubscriptionLabel(subscriptionLoadState, isSubscriber),
+    attributions,
+    hasPrivacyPolicy: privacyPolicyUrl !== null,
+    hasTerms: termsUrl !== null,
+    appVersion: APP_VERSION,
+    handleSignOut,
+    handleOpenAttribution,
+    handleOpenPrivacyPolicy,
+    handleOpenTerms,
+  };
+};

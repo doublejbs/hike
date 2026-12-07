@@ -6,5 +6,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
-  "include": ["src/renderer/**/*", "src/web/**/*", "src/shared/**/*", "tests/**/*"]
+  "include": ["src/renderer/**/*", "src/web/**/*", "src/mobile/**/*", "src/shared/**/*", "tests/**/*"]
 }

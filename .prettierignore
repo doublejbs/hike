@@ -2,3 +2,7 @@
 src/shared/data/KfsMountainCatalog.json
 # 개발용 스크립트가 만드는 동서트레일 구간 데이터 (F19 — npm run east-west-trail 출력 그대로 커밋한다)
 src/shared/data/EastWestTrail.json
+# 모바일 빌드 산출물과 Capacitor가 만든 네이티브 프로젝트 (도구 생성 형식 그대로 둔다)
+dist-mobile/
+ios/
+android/

@@ -73,6 +73,7 @@ npx supabase db push
 | 용도 | 값 |
 | --- | --- |
 | 데스크탑 앱 (루프백 수신) | `http://127.0.0.1:47821/auth/callback` |
+| 모바일 앱 (딥링크, `docs/MobileSpec.md` 11.4) | `ridgeline://auth/callback` |
 | 웹 로컬 개발 | `https://localhost:5183/` (dev 서버 주소·포트에 맞춘다) |
 | 웹 배포 | 배포 주소, 예: `https://ridgeline.example.com/` |
 
@@ -95,9 +96,9 @@ VITE_AUTH_PROVIDERS=google,kakao
 
 - `VITE_SUPABASE_URL` — `https://` origin만 쓴다(경로·쿼리·사용자 정보가 붙으면 거부). 로컬 Supabase(`npx supabase start`)를 쓸 때만 `http://127.0.0.1:54321`·`http://localhost:54321`처럼 http를 허용한다.
 - `VITE_SUPABASE_ANON_KEY` — 공개용 키(anon 또는 publishable)만. 공백 없이 20–4096자. service_role·secret 키를 넣으면 빌드와 dev 서버가 실패한다.
-- `VITE_AUTH_PROVIDERS` — 쉼표로 구분, 허용값 `google`·`kakao`·`github`. 비워 두거나 알 수 없는 값만 있으면 `google,kakao`.
+- `VITE_AUTH_PROVIDERS` — 쉼표로 구분, 허용값 `google`·`kakao`·`github`·`apple`. 비워 두거나 알 수 없는 값만 있으면 `google,kakao`.
 
-데스크탑(main·renderer)과 웹이 같은 변수를 읽는다. 값을 바꾼 뒤에는 dev 서버를 다시 띄우거나 다시 빌드한다(빌드 시점에 번들과 CSP에 들어간다).
+데스크탑(main·renderer)·웹·모바일 앱이 같은 변수를 읽는다. 값을 바꾼 뒤에는 dev 서버를 다시 띄우거나 다시 빌드한다(빌드 시점에 번들과 CSP에 들어간다).
 
 ## 6. 동작 확인
 

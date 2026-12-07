@@ -132,6 +132,34 @@ export const buildContentSecurityPolicy = (devSources: string[] = [], cloudOrigi
     extraConnectSources: toCloudConnectSources(cloudOrigin),
   }).join(DIRECTIVE_SEPARATOR);
 
+interface WebDirectiveOptions {
+  /** 설정된 Supabase origin (connect-src) */
+  cloudOrigin?: string;
+  /** 웹 대상 뒤 connect-src에 더할 origin (모바일의 공개 웹 origin) */
+  extraConnectSources?: string[];
+  /** 토스 결제 SDK(script-src·frame-src·connect-src)를 허용할지. 웹만 true — 모바일은 앱 안 결제가 없다 */
+  allowsTossPayments: boolean;
+}
+
+/** 웹·모바일 정책 지시문 (웹 데이터 API 호스트 + 웹 추가 지시문 공통) */
+const buildWebDirectives = ({
+  cloudOrigin,
+  extraConnectSources = [],
+  allowsTossPayments,
+}: WebDirectiveOptions): string[] => [
+  ...buildContentSecurityPolicyDirectives({
+    extraConnectSources: [
+      ...WEB_DATA_SOURCES,
+      ...(allowsTossPayments ? TOSS_PAYMENT_SOURCES : []),
+      ...toCloudConnectSources(cloudOrigin),
+      ...extraConnectSources,
+    ],
+    extraScriptSources: allowsTossPayments ? [TOSS_SDK_ORIGIN] : [],
+    frameSources: allowsTossPayments ? TOSS_PAYMENT_SOURCES : [],
+  }),
+  ...WEB_EXTRA_DIRECTIVES,
+];
+
 /**
  * 웹(정적 호스팅) 빌드 정책: 데스크탑 정책 + 데이터 API 호스트(connect-src) + object-src·base-uri·form-action 제한
  * + 토스 결제 SDK(script-src: SDK origin, frame-src·connect-src: 토스페이먼츠 도메인).
@@ -139,11 +167,24 @@ export const buildContentSecurityPolicy = (devSources: string[] = [], cloudOrigi
  * dev 서버에는 넣지 않는다(HMR) — vite.web.config.ts가 build에서만 meta로 넣는다.
  */
 export const buildWebContentSecurityPolicy = (cloudOrigin?: string): string =>
-  [
-    ...buildContentSecurityPolicyDirectives({
-      extraConnectSources: [...WEB_DATA_SOURCES, ...TOSS_PAYMENT_SOURCES, ...toCloudConnectSources(cloudOrigin)],
-      extraScriptSources: [TOSS_SDK_ORIGIN],
-      frameSources: TOSS_PAYMENT_SOURCES,
-    }),
-    ...WEB_EXTRA_DIRECTIVES,
-  ].join(DIRECTIVE_SEPARATOR);
+  buildWebDirectives({ cloudOrigin, allowsTossPayments: true }).join(DIRECTIVE_SEPARATOR);
+
+/**
+ * connect-src에 더할 공개 웹 origin(VITE_PUBLIC_SITE_URL의 origin — 국내 등산로 타일 F17).
+ * https origin 형식(경로·쿼리 없음)이 아니면 무시한다 — 정책 문자열에 다른 지시문이 섞이지 않도록 확인한다.
+ */
+const toPublicSiteConnectSources = (publicSiteOrigin: string | undefined): string[] =>
+  toCloudConnectSources(publicSiteOrigin).filter((source) => source.startsWith('https:'));
+
+/**
+ * 모바일 앱(Capacitor WebView) 정책: 웹 정책에서 토스 결제 허용(script-src·frame-src·connect-src)을 빼고
+ * 공개 웹 origin(connect-src, 국내 등산로 타일)을 더한 것. 모바일은 앱 안 결제가 없다.
+ * 모바일은 페이지 주소가 앱 내부(capacitor://localhost 등)라 등산로 타일을 공개 웹 주소에서 받는다.
+ * cloudOrigin(설정된 Supabase origin)은 웹 정책과 같이 connect-src에 더한다.
+ */
+export const buildMobileContentSecurityPolicy = (cloudOrigin?: string, publicSiteOrigin?: string): string =>
+  buildWebDirectives({
+    cloudOrigin,
+    extraConnectSources: toPublicSiteConnectSources(publicSiteOrigin),
+    allowsTossPayments: false,
+  }).join(DIRECTIVE_SEPARATOR);

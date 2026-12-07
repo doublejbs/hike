@@ -17,7 +17,8 @@
     "paths": {
       "@shared/*": ["./src/shared/*"],
       "@renderer/*": ["./src/renderer/*"],
-      "@web/*": ["./src/web/*"]
+      "@web/*": ["./src/web/*"],
+      "@mobile/*": ["./src/mobile/*"]
     }
   }
 }

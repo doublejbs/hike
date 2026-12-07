@@ -8,6 +8,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style/Tokens.css';
 import './style/Base.css';
 import './style/Shell.css';
+import './style/Toast.css';
 import './style/Panels.css';
 import './style/Map.css';
 import './style/Inspector.css';

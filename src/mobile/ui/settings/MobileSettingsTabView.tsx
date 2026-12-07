@@ -1,0 +1,45 @@
+import { MobileAccountGroupView } from './MobileAccountGroupView';
+import { MobileAppInfoGroupView } from './MobileAppInfoGroupView';
+import { MobileAttributionGroupView } from './MobileAttributionGroupView';
+import { MobilePolicyGroupView } from './MobilePolicyGroupView';
+import { MobileSubscriptionGroupView } from './MobileSubscriptionGroupView';
+import { useMobileSettingsTabState } from './useMobileSettingsTabState';
+
+/** 설정 탭: 계정·로그아웃, 구독 상태(읽기 전용 — 결제·외부 결제 안내 없음), 데이터 출처, 정책 링크, 앱 버전 */
+export const MobileSettingsTabView = () => {
+  const {
+    displayName,
+    email,
+    subscriptionLabel,
+    attributions,
+    hasPrivacyPolicy,
+    hasTerms,
+    appVersion,
+    handleSignOut,
+    handleOpenAttribution,
+    handleOpenPrivacyPolicy,
+    handleOpenTerms,
+  } = useMobileSettingsTabState();
+
+  return (
+    <section className="m-screen" aria-labelledby="m-settings-title">
+      <header className="m-header">
+        <h1 className="m-header__title" id="m-settings-title">
+          설정
+        </h1>
+      </header>
+      <div className="m-screen__body m-settings">
+        <MobileAccountGroupView displayName={displayName} email={email} onSignOut={handleSignOut} />
+        <MobileSubscriptionGroupView subscriptionLabel={subscriptionLabel} />
+        <MobileAttributionGroupView attributions={attributions} onOpenAttribution={handleOpenAttribution} />
+        <MobilePolicyGroupView
+          hasPrivacyPolicy={hasPrivacyPolicy}
+          hasTerms={hasTerms}
+          onOpenPrivacyPolicy={handleOpenPrivacyPolicy}
+          onOpenTerms={handleOpenTerms}
+        />
+        <MobileAppInfoGroupView appVersion={appVersion} />
+      </div>
+    </section>
+  );
+};
