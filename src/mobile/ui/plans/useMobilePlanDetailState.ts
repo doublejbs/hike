@@ -5,12 +5,11 @@ import { runGpxExport } from '@mobile/util/MobileGpxExport';
 import { summarizePlanDetail } from '@mobile/util/MobilePlanDetail';
 
 /**
- * 계획 상세: 통계 문구 (계획이 바뀔 때만 다시 계산한다)·지도 경로 키 (계획 id + 수정일 — 같으면 지도를 다시 맞추지 않는다)·
+ * 계획 상세: 계획 요약 문구 (계획이 바뀔 때만 다시 계산한다)·
  * GPX 내보내기 (공유 시트가 열려 있는 동안 isExporting, 두 번 눌러도 한 번만 실행)
  */
 export const useMobilePlanDetailState = (plan: RoutePlan) => {
   const summary = useMemo(() => summarizePlanDetail(plan), [plan]);
-  const routeKey = `${plan.id}:${plan.updatedAt}`;
   const exportInFlight = useRef(false);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -24,5 +23,5 @@ export const useMobilePlanDetailState = (plan: RoutePlan) => {
     });
   };
 
-  return { summary, routeKey, isExporting, handleExportGpx };
+  return { summary, isExporting, handleExportGpx };
 };

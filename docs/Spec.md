@@ -733,7 +733,7 @@ src/
     index.html, MobileRenderer.tsx, MobileAppRoot.tsx, MobileApp.tsx, style/(Mobile.css, MobilePlatform.css)
     MobileHikeApi.ts, MobileHikeApiParts.ts   # 공용 게이트웨이 + 웹 어댑터 + 딥링크 로그인·읽기 전용 결제·미지원 GPX
     DeepLinkOAuthAdapter.ts   # 로그인 시트 + ridgeline://auth/callback 수신
-    map/                      # 계획 상세 2D 지도 (MobileMapStyle, useMobilePlanMap)
+    map/                      # 계획 상세(현재 위치 화면) 2D 지도 (MobileMapStyle, useMobileHikingMap)
     model/                    # 모바일 enum·타입 (MobileTab, MobileTabItem, MobilePlanListStatus)
     util/                     # 순수 함수 (MobilePlanSummary, MobilePlanDetail, MobileRouteStats, MobilePlanListState, MobileSubscriptionLabel)
     ui/                       # plans/(목록·상세·지도), settings/(설정 묶음 뷰), shell/(셸·하단 탭)

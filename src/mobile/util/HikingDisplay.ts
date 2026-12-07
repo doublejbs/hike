@@ -11,11 +11,12 @@ import {
   formatElevation,
 } from '@renderer/util/Format';
 import { HikingBannerKind } from '@mobile/model/HikingBannerKind';
+import { HikingBottomCard } from '@mobile/model/HikingBottomCard';
 import { HikingBannerTone } from '@mobile/model/HikingBannerTone';
 import { HikingLocationStatus } from '@mobile/model/HikingLocationStatus';
 import { LocationWatchErrorKind } from '@mobile/model/LocationWatchErrorKind';
 
-/** 위치 권한이 없을 때 산행 화면 안내 (docs/MobileSpec.md 12.1) */
+/** 위치 권한이 없을 때 계획 상세 안내 (docs/MobileSpec.md 12.1) */
 export const LOCATION_PERMISSION_DENIED_MESSAGE =
   '위치 권한이 없어 현재 위치를 표시할 수 없습니다. 설정에서 위치 접근을 허용해 주세요.';
 /** 대략적 위치만 허용했을 때 (docs/MobileSpec.md 12.1) */
@@ -42,11 +43,8 @@ const SUNSET_WARNING_LABEL = '일몰 경고';
 const SUNSET_PASSED_LABEL = '일몰';
 const SUNSET_PASSED_TEXT = '지남';
 
-/** 상단 진행 카드 문구 */
+/** 진행 카드 문구 (진행률이 있을 때만 보인다 — 없으면 계획 요약, docs/MobileSpec.md 14.1) */
 export interface HikingProgressCardText {
-  /** 아직 진행률이 없으면 true — 카드에 상태 문구(statusText)만 보인다 */
-  isLocating: boolean;
-  statusText: string;
   /** "42%" */
   percentText: string;
   /** 막대 길이 0–100 */
@@ -80,8 +78,6 @@ export interface HikingProgressCardInput {
   progress: RouteProgress | null;
   sunset: SunsetRisk | null;
   nowMs: number;
-  /** 경로가 2점 미만이라 진행률을 계산할 수 없으면 false */
-  hasRoute: boolean;
   /** 경로 이탈 상태 — 이탈 중에는 경로 고도 대신 GPS 고도를 쓴다 */
   offRouteState: OffRouteState;
   /** 마지막 채택 점의 GPS 고도 (m). 기기가 주지 않으면 null */
@@ -169,12 +165,11 @@ const describeElevationCell = (
   return { isElevationVisible: true, elevationText: formatElevation(gpsAltitude), isElevationFromGps: true };
 };
 
-/** 상단 진행 카드 (docs/MobileSpec.md 12.6·12.9). 진행률이 없으면 "위치를 찾는 중…" */
+/** 진행 카드 (docs/MobileSpec.md 12.6·12.9). 진행률이 없으면 칸을 모두 "—"로 둔다 (화면은 계획 요약을 보인다) */
 export const describeProgressCard = ({
   progress,
   sunset,
   nowMs,
-  hasRoute,
   offRouteState,
   gpsAltitude,
 }: HikingProgressCardInput): HikingProgressCardText => {
@@ -183,8 +178,6 @@ export const describeProgressCard = ({
 
   if (progress === null) {
     return {
-      isLocating: true,
-      statusText: hasRoute ? LOCATING_TEXT : NO_ROUTE_TEXT,
       percentText: EMPTY_TEXT,
       barPercent: 0,
       remainingDistanceText: EMPTY_TEXT,
@@ -198,8 +191,6 @@ export const describeProgressCard = ({
   const percent = toProgressPercent(progress.fraction);
 
   return {
-    isLocating: false,
-    statusText: '',
     percentText: `${percent}%`,
     barPercent: percent,
     remainingDistanceText: formatDistance(Math.max(0, progress.remainingDistance)),
@@ -292,7 +283,7 @@ export interface HikingLocationNoticeInput {
 }
 
 /**
- * 산행 화면 위치 안내: 권한 거부 → 대략 위치만 → 감시 실패(오류 문구) → 약한 신호 → 감시 오류 순으로 하나만.
+ * 계획 상세(현재 위치 화면) 위치 안내: 권한 거부 → 대략 위치만 → 감시 실패(오류 문구) → 약한 신호 → 감시 오류 순으로 하나만.
  * 보일 것이 없으면 null
  */
 export const describeLocationNotice = ({
@@ -321,4 +312,33 @@ export const describeLocationNotice = ({
   }
 
   return { message: error, canRetry: false };
+};
+
+/** 하단 카드 선택 (docs/MobileSpec.md 14.1): 진행률이 있으면 진행 카드, 없으면(위치 전·권한 없음) 계획 요약 */
+export const resolveHikingBottomCard = (progress: RouteProgress | null): HikingBottomCard =>
+  progress === null ? HikingBottomCard.PLAN_SUMMARY : HikingBottomCard.PROGRESS;
+
+export interface PlanSummaryStatusInput {
+  /** 경로가 2점 미만이라 진행률을 계산할 수 없으면 false */
+  hasRoute: boolean;
+  locationNotice: HikingLocationNotice | null;
+}
+
+/**
+ * 계획 요약 카드 아래쪽 상태 문구: 경로가 짧으면 진행률 계산 불가, 위치를 기다리는 중이면 "위치를 찾는 중…".
+ * 권한 거부·대략 위치·감시 실패(다시 시도 안내)면 위치 안내가 이미 알리므로 null
+ */
+export const describePlanSummaryStatus = ({
+  hasRoute,
+  locationNotice,
+}: PlanSummaryStatusInput): string | null => {
+  if (!hasRoute) {
+    return NO_ROUTE_TEXT;
+  }
+
+  if (locationNotice?.canRetry === true) {
+    return null;
+  }
+
+  return LOCATING_TEXT;
 };

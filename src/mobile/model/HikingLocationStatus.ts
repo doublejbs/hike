@@ -1,4 +1,4 @@
-/** 산행 화면의 위치 감시 상태 */
+/** 계획 상세(현재 위치 화면)의 위치 감시 상태 */
 export enum HikingLocationStatus {
   /** 권한을 묻는 중 */
   REQUESTING = 'requesting',

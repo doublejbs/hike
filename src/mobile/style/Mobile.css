@@ -1,7 +1,7 @@
 /* 모바일 앱 (docs/MobileSpec.md 11.5): 세로 화면, 안전 영역, 터치 대상 44pt 이상, 다크 테마 토큰 재사용 */
 :root {
   --m-touch: 44px;
-  /* 산행 화면 터치 대상 (장갑·걷는 중 — docs/MobileSpec.md 12.6) */
+  /* 계획 상세(현재 위치 화면) 터치 대상 (장갑·걷는 중 — docs/MobileSpec.md 12.6) */
   --m-touch-lg: 48px;
   --m-tabbar-height: 50px;
   --m-text: 15px;
@@ -12,6 +12,9 @@
   --m-safe-right: env(safe-area-inset-right, 0px);
   --m-safe-bottom: env(safe-area-inset-bottom, 0px);
   --m-safe-left: env(safe-area-inset-left, 0px);
+  /* 계획 상세 머리(지도 위 "‹ 목록"·이름) 높이와 안전 영역 아래 여백 */
+  --m-detail-header-h: 44px;
+  --m-detail-header-gap: 8px;
 }
 
 html[data-platform='mobile'] body {
@@ -78,10 +81,6 @@ html[data-platform='mobile'] .account-screen .btn {
   background: var(--bg-deep);
 }
 
-.m-header--detail {
-  padding-left: calc(var(--m-safe-left) + 4px);
-}
-
 .m-header__title {
   margin: 0;
   overflow: hidden;
@@ -90,26 +89,6 @@ html[data-platform='mobile'] .account-screen .btn {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.m-header__title--detail {
-  flex: 1;
-  min-width: 0;
-}
-
-.m-header__back {
-  flex: none;
-  min-width: var(--m-touch);
-  min-height: var(--m-touch);
-  padding: 0 10px;
-  border: 0;
-  background: transparent;
-  color: var(--accent-soft);
-  font-size: var(--m-text);
-}
-
-.m-header__back:active {
-  opacity: 0.6;
 }
 
 /* 하단 탭 (홈 인디케이터 자리만큼 아래 여백) */
@@ -229,45 +208,6 @@ html[data-platform='mobile'] .toast .icon-btn {
   font-size: var(--m-text-sm);
 }
 
-/* 계획 상세: 통계 + 지도 */
-.m-stats {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1px;
-  margin: 0;
-  padding: 0 var(--m-safe-right) 0 var(--m-safe-left);
-  border-bottom: var(--hairline);
-  background: var(--border);
-}
-
-.m-stats__cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px var(--m-gutter);
-  background: var(--panel);
-}
-
-.m-stats__label {
-  color: var(--text-faint);
-  font-size: var(--text-sm);
-  letter-spacing: var(--tracking-caps);
-}
-
-.m-stats__value {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--m-text);
-}
-
-.m-plan-map {
-  position: relative;
-  flex: 1;
-  min-height: 240px;
-  background: var(--bg-deep);
-}
-
 /* 설정 */
 .m-settings {
   padding-top: 8px;
@@ -340,32 +280,6 @@ button.m-row:active {
   word-break: break-all;
 }
 
-/* 계획 상세: 산행 시작(넓게) · GPX 내보내기(보조) */
-.m-detail-actions {
-  display: flex;
-  gap: 8px;
-  flex: none;
-  padding: 10px calc(var(--m-safe-right) + var(--m-gutter)) 10px calc(var(--m-safe-left) + var(--m-gutter));
-  border-bottom: var(--hairline);
-  background: var(--bg-deep);
-}
-
-.m-detail-actions__start {
-  flex: 2 1 0;
-  min-width: 0;
-  min-height: var(--m-touch-lg);
-  font-size: var(--m-text);
-  font-weight: 600;
-}
-
-.m-detail-actions__export {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: var(--m-touch-lg);
-  padding: 0 12px;
-  font-size: var(--m-text-sm);
-}
-
 /* 화면에는 숨기고 화면 낭독기에만 읽히는 문구 */
 .m-sr-only {
   position: absolute;
@@ -379,13 +293,67 @@ button.m-row:active {
   border: 0;
 }
 
-/* 산행 화면 (docs/MobileSpec.md 12.6): 전체 화면 지도 아래쪽에 정보를 한 덩어리로 겹침, 터치 대상 48px 이상 */
+/*
+ * 계획 상세 = 현재 위치 화면 (docs/MobileSpec.md 12.6·14.1): 전체 화면 지도 아래쪽에 정보를 한 덩어리로 겹침, 터치 대상 48px 이상.
+ * --m-map-top-inset: 지도 위쪽을 가리는 높이(상태 막대 + 상세 머리) — useMobileHikingMap이 재서 지도 padding으로 뺀다
+ */
 .m-hiking {
+  --m-map-top-inset: calc(var(--m-safe-top) + var(--m-detail-header-gap) + var(--m-detail-header-h));
+
   position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   background: var(--bg-deep);
+}
+
+/*
+ * 지도 위 왼쪽 위의 "‹ 목록"·계획 이름 (반투명, 안전 영역 아래). 오른쪽 위의 접힌 출처 표기(MapLibre 컨트롤 — 여백 10px + 버튼 24px)와
+ * 겹치지 않게 오른쪽 56px을 비운다. 출처 표기를 펼치면 그 패널이 머리 위로 올라온다(컨트롤 z-index 2 > 머리 1)
+ */
+.m-detail-header {
+  position: absolute;
+  top: calc(var(--m-safe-top) + var(--m-detail-header-gap));
+  left: calc(var(--m-safe-left) + 12px);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - var(--m-safe-left) - var(--m-safe-right) - 12px - 56px);
+  height: var(--m-detail-header-h);
+  padding-right: 14px;
+  border: var(--hairline-strong);
+  border-radius: 22px;
+  background: rgb(28 33 39 / 82%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.m-detail-header__back {
+  flex: none;
+  min-width: var(--m-touch);
+  height: 100%;
+  padding: 0 8px 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-soft);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-detail-header__back:active {
+  opacity: 0.6;
+}
+
+.m-detail-header__title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--m-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .m-hiking-map,
@@ -433,7 +401,7 @@ button.m-row:active {
 }
 
 /*
- * 하단 정보 덩어리: 위에서 아래로 배너 → 위치 안내 → 진행 카드 → 고도 그래프 → 하단 버튼.
+ * 하단 정보 덩어리: 위에서 아래로 배너 → 위치 안내 → 진행 카드 또는 계획 요약 → 고도 그래프 → 하단 버튼.
  * 지도가 화면의 30% 이상 남도록 높이를 70%로 막고, 넘치면 정보 부분만 스크롤한다 (버튼은 늘 보임).
  * 빈 곳의 터치는 지도로 넘긴다.
  */
@@ -530,14 +498,10 @@ button.m-row:active {
   box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
 }
 
-.m-hiking-card--status {
-  padding: 14px;
-}
-
 .m-hiking-card__status {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--text-muted);
-  font-size: var(--m-text);
+  font-size: var(--m-text-sm);
 }
 
 .m-hiking-card__head {
@@ -571,6 +535,19 @@ button.m-row:active {
   grid-template-columns: repeat(2, 1fr);
   gap: 8px 12px;
   margin: 0;
+}
+
+/* 계획 요약: 6칸을 3열 2줄로 (진행 카드보다 값 글자를 줄인다) */
+.m-hiking-card__stats--summary {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.m-hiking-card__stats--summary .m-hiking-card__value {
+  font-size: var(--m-text);
+}
+
+.m-hiking-card__stats--summary .m-hiking-card__value--compact {
+  font-size: var(--m-text-sm);
 }
 
 .m-hiking-card__stat {
@@ -642,7 +619,7 @@ button.m-row:active {
   transform: translateY(2px) rotate(225deg);
 }
 
-/* 고도 그래프 (진행 카드 아래) */
+/* 고도 그래프 (진행 카드·계획 요약 아래) */
 .m-hiking-elevation {
   display: flex;
   gap: 6px;
@@ -714,10 +691,8 @@ button.m-row:active {
   font-weight: 600;
 }
 
-.m-hiking-footer__button--end {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #fff;
+.m-hiking-footer__button:disabled {
+  color: var(--text-faint);
 }
 
 .m-hiking-footer__button:active {
@@ -762,7 +737,7 @@ button.m-row:active {
   display: none;
 }
 
-/* 확인 창·설정 시트 */
+/* 설정 시트 */
 .m-overlay {
   position: absolute;
   inset: 0;
@@ -780,16 +755,6 @@ button.m-row:active {
   padding: 0;
 }
 
-.m-dialog {
-  width: 100%;
-  max-width: 360px;
-  padding: 20px;
-  border: var(--hairline-strong);
-  border-radius: 12px;
-  background: var(--overlay);
-}
-
-.m-dialog__title,
 .m-sheet__title {
   margin: 0 0 8px;
   color: var(--text);
@@ -797,7 +762,6 @@ button.m-row:active {
   font-weight: 600;
 }
 
-.m-dialog__text,
 .m-sheet__text {
   margin: 0 0 16px;
   color: var(--text-muted);
@@ -806,14 +770,8 @@ button.m-row:active {
   word-break: keep-all;
 }
 
-.m-dialog__actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.m-dialog__button,
 .m-sheet__close {
+  width: 100%;
   min-height: var(--m-touch-lg);
   border: var(--hairline-strong);
   border-radius: 8px;
@@ -821,12 +779,6 @@ button.m-row:active {
   color: var(--text);
   font-size: var(--m-text);
   font-weight: 600;
-}
-
-.m-dialog__button--danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #fff;
 }
 
 .m-sheet {
@@ -861,11 +813,7 @@ button.m-row:active {
   color: var(--accent-soft);
 }
 
-.m-sheet__close {
-  width: 100%;
-}
-
-/* 산행 화면: 지도 출처 표기(오른쪽 위, 접힌 형태)가 상태 막대·다이내믹 아일랜드에 가리지 않게 내린다 */
+/* 계획 상세: 지도 출처 표기(오른쪽 위, 접힌 형태)가 상태 막대·다이내믹 아일랜드에 가리지 않게 내린다 */
 .m-hiking .maplibregl-ctrl-top-right {
   top: var(--m-safe-top);
   right: var(--m-safe-right);
