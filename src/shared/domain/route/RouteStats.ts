@@ -3,7 +3,7 @@ import type { RouteStats } from '../../model/RouteStats';
 import { estimateDuration } from './HikingTime';
 
 /** 누적 상승·하강 계산 시 무시하는 고도 노이즈 임계값 (m) */
-const ELEVATION_NOISE_THRESHOLD_METERS = 3;
+export const ELEVATION_NOISE_THRESHOLD_METERS = 3;
 
 /** 고도 프로파일에서 거리·상승·하강·경사·예상 시간을 계산한다 */
 export const computeRouteStats = (profile: ProfileSample[]): RouteStats => {
