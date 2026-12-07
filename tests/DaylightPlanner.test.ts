@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planDaylight } from '@shared/domain/sun/DaylightPlanner';
+import { planDaylight, planDaylightSafely } from '@shared/domain/sun/DaylightPlanner';
 
 // 북한산 백운대, 2026-06-21 (하지). 서울 일출 약 05:11 KST(20:11Z 전날), 일몰 약 19:57 KST(10:57Z)
 const SUMMIT = { lng: 126.9779, lat: 37.6584 };
@@ -190,6 +190,23 @@ describe('DaylightPlanner', () => {
 
     it('출발 시각이 유효하지 않으면 오류를 던진다', () => {
       expect(() => planDaylight({ summit: SUMMIT, departure: new Date('invalid'), durationSeconds: 4 * HOUR })).toThrow(INVALID_INPUT_MESSAGE);
+    });
+
+    it('도착 시각이 Date 범위를 벗어나면 오류를 던진다', () => {
+      expect(() => planDaylight({ summit: SUMMIT, departure: JUNE_DEPARTURE, durationSeconds: 1e33 })).toThrow(INVALID_INPUT_MESSAGE);
+    });
+
+    it('planDaylightSafely: 계산할 수 없는 입력이면 예외 대신 null', () => {
+      expect(planDaylightSafely({ summit: SUMMIT, departure: JUNE_DEPARTURE, durationSeconds: 1e33 })).toBeNull();
+      expect(planDaylightSafely({ summit: SUMMIT, departure: JUNE_DEPARTURE, durationSeconds: Infinity })).toBeNull();
+      expect(planDaylightSafely({ summit: SUMMIT, departure: JUNE_DEPARTURE, durationSeconds: Number.NaN })).toBeNull();
+      expect(planDaylightSafely({ summit: SUMMIT, departure: new Date('invalid'), durationSeconds: 4 * HOUR })).toBeNull();
+    });
+
+    it('planDaylightSafely: 정상 입력이면 planDaylight와 같은 결과', () => {
+      const input = { summit: SUMMIT, departure: JUNE_DEPARTURE, durationSeconds: 4 * HOUR };
+
+      expect(planDaylightSafely(input)).toEqual(planDaylight(input));
     });
 
     it('60시간 산행은 두 번의 밤과 셋째 날 저녁의 어둠을 포함하고 야간 산행은 아니다', () => {

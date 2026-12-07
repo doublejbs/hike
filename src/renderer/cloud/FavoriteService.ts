@@ -34,7 +34,7 @@ onUserDataReset(() => {
   changesDuringLoad.clear();
 });
 
-/** 즐겨찾기할 수 있는 산인지 (GPX 임시 산 제외) */
+/** 즐겨찾기할 수 있는 산인지 (임시 산(GPX·동서트레일) 제외) */
 export const canFavoriteMountain = (mountain: Mountain): boolean => !isTransientMountainId(mountain.id);
 
 const getFavorites = (): Mountain[] => useFavoriteStore.getState().favorites;

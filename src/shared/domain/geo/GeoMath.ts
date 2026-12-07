@@ -1,10 +1,19 @@
 import type { GeoPoint } from '../../model/GeoPoint';
+import { clamp } from '../../util/MathUtil';
 
 /** 지구 평균 반지름 (m) */
 export const EARTH_RADIUS_METERS = 6371008.8;
 
-const DEG_TO_RAD = Math.PI / 180;
+/** 도 → 라디안 */
+export const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+
+interface SegmentProjection {
+  /** 선분 위 비율 (0 = a, 1 = b) */
+  t: number;
+  /** 수선의 발 (선분 밖이면 가까운 끝점) */
+  foot: GeoPoint;
+}
 
 interface PathLocation {
   point: GeoPoint;
@@ -44,10 +53,10 @@ export const interpolatePoint = (a: GeoPoint, b: GeoPoint, t: number): GeoPoint 
 });
 
 /**
- * 점과 선분 a–b 사이의 최단 거리 (m).
- * 점 주변의 국지 등장방형 투영에서 수선의 발을 구하고, 실제 거리는 하버사인으로 잰다.
+ * 점을 선분 a–b에 투영한다. 점 주변의 국지 등장방형 투영에서 수선의 발을 구하고 t를 0–1로 제한한다.
+ * 길이 0 선분이면 t = 0, 발 = a
  */
-export const computeDistanceToSegment = (point: GeoPoint, a: GeoPoint, b: GeoPoint): number => {
+export const projectOntoSegment = (point: GeoPoint, a: GeoPoint, b: GeoPoint): SegmentProjection => {
   const lngScale = Math.cos(point.lat * DEG_TO_RAD);
   const ax = (a.lng - point.lng) * lngScale;
   const ay = a.lat - point.lat;
@@ -56,13 +65,17 @@ export const computeDistanceToSegment = (point: GeoPoint, a: GeoPoint, b: GeoPoi
   const lengthSquared = dx * dx + dy * dy;
 
   if (lengthSquared === 0) {
-    return computeDistance(point, a);
+    return { t: 0, foot: a };
   }
 
-  const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
+  const t = clamp(-(ax * dx + ay * dy) / lengthSquared, 0, 1);
 
-  return computeDistance(point, interpolatePoint(a, b, t));
+  return { t, foot: interpolatePoint(a, b, t) };
 };
+
+/** 점과 선분 a–b 사이의 최단 거리 (m). 수선의 발까지 하버사인으로 잰다 */
+export const computeDistanceToSegment = (point: GeoPoint, a: GeoPoint, b: GeoPoint): number =>
+  computeDistance(point, projectOntoSegment(point, a, b).foot);
 
 /** 점과 경로(선분 연결) 사이의 최단 거리 (m). 꼭짓점이 하나면 그 점까지, 없으면 Infinity */
 export const computeDistanceToPath = (point: GeoPoint, path: GeoPoint[]): number => {

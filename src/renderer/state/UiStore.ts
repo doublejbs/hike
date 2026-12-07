@@ -20,6 +20,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   hoverDistance: null,
   openSections: {
     [PanelSection.EXPLORE]: true,
+    // 처음 열 때 데이터를 지연 로드한다 (F19)
+    [PanelSection.EAST_WEST_TRAIL]: false,
     [PanelSection.FAVORITES]: true,
     [PanelSection.RECENT]: true,
     [PanelSection.LAYERS]: true,

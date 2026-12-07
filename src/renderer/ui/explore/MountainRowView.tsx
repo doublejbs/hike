@@ -8,7 +8,7 @@ interface Props {
   isFavorite: boolean;
   /** 즐겨찾기 요청을 기다리는 중 */
   isFavoriteBusy?: boolean;
-  /** 없으면 별 버튼을 숨긴다 (GPX 임시 산) */
+  /** 없으면 별 버튼을 숨긴다 (임시 산(GPX·동서트레일)) */
   onToggleFavorite?: (mountain: Mountain) => void;
 }
 

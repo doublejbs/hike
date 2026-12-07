@@ -21,7 +21,7 @@ export interface RecentTouchResult {
 
 /**
  * 산을 본 기록을 맨 앞에 넣는다. 같은 id는 하나로 합치고 시각을 갱신한다.
- * 입력 list는 최신순이라고 가정하며 변경하지 않는다. GPX 임시 산은 기록하지 않는다.
+ * 입력 list는 최신순이라고 가정하며 변경하지 않는다. 임시 산(GPX·동서트레일)은 기록하지 않는다.
  */
 export const touchRecent = (
   list: RecentEntry[],

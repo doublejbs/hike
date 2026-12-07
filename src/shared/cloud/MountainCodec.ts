@@ -1,9 +1,16 @@
+import { EAST_WEST_TRAIL_MOUNTAIN_ID_PREFIX } from '../domain/eastwesttrail/EastWestTrail';
 import type { GeoPoint } from '../model/GeoPoint';
 import type { Mountain } from '../model/Mountain';
 import { isRecord } from '../util/TypeGuard';
 
-/** GPX에서 만든 임시 산 id 접두사 (즐겨찾기·최근 기록 대상 아님) */
-export const TRANSIENT_MOUNTAIN_ID_PREFIX = 'gpx-';
+/** GPX에서 만든 임시 산 id 접두사 */
+export const GPX_MOUNTAIN_ID_PREFIX = 'gpx-';
+
+/** 임시 산 id 접두사 목록 — GPX 가져오기(F7)·동서트레일 구간(F19). 즐겨찾기·최근 기록 대상 아님 */
+const TRANSIENT_MOUNTAIN_ID_PREFIXES: readonly string[] = [
+  GPX_MOUNTAIN_ID_PREFIX,
+  EAST_WEST_TRAIL_MOUNTAIN_ID_PREFIX,
+];
 
 const MAX_TEXT_LENGTH = 200;
 const MIN_ELEVATION = -500;
@@ -23,7 +30,8 @@ const decodeSummit = (raw: unknown): GeoPoint | null => {
   return { lng: raw.lng, lat: raw.lat };
 };
 
-export const isTransientMountainId = (id: string): boolean => id.startsWith(TRANSIENT_MOUNTAIN_ID_PREFIX);
+export const isTransientMountainId = (id: string): boolean =>
+  TRANSIENT_MOUNTAIN_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
 
 /**
  * 서버에서 읽은 mountain jsonb를 검증한다. id·name 1–200자, region 0–200자, nameEn 선택(200자 이하),

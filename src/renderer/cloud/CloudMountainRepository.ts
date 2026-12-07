@@ -7,7 +7,7 @@ import { CloudTable } from './CloudTable';
 const MOUNTAIN_CONFLICT_COLUMNS = ['user_id', 'mountain_id'];
 const MOUNTAIN_ID_COLUMN = 'mountain_id';
 
-/** 서버의 mountain jsonb 중 형식 검증을 통과한 것만 (GPX 임시 산 제외) */
+/** 서버의 mountain jsonb 중 형식 검증을 통과한 것만 (임시 산(GPX·동서트레일) 제외) */
 const readMountain = (row: CloudRow): Mountain | null => {
   const mountain = decodeMountain(row.mountain);
 

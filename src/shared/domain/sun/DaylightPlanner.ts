@@ -1,8 +1,9 @@
 import { getPosition, getTimes } from 'suncalc';
 import type { DaylightPlan } from '../../model/DaylightPlan';
 import type { GeoPoint } from '../../model/GeoPoint';
+import { isValidTimeMs } from '../../util/TimeUtil';
 
-interface DaylightInput {
+export interface DaylightInput {
   /** 정상(또는 산행지 대표) 좌표 */
   summit: GeoPoint;
   departure: Date;
@@ -166,11 +167,22 @@ const selectSolarDay = (summit: GeoPoint, departure: Date): SolarDay => {
   return sameDay;
 };
 
-/** 산행 일정의 일출·일몰·도착 시각과 일몰 전 여유를 계산한다 */
-export const planDaylight = ({ summit, departure, durationSeconds }: DaylightInput): DaylightPlan => {
-  if (!Number.isFinite(durationSeconds) || !Number.isFinite(departure.getTime())) {
+/** 출발 시각이 유효하고, 소요 시간이 유한하며, 예상 도착 시각이 Date로 표현되는 범위 안인지 */
+const isPlannableInput = ({ departure, durationSeconds }: DaylightInput): boolean =>
+  Number.isFinite(durationSeconds) &&
+  isValidTimeMs(departure.getTime()) &&
+  isValidTimeMs(departure.getTime() + durationSeconds * 1000);
+
+/**
+ * 산행 일정의 일출·일몰·도착 시각과 일몰 전 여유를 계산한다.
+ * 출발 시각·소요 시간이 올바르지 않거나 예상 도착 시각이 날짜 범위를 벗어나면 오류를 던진다
+ */
+export const planDaylight = (input: DaylightInput): DaylightPlan => {
+  if (!isPlannableInput(input)) {
     throw new Error(INVALID_INPUT_MESSAGE);
   }
+
+  const { summit, departure, durationSeconds } = input;
 
   const { sunriseMs, sunsetMs, duskMs } = selectSolarDay(summit, departure);
   const departureMs = departure.getTime();
@@ -194,3 +206,7 @@ export const planDaylight = ({ summit, departure, durationSeconds }: DaylightInp
     isNightHike: durationMs > 0 && daylightOverlapMs === 0,
   };
 };
+
+/** planDaylight와 같지만, 계산할 수 없는 입력(planDaylight가 오류를 던지는 경우)이면 null을 돌려준다 */
+export const planDaylightSafely = (input: DaylightInput): DaylightPlan | null =>
+  isPlannableInput(input) ? planDaylight(input) : null;

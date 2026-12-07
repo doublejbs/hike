@@ -1,2 +1,4 @@
 # 개발용 스크립트가 만드는 산림청 산 목록 (F18 — npm run mountain-catalog 출력 그대로 커밋한다)
 src/shared/data/KfsMountainCatalog.json
+# 개발용 스크립트가 만드는 동서트레일 구간 데이터 (F19 — npm run east-west-trail 출력 그대로 커밋한다)
+src/shared/data/EastWestTrail.json

@@ -4,5 +4,5 @@
     "lib": ["ES2023"],
     "types": ["node", "electron-vite/node"]
   },
-  "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "scripts/trail-tiles/**/*", "scripts/mountain-catalog/**/*", "electron.vite.config.ts", "vite.web.config.ts", "vitest.config.ts"]
+  "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "scripts/trail-tiles/**/*", "scripts/mountain-catalog/**/*", "scripts/east-west-trail/**/*", "electron.vite.config.ts", "vite.web.config.ts", "vitest.config.ts"]
 }

@@ -8,4 +8,6 @@ export enum DataAttributionKey {
   SATELLITE = 'SATELLITE',
   TERRAIN = 'TERRAIN',
   WIKIMEDIA_COMMONS = 'WIKIMEDIA_COMMONS',
+  /** 산림청 숲나들e — 동서트레일 노선도 (F19) */
+  KFS_FOREST_TRIP = 'KFS_FOREST_TRIP',
 }

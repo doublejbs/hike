@@ -65,6 +65,24 @@ describe('RouteStats', () => {
     expect(stats.descent).toBe(0);
   });
 
+  it('DEM 결측으로 생긴 비정상 경사(15m에 640m 상승)도 시간을 유한하게 두고, 경사 1로 제한한 상한을 넘지 않는다', () => {
+    const profile = makeProfile([[0, -20], [15, 620]]);
+    const walkingSpeedAtMaxSlope = (computeToblerSpeed(1) * 1000) / 3600;
+    const maxDuration = 15 / walkingSpeedAtMaxSlope;
+    const duration = estimateDuration(profile);
+
+    expect(Number.isFinite(duration)).toBe(true);
+    expect(duration).toBeLessThanOrEqual(maxDuration + 1e-9);
+    expect(computeRouteStats(profile).durationSeconds).toBeLessThanOrEqual(maxDuration + 1e-9);
+  });
+
+  it('DEM 결측 구간이 있어도 경사 통계는 원래 값을 유지한다', () => {
+    const stats = computeRouteStats(makeProfile([[0, -20], [15, 620]]));
+
+    expect(stats.maxGrade).toBeCloseTo((640 / 15) * 100, 6);
+    expect(stats.ascent).toBe(640);
+  });
+
   it('표본이 없으면 모두 0이다', () => {
     expect(computeRouteStats([])).toEqual({
       distance: 0,

@@ -25,6 +25,12 @@ export enum MapLayerId {
   TRAIL_CASING = 'trail-casing',
   TRAIL_LINE = 'trail-line',
   TRAIL_HIT = 'trail-hit',
+  /** 동서트레일 (F19): 등산로 선 위, 선택·경로 강조 아래 */
+  EAST_WEST_TRAIL_CASING = 'east-west-trail-casing',
+  EAST_WEST_TRAIL_LINE = 'east-west-trail-line',
+  /** 동서트레일 클릭 판정용 투명 넓은 선 (TRAIL_HIT과 같은 폭) */
+  EAST_WEST_TRAIL_HIT = 'east-west-trail-hit',
+  EAST_WEST_TRAIL_LABEL = 'east-west-trail-label',
   SELECTION_LINE = 'selection-line',
   ROUTE_CASING = 'route-casing',
   ROUTE_GLOW = 'route-glow',

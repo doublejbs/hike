@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useFlythroughController } from '@renderer/map/useFlythroughController';
 import { useBuildingLayerSync } from '@renderer/map/useBuildingLayerSync';
+import { useEastWestTrailLayerSync } from '@renderer/map/useEastWestTrailLayerSync';
 import { useHoverMarker } from '@renderer/map/useHoverMarker';
 import { useLayerControlSync } from '@renderer/map/useLayerControlSync';
 import { useMapInstance } from '@renderer/map/useMapInstance';
@@ -23,6 +24,7 @@ export const MapStageView = () => {
 
   useLayerControlSync(map);
   useNetworkLayerSync(map);
+  useEastWestTrailLayerSync(map);
   usePhotoLayerSync(map);
   useRouteLayerSync(map);
   useSummitMarker(map);

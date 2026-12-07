@@ -2,6 +2,7 @@ import { MOUNTAINS } from '@renderer/data/Mountains';
 import { LoadState } from '@renderer/model/LoadState';
 import { PanelSection } from '@renderer/model/PanelSection';
 import { refreshPlans } from '@renderer/service/PlanService';
+import { useEastWestTrailStore } from '@renderer/state/EastWestTrailStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { useUiStore } from '@renderer/state/UiStore';
 import { DevicePlanImportBannerView } from '@renderer/ui/account/DevicePlanImportBannerView';
@@ -10,6 +11,7 @@ import { PanelHeaderView } from '@renderer/ui/common/PanelHeaderView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { SAVED_PLANS_SECTION_ID } from '@renderer/ui/shell/useGlobalActions';
+import { EastWestTrailSectionsView } from './EastWestTrailSectionsView';
 import { LayerControlView } from './LayerControlView';
 import { MountainListView } from './MountainListView';
 import { MountainSearchView } from './MountainSearchView';
@@ -21,6 +23,10 @@ export const ExplorePanelView = () => {
   const setSectionOpen = useUiStore((state) => state.setSectionOpen);
   // 목록을 읽지 못했으면 개수 배지를 숨긴다 (0개로 보이지 않게)
   const planCount = usePlanStore((state) => (state.listState === LoadState.ERROR ? undefined : state.plans.length));
+  // 불러오기 전·실패면 개수 배지를 숨긴다 (0개로 보이지 않게)
+  const eastWestTrailCount = useEastWestTrailStore((state) =>
+    state.loadState === LoadState.READY ? state.sections.length : undefined,
+  );
   const { favorites, recentMountains, selectedId, handleSelectMountain } = useSavedMountainsState();
 
   const handleRefreshPlans = () => {
@@ -45,6 +51,16 @@ export const ExplorePanelView = () => {
           onToggle={() => handleToggleSection(PanelSection.EXPLORE)}
         >
           <MountainSearchView />
+        </CollapsibleSectionView>
+        <CollapsibleSectionView
+          id="explore-east-west-trail"
+          title="동서트레일"
+          count={eastWestTrailCount}
+          className="section--pinned section--capped"
+          isOpen={openSections[PanelSection.EAST_WEST_TRAIL]}
+          onToggle={() => handleToggleSection(PanelSection.EAST_WEST_TRAIL)}
+        >
+          <EastWestTrailSectionsView />
         </CollapsibleSectionView>
         {/* 즐겨찾기·최근 본 산은 비어 있으면 섹션을 숨긴다 (별 버튼·산 선택으로 채워진다) */}
         {favorites.length > 0 ? (
