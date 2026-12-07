@@ -1,6 +1,8 @@
 /* 모바일 앱 (docs/MobileSpec.md 11.5): 세로 화면, 안전 영역, 터치 대상 44pt 이상, 다크 테마 토큰 재사용 */
 :root {
   --m-touch: 44px;
+  /* 산행 화면 터치 대상 (장갑·걷는 중 — docs/MobileSpec.md 12.6) */
+  --m-touch-lg: 48px;
   --m-tabbar-height: 50px;
   --m-text: 15px;
   --m-text-sm: 13px;
@@ -336,4 +338,398 @@ button.m-row:active {
   color: var(--text-muted);
   font-size: var(--m-text-sm);
   word-break: break-all;
+}
+
+/* 계획 상세: 산행 시작 */
+.m-detail-actions {
+  flex: none;
+  padding: 10px calc(var(--m-safe-right) + var(--m-gutter)) 10px calc(var(--m-safe-left) + var(--m-gutter));
+  border-bottom: var(--hairline);
+  background: var(--bg-deep);
+}
+
+.m-detail-actions__start {
+  width: 100%;
+  min-height: var(--m-touch-lg);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+/* 산행 화면 (docs/MobileSpec.md 12.6): 전체 화면 지도 위에 위·오른쪽·아래 겹침, 터치 대상 48px 이상 */
+.m-hiking {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-deep);
+}
+
+.m-hiking-map,
+.m-hiking-map__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.m-hiking-map__controls {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--m-safe-right) + 12px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform: translateY(-50%);
+}
+
+.m-map-button {
+  min-width: var(--m-touch-lg);
+  min-height: var(--m-touch-lg);
+  padding: 0 12px;
+  border: var(--hairline-strong);
+  border-radius: 24px;
+  background: rgb(28 33 39 / 92%);
+  color: var(--text);
+  font-size: var(--m-text-sm);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+}
+
+.m-map-button[aria-pressed='true'] {
+  border-color: var(--accent-bright);
+  color: var(--accent-soft);
+}
+
+.m-map-button--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.m-map-button:active {
+  opacity: 0.7;
+}
+
+.m-hiking__top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: calc(var(--m-safe-top) + 8px) calc(var(--m-safe-right) + 12px) 0 calc(var(--m-safe-left) + 12px);
+  pointer-events: none;
+}
+
+.m-hiking__top > * {
+  pointer-events: auto;
+}
+
+.m-hiking-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m-hiking-banners:empty {
+  display: none;
+}
+
+.m-hiking-banner {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: var(--m-text);
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: keep-all;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 40%);
+}
+
+.m-hiking-banner--danger {
+  background: var(--danger);
+}
+
+.m-hiking-banner--warning {
+  background: var(--warning);
+}
+
+.m-hiking-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: var(--hairline-strong);
+  border-radius: 8px;
+  background: rgb(28 33 39 / 95%);
+}
+
+.m-hiking-notice__text {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--m-text);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.m-hiking-notice__retry {
+  min-width: 120px;
+  min-height: var(--m-touch-lg);
+  font-size: var(--m-text);
+}
+
+.m-hiking-card {
+  padding: 12px 14px;
+  border: var(--hairline);
+  border-radius: 8px;
+  background: rgb(28 33 39 / 94%);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+.m-hiking-card--status {
+  padding: 14px;
+}
+
+.m-hiking-card__status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--m-text);
+}
+
+.m-hiking-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.m-hiking-card__percent {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.m-hiking-card__bar {
+  height: 6px;
+  margin: 6px 0 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--raised-hover);
+}
+
+.m-hiking-card__bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent-bright);
+}
+
+.m-hiking-card__stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.m-hiking-card__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.m-hiking-card__label {
+  color: var(--text-faint);
+  font-size: var(--m-text-sm);
+}
+
+.m-hiking-card__label--alert,
+.m-hiking-card__value--alert {
+  color: var(--warning-bright);
+}
+
+.m-hiking-card__value {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--m-text-lg);
+  font-weight: 600;
+}
+
+.m-hiking-footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px calc(var(--m-safe-right) + 12px) calc(var(--m-safe-bottom) + 10px)
+    calc(var(--m-safe-left) + 12px);
+  background: linear-gradient(to top, rgb(12 14 17 / 85%), rgb(12 14 17 / 0%));
+}
+
+.m-hiking-footer__button {
+  min-height: var(--m-touch-lg);
+  border: var(--hairline-strong);
+  border-radius: 24px;
+  background: rgb(28 33 39 / 95%);
+  color: var(--text);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-hiking-footer__button--end {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+.m-hiking-footer__button:active {
+  opacity: 0.7;
+}
+
+/* 내 위치 점 + 진행 방향 쐐기 (MapLibre Marker, map 기준 회전 — 위쪽이 진행 방향) */
+.m-location-marker {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+}
+
+.m-location-marker__dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  box-shadow: 0 0 6px rgb(0 0 0 / 50%);
+}
+
+.m-location-marker__heading {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  margin-left: -9px;
+  border-right: 9px solid transparent;
+  border-bottom: 16px solid var(--accent-bright);
+  border-left: 9px solid transparent;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 60%));
+}
+
+.m-location-marker--no-heading .m-location-marker__heading {
+  display: none;
+}
+
+/* 확인 창·설정 시트 */
+.m-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--m-safe-top) + 16px) calc(var(--m-safe-right) + 16px) calc(var(--m-safe-bottom) + 16px)
+    calc(var(--m-safe-left) + 16px);
+  background: var(--backdrop);
+}
+
+.m-overlay--sheet {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.m-dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: 20px;
+  border: var(--hairline-strong);
+  border-radius: 12px;
+  background: var(--overlay);
+}
+
+.m-dialog__title,
+.m-sheet__title {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: var(--m-text-lg);
+  font-weight: 600;
+}
+
+.m-dialog__text,
+.m-sheet__text {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  font-size: var(--m-text);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.m-dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.m-dialog__button,
+.m-sheet__close {
+  min-height: var(--m-touch-lg);
+  border: var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-dialog__button--danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+.m-sheet {
+  width: 100%;
+  padding: 20px calc(var(--m-safe-right) + 16px) calc(var(--m-safe-bottom) + 16px)
+    calc(var(--m-safe-left) + 16px);
+  border-top: var(--hairline-strong);
+  border-radius: 12px 12px 0 0;
+  background: var(--overlay);
+}
+
+.m-sheet__options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.m-sheet__option {
+  min-height: var(--m-touch-lg);
+  border: var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-sheet__option--selected {
+  border-color: var(--accent-bright);
+  background: var(--accent-tint-strong);
+  color: var(--accent-soft);
+}
+
+.m-sheet__close {
+  width: 100%;
+}
+
+/* 산행 화면: 지도 출처 표기가 하단 버튼에 가리지 않게 올린다 */
+.m-hiking .maplibregl-ctrl-bottom-left,
+.m-hiking .maplibregl-ctrl-bottom-right {
+  bottom: calc(var(--m-safe-bottom) + var(--m-touch-lg) + 24px);
 }

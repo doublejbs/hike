@@ -647,6 +647,7 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 src/
   shared/                     # main·renderer·web·mobile 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
+                              #   산행 모드(모바일 M1): LocationFix, RouteProgress, OffRouteState(enum), SunsetRiskLevel(enum)
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
                               #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
     ipc/IpcChannel.ts         # IPC 채널 enum
@@ -662,6 +663,9 @@ src/
       sun/DaylightPlanner.ts
       mountain/MountainCatalog.ts, MountainListLimit.ts   # 산 목록 합치기·검색·형식 검사, 목록 그리기 한도 (F18)
       eastwesttrail/EastWestTrail.ts   # 동서트레일 데이터 타입·형식 검사·제목/경로 문구·임시 산 id (F19)
+      field/LocationFilter.ts, RouteProgressCalculator.ts, OffRouteDetector.ts, SunsetRisk.ts
+                              # 산행 모드(모바일 M1): 위치 거르기(튄 채택 점 뒤 기준점 다시 잡기 포함), 경로 진행률·남은 값(누적 합 색인), 경로 이탈 상태 기계,
+                              #   일몰 위험 등급 (MobileSpec §12.2–12.5)
     port/                     # HttpPort, HttpMethod, CachePort, PlanRepository, ClockPort, SystemClock
     service/                  # 공용 데이터 서비스: HikeDataGateway(입력 검증 + 서비스 조립), OverpassService(미러 헤징),
                               #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,

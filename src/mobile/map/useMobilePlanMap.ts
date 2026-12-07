@@ -1,35 +1,8 @@
 import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
-import type { GeoJSONSource } from 'maplibre-gl';
-import { Map as MaplibreMap } from 'maplibre-gl';
+import type { Map as MaplibreMap } from 'maplibre-gl';
 import type { ElevatedPoint } from '@shared/model/GeoPoint';
-import { buildLineCollection } from '@renderer/map/FeatureBuilders';
-import { DEM_ATTRIBUTION } from '@renderer/map/MapStyle';
-import { MapSourceId } from '@renderer/map/MapSourceId';
-import { configureMapWorker } from '@renderer/map/MapWorker';
-import { computePathBounds } from '@mobile/util/MobilePlanDetail';
-import { createMobileMapStyle } from './MobileMapStyle';
-
-/** 경로가 없을 때 보이는 한반도 전체 시점 (데스크탑 초기 시점과 같은 중심) */
-const FALLBACK_CENTER: [number, number] = [127.75, 36.2];
-const FALLBACK_ZOOM = 6.3;
-/** 경로 맞춤 여백 (px) */
-const FIT_PADDING = 40;
-/** 짧은 경로에서 너무 가까이 들어가지 않게 한다 (데스크탑 fitToPath와 같은 상한) */
-const FIT_MAX_ZOOM = 15;
-const LOCAL_IDEOGRAPH_FONT =
-  "'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
-
-/** 경로 선을 바꾸고 경로 전체가 보이게 맞춘다 (스타일을 불러온 뒤에만 호출) */
-const showRoute = (map: MaplibreMap, path: ElevatedPoint[]): void => {
-  map.getSource<GeoJSONSource>(MapSourceId.ROUTE)?.setData(buildLineCollection(path));
-
-  const bounds = computePathBounds(path);
-
-  if (bounds) {
-    map.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, duration: 0 });
-  }
-};
+import { createMobileMap, showMobileRoute } from './MobileMapSetup';
 
 /**
  * 계획 상세 지도.
@@ -58,35 +31,14 @@ export const useMobilePlanMap = (
       return undefined;
     }
 
-    configureMapWorker();
-
-    const bounds = computePathBounds(pathRef.current);
-    const map = new MaplibreMap({
-      container,
-      style: createMobileMapStyle(),
-      ...(bounds
-        ? { bounds, fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM } }
-        : { center: FALLBACK_CENTER, zoom: FALLBACK_ZOOM }),
-      pitch: 0,
-      maxPitch: 0,
-      dragRotate: false,
-      pitchWithRotate: false,
-      touchPitch: false,
-      // 음영기복이 지형 타일(DEM)을 쓰므로 그 출처를 함께 표기한다
-      attributionControl: { compact: true, customAttribution: DEM_ATTRIBUTION },
-      localIdeographFontFamily: LOCAL_IDEOGRAPH_FONT,
-    });
+    const map = createMobileMap(container, pathRef.current);
 
     mapRef.current = map;
     isLoadedRef.current = false;
 
-    // 두 손가락 확대·이동은 두고 회전만 막는다
-    map.touchZoomRotate.disableRotation();
-    map.keyboard.disableRotation();
-
     map.on('load', () => {
       isLoadedRef.current = true;
-      showRoute(map, pathRef.current);
+      showMobileRoute(map, pathRef.current, true);
     });
 
     return () => {
@@ -104,6 +56,6 @@ export const useMobilePlanMap = (
       return;
     }
 
-    showRoute(map, pathRef.current);
+    showMobileRoute(map, pathRef.current, true);
   }, [routeKey]);
 };

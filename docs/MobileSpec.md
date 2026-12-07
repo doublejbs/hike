@@ -137,25 +137,37 @@ src/
     MobileHikeApi.ts          # HikeApi 구현 — HTTP·캐시·저장소는 웹 어댑터(BrowserStorage) 재사용, GPX·외부 링크·로그인만 모바일 구현
     MobileHikeApiParts.ts     # 읽기 전용 결제·미지원 GPX·공개 웹 주소(VITE_PUBLIC_SITE_URL) 링크
     DeepLinkOAuthAdapter.ts   # 로그인 시트(Browser.open) + 딥링크 콜백
-    map/                      # MobileMapStyle(2D 스타일), useMobilePlanMap(계획 상세 지도)
-    model/                    # MobileTab, MobileTabItem, MobilePlanListStatus
+    LocationAdapter.ts        # @capacitor/geolocation → LocationPort (권한 결과·오류 종류만 넘김, Position → LocationFix)
+    HapticsAdapter.ts         # @capacitor/haptics → HapticsPort (경고 진동)
+    KeepAwakeAdapter.ts       # @capacitor-community/keep-awake → KeepAwakePort
+    HikingDeviceAdapter.ts    # 산행 화면용 실제 기기 기능 묶음 (셸이 한 번 만들어 주입)
+    port/                     # 플랫폼 타입 없는 기기 기능 포트: LocationPort, HapticsPort, KeepAwakePort, HikingDevicePorts
+    map/                      # MobileMapStyle(2D 스타일), MobileMapSetup(2D 지도 생성·경로 선 공용),
+                              #   useMobilePlanMap(계획 상세 지도), useMobileHikingMap(산행 지도 — 내 위치·정확도 원·따라가기·회전)
+    model/                    # MobileTab, MobileTabItem, MobilePlanListStatus, HikingOverlay, HikingLocationStatus,
+                              #   HikingBannerTone, HikingBannerKind, LocationPermissionResult, LocationWatchErrorKind,
+                              #   MobileBackAction, MobileMapSourceId, MobileMapLayerId
     util/                     # 순수 함수: MobilePlanSummary(목록 행), MobilePlanDetail(상세 통계·경계), MobileRouteStats(경로 통계 공용),
-                              #   MobilePlanListState, MobileSubscriptionLabel
+                              #   MobilePlanListState, MobileSubscriptionLabel,
+                              #   HikingSession(점 반영·주기 이탈 판정·진행 방향), HikingDisplay(진행 카드·배너·위치 안내 문구),
+                              #   HikingMapGeometry(정확도 원), LocationFixMapping(플러그인 위치 → LocationFix),
+                              #   LocationPermissionMapping(플러그인 권한 상태 → LocationPermissionResult),
+                              #   OffRouteThresholdStorage(이탈 기준 기기 저장), MobileBackNavigation(Android 뒤로 버튼 판단)
     ui/                       # 모바일 화면 (*View.tsx + use*State.ts)
-      plans/                  # 계획 탭·목록(MobilePlanListView)·상세·지도
+      plans/                  # 계획 탭·목록(MobilePlanListView)·상세("산행 시작")·지도
+      hiking/                 # 산행 화면(전체 화면 지도·진행 카드·배너·종료 확인·이탈 기준 시트), useHikingSessionState(세션)
       settings/               # 설정 탭과 묶음 뷰(계정·구독·데이터 출처·정책·앱 정보)
-      shell/                  # 셸(탭 내용 + 하단 탭 + 토스트)
+      shell/                  # 셸(탭 내용 + 하단 탭 + 토스트, 산행 중 전체 화면), useMobileBackButton(Android 뒤로 버튼)
     # 이후 단계에서 더한다 (예정)
     ShareFileAdapter.ts       # GPX 내보내기(공유 시트)·가져오기(파일 선택) — M3
-    LocationAdapter.ts        # 위치 플러그인 → LocationPort
     OfflinePackStore.ts       # 타일 파일·SQLite 저장, addProtocol 연결
     TrackStore.ts             # 기록 로컬 저장
   shared/
-    port/LocationPort.ts, OfflinePackPort.ts, TrackRepository.ts
+    port/OfflinePackPort.ts, TrackRepository.ts   # (예정) 위치 포트는 모바일 전용이라 src/mobile/port에 둔다
     domain/field/             # 순수 로직 (테스트 대상)
-      RouteProgress.ts        # 경로 투영·진행률·남은 거리/오르막
+      RouteProgressCalculator.ts  # 경로 투영·진행률·남은 거리/오르막
       OffRouteDetector.ts     # 이탈 판정(거리·지속 시간·해제)
-      LocationFilter.ts       # 정확도·속도 기반 점 거르기
+      LocationFilter.ts       # 정확도·속도 기반 점 거르기, 튄 채택 점 뒤 기준점 다시 잡기 판정
       TrackStats.ts           # 기록 통계(거리·시간·이동/정지 시간·오르막)
       OfflinePackPlanner.ts   # 경로 버퍼 → 타일 목록·예상 용량·줌 조정
       SunsetRisk.ts           # 예상 도착 vs 일몰 판정
@@ -239,7 +251,7 @@ src/
 - `AuthService`: redirect URL이 데스크탑 루프백 **또는 모바일 딥링크**이면 "앱으로 돌아오는 로그인"으로 본다 — 흐름 id를 sessionStorage에 남기지 않고, 진행 안내는 "브라우저에서 로그인을 마치면 자동으로 돌아옵니다."
 - M0의 알려진 제한:
   - 콜드 스타트 딥링크(로그인 중 앱이 종료된 뒤 콜백으로 다시 열림)는 처리하지 않는다 — 다시 로그인한다.
-  - Android 하드웨어 뒤로 버튼은 아직 처리하지 않는다(M1).
+  - ~~Android 하드웨어 뒤로 버튼은 아직 처리하지 않는다(M1).~~ → M1에서 처리: 산행 화면은 열린 창을 닫거나 "산행 종료" 확인을 띄우고(앱을 끝내지 않음), 계획 상세 → 목록, 설정 탭 → 계획 탭, 계획 목록 → 앱 종료(`App.exitApp`).
   - `VITE_AUTH_PROVIDERS`에 `apple`을 넣으면 데스크탑·웹 로그인 화면에도 Apple 버튼이 보인다.
 - 공급자: `AuthProvider`에 `apple` 추가(`VITE_AUTH_PROVIDERS` 허용값, 라벨 "Apple"). 실제 사용은 Supabase Apple 공급자 설정 후.
 
@@ -267,3 +279,75 @@ src/
 - `npm run typecheck`, `npm run lint`, `npm test`, `npm run build:web`, `npm run build:mobile`, `npx cap sync` 통과.
 - iOS 시뮬레이터에서 앱 실행 → 로그인 화면 → (Supabase에 redirect URL 등록 후) 로그인 → 계획 목록 → 상세 지도. 등록 전이면 로그인 화면까지 확인.
 - Android는 `cap sync` 후 Gradle 빌드(`assembleDebug`) 통과까지. 실제 기기 확인은 사용자 기기로.
+
+## 12. M1 상세 스펙 — 산행 모드(온라인·화면 켜짐)
+
+목표: 계획 상세에서 "산행 시작"을 누르면, 내 위치가 계획 경로의 어디쯤인지와 남은 거리·오르막·예상 도착을 보여 주고, 경로를 벗어나거나 일몰 전에 못 내려올 것 같으면 알려 준다. 화면이 켜져 있는 동안만 동작한다(백그라운드 위치·기록은 M3, 오프라인은 M2). 음성 안내·갈림길 안내·경로 재탐색은 하지 않는다(2026-12-07 결정).
+
+### 12.1 플러그인·권한
+
+- `@capacitor/geolocation`(앞화면 위치 감시), `@capacitor/haptics`(진동), `@capacitor-community/keep-awake`(산행 모드 동안 화면 꺼짐 방지). Capacitor 8과 맞는 버전.
+- iOS `Info.plist`: `NSLocationWhenInUseUsageDescription` = "산행 중 내 위치를 계획 경로 위에 표시하고, 경로를 벗어나면 알려 드리기 위해 위치를 사용합니다." (항상 허용은 M3에서)
+- Android: `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`(백그라운드 위치 권한은 M3).
+- 권한은 "산행 시작"을 누를 때 요청한다. 결과(`LocationPermissionResult`)에 따라 산행 화면에 안내와 다시 시도 버튼을 보여 주고, 지도·경로는 그대로 보인다.
+  - `GRANTED`(정확한 위치 허용): 연속 감시를 시작한다.
+  - `DENIED`: "위치 권한이 없어 현재 위치를 표시할 수 없습니다. 설정에서 위치 접근을 허용해 주세요."
+  - `APPROXIMATE_ONLY`(Android에서 대략적 위치만 허용 — `location`은 허용이 아니고 `coarseLocation`만 허용): "정확한 위치를 허용해야 경로 진행을 계산할 수 있습니다. 설정에서 정확한 위치를 켜 주세요." 대략적 위치로는 진행률·이탈을 판정하지 않는다.
+  - `UNAVAILABLE`(기기의 위치 서비스가 꺼져 권한 요청 자체가 실패): 감시 실패(`FAILED`)와 같이 "위치를 가져오지 못했습니다. 기기의 위치 서비스가 켜져 있는지 확인한 뒤 다시 시도해 주세요."
+- 위치 감시: 높은 정확도(`enableHighAccuracy`), 캐시 위치 쓰지 않음(`maximumAge: 0`), 최대 대기 없이(`timeout` 없음) 연속 감시(watchPosition). Android 갱신 간격 `interval` 2초, `minimumUpdateInterval` 1초(걷는 속도에 충분하고 배터리를 덜 쓴다). 산행 화면을 나가면 감시·화면 켜짐 유지를 모두 끈다.
+- 어댑터는 권한 결과·감시 오류를 종류(`LocationPermissionResult`, `LocationWatchErrorKind`)로만 넘기고, 화면 문구는 `HikingDisplay`가 정한다.
+
+### 12.2 위치 거르기 (`LocationFilter`, 순수 함수)
+
+- 수평 정확도(accuracy)가 50 m를 넘는 점은 진행률·이탈 판정에 쓰지 않는다(화면의 내 위치 점은 정확도 원과 함께 표시).
+- 직전 채택 점 대비 속도가 초속 10 m(36 km/h)를 넘으면 튀는 점으로 보고 버린다. 시각이 같거나 뒤로 간 점도 버린다.
+- 첫 점은 정확도만 보고 채택한다.
+- 기준점 다시 잡기: 채택 점이 튄 점이면 뒤따르는 정상 점이 모두 속도로 버려진다. 정확도는 통과했지만 버려진 점을 연속으로 모아 두고(정확도에서 버려진 점은 넣지도 끊지도 않는다), 이웃한 두 점마다 시각이 늘고, 간격이 **30초 이하**(`ANCHOR_RESET_MAX_GAP_MS = 30_000`)이고, 속도가 초속 10 m 이하인 점이 **연속 3개**(`ANCHOR_RESET_CONSECUTIVE_FIXES = 3`) 모이면 마지막 점을 새 채택 점으로 삼고 후보를 비운다. 후보끼리 맞지 않으면(시각 역행·간격 30초 초과·속도 초과) 그 점부터 다시 센다. 정상 채택이 일어나도 후보를 비운다. 다시 잡은 점의 진행률도 직전 진행 거리를 넘겨 계산한다(12.3의 −200 m ~ +1,000 m 우선 범위 — 왕복 경로에서 반대편 구간으로 건너뛰지 않게). 정말 멀리 튄 경우는 "범위 밖 최단 거리가 30 m 이상 가까우면 범위 밖" 규칙이 처리한다.
+
+### 12.3 경로 진행률 (`RouteProgressCalculator`, 순수 함수)
+
+- 입력: 계획 경로(고도 포함 `path`), 채택한 위치, 직전 진행 거리(m, 처음은 null).
+- 경로를 누적 거리로 나눠 두고, 위치를 각 구간에 투영(`projectOntoSegment`)해 가장 가까운 구간을 찾는다. 직전 진행 거리가 있으면 **직전 진행 거리 −200 m ~ +1,000 m 범위의 구간을 우선**하고, 그 안의 최단 거리가 범위 밖 최단 거리보다 30 m 이상 멀 때만 범위 밖 구간을 택한다(왕복·겹치는 길에서 뒤로 건너뛰지 않게).
+- 출력: 경로상 진행 거리(m), 경로까지 거리(m), 진행률(0–1), 남은 거리, 남은 누적 상승·하강(진행 지점 이후 프로파일로 계산), 남은 예상 시간(기존 `estimateDuration`에 진행 지점 이후 프로파일), 도착 예상 시각(현재 시각 + 남은 시간).
+- 경로가 2점 미만이면 진행률을 계산하지 않는다(null).
+
+### 12.4 경로 이탈 (`OffRouteDetector`, 순수 상태 기계)
+
+- 상태: 경로 위 / 이탈 의심 / 이탈.
+- 경로까지 거리가 기준(기본 50 m) 이상인 채택 점이 처음 오면 의심 시작 시각을 기록하고, 30초 이상 계속 기준 이상이면 **이탈**로 바꾼다(이 전환에서만 알림 1회).
+- 이탈 상태에서 경로까지 거리가 기준의 0.6배(기본 30 m) 이하로 돌아오면 경로 위로 해제한다(경계에서 깜빡이지 않게 히스테리시스).
+- 주기 판정: 새 점이 오지 않아도 5초마다 도착 예상 시각을 `지금 + 남은 예상 시간`으로 다시 계산하고(일몰 판정이 멈춘 시각에 묶이지 않게), 마지막 채택 점의 경로까지 거리로 이탈 지속 시간을 센다.
+- 오래된 점: 마지막 채택 점을 **받은 지**(GPS 측정 시각이 아니라 점을 받은 기기 시각 `acceptedAtMs` 기준 — 두 시계는 어긋날 수 있다) **60초**(`STALE_FIX_MS = 60_000`)가 넘으면 주기 판정은 이탈 시간 세기만 건너뛴다(이탈로 넘어가지 않음 — 신호가 끊긴 동안 옛 위치로 이탈을 선언하지 않는다). 도착 예상 재계산은 계속한다. 이때 화면에 "위치 신호가 약합니다 · 마지막 위치 N분 전" 안내를 보인다(N은 같은 기기 시각 기준 경과 분, 내림, 최소 1).
+- 이탈 의심 중에 신호가 끊겼다가 돌아오면, 끊긴 동안의 시간도 의심 시작 시각부터의 30초에 들어간다(의심 시작 시각을 다시 잡지 않는다 — 돌아온 첫 점이 여전히 기준 밖이면 바로 이탈일 수 있다).
+- 기준은 30·50·100 m 중 고를 수 있다(산행 화면의 설정 시트, 기기에 저장 — 계정 설정과 별개).
+- 알림: 진동(Haptics `notification` 경고) 1회 + 화면 위쪽 빨간 배너 "경로에서 벗어났습니다 · 경로까지 N m". 배너는 해제될 때까지 유지. 로컬 알림은 앱이 앞에 있는 M1에서는 쓰지 않는다(M3에서 백그라운드와 함께).
+
+### 12.5 일몰 위험 (`SunsetRisk`, 순수 함수)
+
+- 기존 `DaylightPlanner`(suncalc)로 현재 위치·날짜의 일몰 시각을 구해, 도착 예상 시각이 **일몰 30분 전 이후**이면 경고("일몰 전에 내려오기 어려울 수 있습니다 · 일몰 HH:mm"), 일몰 이후면 위험 등급으로 더 강하게 표시. 이미 일몰이 지났으면 "일몰이 지났습니다 · 헤드랜턴을 준비하세요".
+- 진행률이 없으면(위치 없음) 계획 출발 시각 기준 계산을 보여 주지 않고 판정하지 않는다.
+
+### 12.6 산행 화면
+
+- 계획 상세에 "산행 시작" 버튼. 누르면 전체 화면 산행 화면(탭 바 숨김)으로 바뀐다. 상세의 지도와 별도로 산행 화면이 자기 지도를 만든다(상세 지도는 내려감).
+- 지도: 2D, 계획 경로 선, 내 위치 점(진행 방향 표시 — heading이 있으면 사용, 없으면 최근 두 채택 점의 방위), 정확도 원. "따라가기" 켜면 내 위치를 중심에 두고, 지도를 손으로 움직이면 따라가기가 꺼지고 "내 위치" 버튼이 나타난다. 북쪽 고정/진행 방향 회전 전환 버튼.
+- 상단 진행 카드: 진행률(%)과 막대, 남은 거리, 남은 오르막, 도착 예상 시각, 일몰까지 남은 시간(또는 일몰 경고). 위치를 아직 못 받았으면 "위치를 찾는 중…".
+- 이탈 배너(12.4), 일몰 경고(12.5)는 진행 카드 위에 겹쳐 보인다. 배너는 종류(`HikingBannerKind`)로 구분하고, 화면 낭독기에는 `role="status"`·`aria-live="polite"`로 알린다(거리 문구가 바뀔 때마다 끼어들지 않게).
+- 하단: "산행 종료" 버튼(확인 후 상세로 돌아감), 이탈 기준 설정 버튼. 터치 대상 48pt 이상.
+- 산행 중에는 화면 꺼짐 방지를 켠다. Android 하드웨어 뒤로 버튼은 산행 화면에서 "산행 종료" 확인을 띄우고, 상세 화면에서는 목록으로 돌아간다(M0 제약 해소).
+- 상태는 화면 메모리에만 둔다(앱을 다시 시작하면 산행 모드도 끝남 — 기록·복구는 M3).
+
+### 12.7 M1 테스트
+
+- `LocationFilter`: 정확도 초과 버림, 비현실적 속도 버림, 시각 역행 버림, 첫 점 채택, 서로 맞는 연속 3점으로 기준점 다시 잡기.
+- `RouteProgressCalculator`: 직선·꺾인 경로의 진행 거리·남은 거리·남은 오르막, 경로 밖 위치의 경로까지 거리, 왕복 경로에서 직전 진행 근처를 우선, 크게 떨어진 경우 범위 밖 선택, 경로 2점 미만 null, 끝을 지나면 진행률 1.
+- `OffRouteDetector`: 30초 미만 이탈은 의심만, 30초 이상 이탈 전환 1회, 히스테리시스 해제, 기준 변경.
+- `SunsetRisk`: 여유 충분·30분 미만·일몰 후 도착·이미 일몰 지남.
+- 화면 상태 순수 매핑(진행 카드 문구·배너 문구·위치 안내)과 이탈 기준 저장값 파싱.
+- 산행 세션: 기준점 다시 잡기(후보 간격 30초 초과 시 다시 세기, 왕복 경로의 돌아오는 구간 유지), 주기 판정의 도착 예상 재계산·60초 넘은 점에서 이탈 시간 세기 건너뜀(기기 수신 시각 기준). 권한 상태 매핑, 플러그인 위치 매핑(heading -1·범위 밖·숫자 아님), 정확도 원, Android 뒤로 버튼 판단의 모든 분기.
+
+### 12.8 M1 확인
+
+- `npm run typecheck`, `npm run lint`, `npm test`, `npm run build:mobile`, `npx cap sync`, iOS 시뮬레이터 빌드, Android `assembleDebug`.
+- iOS 시뮬레이터에서 위치를 계획 경로 위 지점으로 지정 → 진행 카드 값, 경로 밖 지점으로 바꿔 30초 후 이탈 배너, 다시 경로로 오면 해제. 권한 거부 시 안내.
+- 실제 걷기 확인은 사용자 기기로.

@@ -5,10 +5,12 @@ import { useMobilePlanDetailState } from './useMobilePlanDetailState';
 interface Props {
   plan: RoutePlan;
   onBack: () => void;
+  /** "산행 시작" — 위치 권한은 산행 화면이 요청한다 */
+  onStartHike: () => void;
 }
 
-/** 계획 상세: 뒤로·이름, 통계(거리·오르막·내리막·예상 시간, 출발 일시 기준 도착), 경로 지도 */
-export const MobilePlanDetailView = ({ plan, onBack }: Props) => {
+/** 계획 상세: 뒤로·이름, 통계(거리·오르막·내리막·예상 시간, 출발 일시 기준 도착), "산행 시작", 경로 지도 */
+export const MobilePlanDetailView = ({ plan, onBack, onStartHike }: Props) => {
   const { summary, routeKey } = useMobilePlanDetailState(plan);
 
   return (
@@ -47,6 +49,11 @@ export const MobilePlanDetailView = ({ plan, onBack }: Props) => {
           <dd className="m-stats__value num">{summary.arrivalText}</dd>
         </div>
       </dl>
+      <div className="m-detail-actions">
+        <button type="button" className="btn btn--primary m-detail-actions__start" onClick={onStartHike}>
+          산행 시작
+        </button>
+      </div>
       <MobilePlanMapView path={plan.path} routeKey={routeKey} />
     </section>
   );

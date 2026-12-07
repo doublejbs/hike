@@ -40,7 +40,7 @@ interface SolarDay {
  * suncalc 버전에 따라 getTimes가 넘긴 시각의 UTC 날짜나 가까운 남중을 기준으로 계산하므로,
  * 산행일의 정오를 넘겨 동아시아 경도에서도 같은 날의 일출·일몰을 얻도록 고정한다.
  */
-const getLocalSolarNoon = (departure: Date, lng: number, dayOffset: number): Date => {
+export const getLocalSolarNoon = (departure: Date, lng: number, dayOffset: number): Date => {
   const offsetMs = (lng / DEGREES_PER_HOUR) * HOUR_MS;
   const localMs = departure.getTime() + offsetMs;
   const localMidnightMs = (Math.floor(localMs / DAY_MS) + dayOffset) * DAY_MS;
