@@ -1,6 +1,6 @@
 # RIDGELINE 모바일 — 산행 동반 앱 기획
 
-> 상태: M0·M1 구현 (2026-12-07). 걸은 길 기록은 하지 않기로 결정(1절) — M3는 계획 GPX 내보내기로 축소.
+> 상태: M0·M1 구현, M3 진행 중 (2026-12-07). 걸은 길 기록은 하지 않기로 결정(1절) — M3는 계획 GPX 내보내기로 축소.
 > 데스크탑·웹 스펙은 `docs/Spec.md`. 이 문서의 M번호는 모바일 단계, F번호는 기존 기능을 가리킨다.
 
 ## 1. 목표
@@ -105,7 +105,7 @@ React Native 대신 **기존 웹 앱 코드를 Capacitor로 감싸** iOS·Androi
 ### 5.4 GPX 내보내기
 
 - 계획 상세에서 "GPX 내보내기"를 누르면 계획 경로를 GPX 1.1 파일로 만들어 공유 시트(`@capacitor/share` + 파일 저장 `@capacitor/filesystem`)로 내보낸다. 파일 이름은 계획 이름 기반.
-- 내용: 경로는 `<trk>`(점마다 위도·경도·고도), 경유점은 `<wpt>`(이름). 데스크탑·웹에 GPX 내보내기가 있으면 같은 생성 코드를 공용(`src/shared`)으로 옮겨 쓴다.
+- 내용: 경로는 `<trk>`(점마다 위도·경도·고도), 경유점은 `<wpt>`(계획 경유점에 이름이 없어 이름 없음). 데스크탑·웹에 GPX 내보내기가 있으면 같은 생성 코드를 공용(`src/shared`)으로 옮겨 쓴다.
 - 오프라인에서도 동작한다(계획 데이터가 기기에 있으면).
 - 걸은 길 기록은 하지 않으므로 기록 GPX는 없다.
 
@@ -136,7 +136,7 @@ src/
     MobileRenderer.tsx        # 시작: MobileHikeApi 주입 후 MobileAppRoot(스타일·MobileApp) 마운트
     MobileAppRoot.tsx, MobileApp.tsx   # 앱 게이트(설정 안내 → 확인 중 → 로그인 → MobileShellView)
     MobileHikeApi.ts          # HikeApi 구현 — HTTP·캐시·저장소는 웹 어댑터(BrowserStorage) 재사용, GPX·외부 링크·로그인만 모바일 구현
-    MobileHikeApiParts.ts     # 읽기 전용 결제·미지원 GPX·공개 웹 주소(VITE_PUBLIC_SITE_URL) 링크
+    MobileHikeApiParts.ts     # 읽기 전용 결제·GPX 내보내기(공유 시트)·공개 웹 주소(VITE_PUBLIC_SITE_URL) 링크
     DeepLinkOAuthAdapter.ts   # 로그인 시트(Browser.open) + 딥링크 콜백
     LocationAdapter.ts        # @capacitor/geolocation → LocationPort (권한 결과·오류 종류만 넘김, Position → LocationFix)
     HapticsAdapter.ts         # @capacitor/haptics → HapticsPort (경고 진동)
@@ -368,3 +368,43 @@ src/
   - 경로가 진행률 계산 불가(2점 미만)이면 그래프를 숨긴다.
 - **순수 함수** (`src/mobile/util/HikingElevationChart.ts`): 경로 프로파일(누적 거리·고도)과 진행 거리, 폭·높이를 받아 SVG 경로 문자열(지나온 영역·남은 영역), 현재 위치 x·y, 최소·최고 고도를 돌려준다. 고도 범위가 0이면(평지) 가운데 선으로 그린다. 꼭짓점이 많으면 폭 픽셀 수 정도로 간추린다.
 - **테스트**: `RouteProgress.elevation` 보간(구간 중간·양 끝), 이탈 중 GPS 고도 대체·"GPS" 표시·없으면 "—", 그래프 함수(지나온/남은 영역 분할 지점, 평지, 진행 0과 끝, 간추리기).
+
+## 13. M3 상세 스펙 — 계획 GPX 내보내기
+
+목표: 계획 상세에서 "GPX 내보내기"를 누르면 계획 경로를 GPX 파일로 만들어 OS 공유 시트로 넘긴다. 파일은 기기 안에서만 만들고 서버로 보내지 않는다. 오프라인에서도 된다.
+
+### 13.1 플러그인
+- `@capacitor/filesystem`(캐시 폴더에 파일 쓰기), `@capacitor/share`(공유 시트). 둘 다 Capacitor 8 버전. 추가 권한·Info.plist 항목은 없다(캐시 폴더만 쓴다).
+
+### 13.2 파일 만들기 (공용 코드 재사용)
+- 내용은 데스크탑·웹과 같은 `serializeGpx(plan)`(GPX 1.1, `<trk>`의 점마다 위도·경도·고도, 경유점은 `<wpt>`). 계획 경유점에는 이름이 없으므로 `<wpt>`에도 이름을 넣지 않는다(공용 코드를 바꾸지 않는다).
+- 파일 이름은 `buildGpxFileName(plan.name)`(`<계획 이름>.gpx`, 쓸 수 없는 문자는 `_`).
+- 내보내기 전에 `validateRoutePlan(plan)`으로 검증한다(웹과 같음).
+
+### 13.3 공유 (`ShareFilePort` / `ShareFileAdapter`)
+- 포트 `src/mobile/port/ShareFilePort.ts`: `shareTextFile({ fileName, content, dialogTitle }) → Promise<ShareFileResult>` (플러그인이 MIME을 받지 않아 확장자로 판단한다).
+- 결과 enum `src/mobile/model/ShareFileResult.ts`: `SHARED`, `CANCELLED`.
+- 어댑터 `src/mobile/ShareFileAdapter.ts`: `Filesystem.writeFile`(Cache 폴더, `gpx-export/<파일 이름>`, UTF-8, recursive)로 쓰고 돌려받은 uri로 `Share.share({ files: [uri], dialogTitle })`를 연다. 쓰기 전에 이전 내보내기 폴더를 지워 파일이 쌓이지 않게 한다.
+- 사용자가 공유 시트를 닫으면 플러그인이 "Share canceled" 오류로 reject 한다 → `CANCELLED`. 판정은 순수 함수 `isShareCancelledError`(`src/mobile/util/ShareCancel.ts`)로 한다. 그 밖의 오류는 그대로 던진다.
+
+### 13.4 HikeApi 연결
+- `MobileHikeApiParts.createMobileGpxApi(sharePort)`가 `exportGpx`·`importGpx`를 만든다.
+  - `exportGpx(plan)`: 검증 → GPX 생성 → 공유. `SHARED`면 파일 이름, `CANCELLED`면 `null`을 돌려준다(데스크탑 저장 대화상자 취소와 같은 의미).
+  - `importGpx`: 계속 지원하지 않는다 — "모바일 앱에서는 GPX 가져오기를 지원하지 않습니다."로 reject.
+- 기존 `createMobileUnsupportedGpxApi`는 없앤다.
+
+### 13.5 화면
+- 계획 상세의 "산행 시작" 옆에 보조 버튼 "GPX 내보내기"를 둔다.
+- 누르는 동안(공유 시트가 열려 있는 동안) 버튼을 비활성화하고 "내보내는 중…"으로 바꾼다. 두 번 눌러도 한 번만 실행한다.
+- 결과 알림(기존 토스트): 공유 완료 → "GPX를 내보냈습니다." / 취소 → 알림 없음 / 실패 → 오류 메시지(없으면 "GPX를 내보내지 못했습니다.").
+- 무료/Plus: 미결정 2의 권장대로 모바일에서는 막지 않는다(데스크탑은 Plus 전용 그대로).
+
+### 13.6 M3 테스트
+- `exportGpx`: 공유 포트에 `serializeGpx` 결과·파일 이름이 넘어가는지, `SHARED` → 파일 이름, `CANCELLED` → null, 포트 오류는 그대로 reject, 잘못된 계획은 공유 전에 reject.
+- `importGpx`: 한글 안내로 reject.
+- `isShareCancelledError`: "Share canceled"(대소문자·cancelled 철자 포함) → true, 다른 오류·문자열 아닌 값 → false.
+- 계획 상세 내보내기 상태(순수 로직으로 분리): 완료·취소·실패 메시지, 진행 중 중복 실행 막기.
+
+### 13.7 M3 확인
+- iOS 시뮬레이터에서 공유 시트가 뜨고 "파일에 저장"으로 저장된 파일 내용이 맞는지.
+- 실기기(iPhone)에서 다른 앱(파일·기록 앱)으로 넘겨 경로가 보이는지. Android는 기기 확인 때.

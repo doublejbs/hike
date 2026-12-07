@@ -9,9 +9,9 @@ interface Props {
   onStartHike: () => void;
 }
 
-/** 계획 상세: 뒤로·이름, 통계(거리·오르막·내리막·예상 시간, 출발 일시 기준 도착), "산행 시작", 경로 지도 */
+/** 계획 상세: 뒤로·이름, 통계(거리·오르막·내리막·예상 시간, 출발 일시 기준 도착), "산행 시작"·"GPX 내보내기", 경로 지도 */
 export const MobilePlanDetailView = ({ plan, onBack, onStartHike }: Props) => {
-  const { summary, routeKey } = useMobilePlanDetailState(plan);
+  const { summary, routeKey, isExporting, handleExportGpx } = useMobilePlanDetailState(plan);
 
   return (
     <section className="m-screen m-screen--detail" aria-labelledby="m-plan-detail-title">
@@ -52,6 +52,14 @@ export const MobilePlanDetailView = ({ plan, onBack, onStartHike }: Props) => {
       <div className="m-detail-actions">
         <button type="button" className="btn btn--primary m-detail-actions__start" onClick={onStartHike}>
           산행 시작
+        </button>
+        <button
+          type="button"
+          className="btn m-detail-actions__export"
+          onClick={handleExportGpx}
+          disabled={isExporting}
+        >
+          {isExporting ? '내보내는 중…' : 'GPX 내보내기'}
         </button>
       </div>
       <MobilePlanMapView path={plan.path} routeKey={routeKey} />

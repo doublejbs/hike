@@ -8,18 +8,15 @@ import { validateHttpsUrl } from '@shared/validation/InputValidator';
 import { BROWSER_HTTP_ADAPTER } from '@web/BrowserHttpAdapter';
 import { openBrowserStorage } from '@web/BrowserStorage';
 import { createDeepLinkOAuthAdapter } from './DeepLinkOAuthAdapter';
-import {
-  createMobileReadOnlyBillingApi,
-  createMobileSiteLinks,
-  createMobileUnsupportedGpxApi,
-} from './MobileHikeApiParts';
+import { createMobileGpxApi, createMobileReadOnlyBillingApi, createMobileSiteLinks } from './MobileHikeApiParts';
+import { createShareFileAdapter } from './ShareFileAdapter';
 
 const STORAGE_FALLBACK_WARNING =
   '[RIDGELINE] IndexedDB를 쓸 수 없어 계획·조회 캐시를 메모리에만 둡니다. 앱을 닫으면 사라집니다.';
 
 /**
  * 모바일(Capacitor)용 HikeApi: 웹과 같은 공용 게이트웨이(fetch·IndexedDB)에
- * 딥링크 로그인(로그인 시트 + ridgeline://auth/callback), 읽기 전용 결제, 미지원 GPX, 앱 안 브라우저 시트(Browser.open) 외부 링크를 더한다.
+ * 딥링크 로그인(로그인 시트 + ridgeline://auth/callback), 읽기 전용 결제, 공유 시트 GPX 내보내기(가져오기는 미지원), 앱 안 브라우저 시트(Browser.open) 외부 링크를 더한다.
  * 국내 등산로 타일·개인정보처리방침·이용약관 주소는 VITE_PUBLIC_SITE_URL로 만든다 (docs/MobileSpec.md 11.3).
  */
 export const createMobileHikeApi = async (): Promise<HikeApi> => {
@@ -49,7 +46,7 @@ export const createMobileHikeApi = async (): Promise<HikeApi> => {
     ...gateway,
     ...oauth,
     ...createMobileReadOnlyBillingApi(),
-    ...createMobileUnsupportedGpxApi(),
+    ...createMobileGpxApi(createShareFileAdapter()),
     openExternal: async (url) => {
       // 데스크탑·웹과 같은 검증기(https만, 2048자 이하, 사용자 정보 없음)를 통과한 링크만 연다
       await Browser.open({ url: validateHttpsUrl(url) });
