@@ -64,6 +64,9 @@
 - 총 거리, 누적 상승/하강, 최고·최저 고도, 평균·최대 경사, 예상 소요 시간(Tobler), 난이도 등급.
 - 고도 프로파일 차트(SVG): 경사도 구간별 색, 호버 시 지도 위 마커와 동기화, 웨이포인트·가상등산 현재 위치 표시.
 - 구간(웨이포인트 사이)별 표: 거리 / 상승 / 하강 / 시간.
+- **DEM 튀는 값 보정**: AWS Terrain Tiles(Terrarium) 줌 14 타일에는 주변보다 수천 m 낮은 깨진 픽셀이 섞여 있다(2026-12-07 확인 — 예: 경북 봉화 북위 37.000° 부근 타일 `14/14054/6377`의 한 행 전체가 −5,734 m, 대전 `14/13992/6408`에 −2,053 m 한 점, 태안 `14/13941/6404`에 −1,316 m 한 점. 같은 자리의 줌 13·15 타일은 정상). 그대로 보간하면 산 중턱에서 −20 ~ −350 m가 나와 최저 고도·최대 경사·누적 상승이 크게 틀어진다. 그래서 앱의 고도 샘플러(`ElevationSampler` — 경로 프로파일, 산 정상 고도 대체값, 나무 밑동 고도가 함께 쓴다)는 타일을 풀 때 픽셀마다 **타일 안 이웃 픽셀(최대 8개 — 가장자리는 5개, 모서리는 3개)의 중앙값**과 비교해 차이가 **200 m를 넘으면 그 중앙값으로 바꾼다**(짝수 개면 가운데 두 값의 평균). 판정은 원래 값만 보고 한 번에 한다(바꾼 값으로 다시 판정하지 않는다). 순수 함수 `removeElevationSpikes(heights, size)`(`src/shared/domain/elevation/ElevationSpikeFilter.ts`)로 둔다.
+  - 이웃 8개 중 절반 넘게 깨졌으면(깨진 행 두 줄이 붙어 있는 경우 등) 바로잡지 못할 수 있다.
+  - 지도 3D 지형·음영기복(MapLibre가 타일을 직접 그림)과 산 목록 생성 스크립트(F18)의 DEM 읽기에는 이번에 적용하지 않는다. 그래서 깨진 픽셀 자리에서는 지형에 파인 홈이 그대로 보이고, 그 위 나무(F9·F10)는 보정한 고도에 서서 떠 보일 수 있다.
 
 ### F5. 가상 등산 (플라이스루)
 
@@ -560,7 +563,7 @@ src/
     ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현)
     domain/                   # 순수 로직 (테스트 대상, DOM·Node API 미사용)
       geo/GeoMath.ts, PathSimplifier.ts
-      elevation/TerrariumCodec.ts
+      elevation/TerrariumCodec.ts, ElevationSpikeFilter.ts
       overpass/OverpassParser.ts, BuildingParser.ts, BuildingQuery.ts
       photo/CommonsParser.ts
       route/TrailGraph.ts, RouteStats.ts, HikingTime.ts, DifficultyRater.ts, MinHeap.ts
