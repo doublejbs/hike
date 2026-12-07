@@ -146,7 +146,7 @@ export const selectMountain = async (mountain: Mountain, options: SelectOptions 
     flyToSummit(mountain.summit);
   }
 
-  // 최근 본 산 기록 (GPX 임시 산 제외, 실패는 조용히 무시)
+  // 최근 본 산 기록 (임시 산(GPX·동서트레일) 제외, 실패는 조용히 무시)
   void recordRecentMountain(mountain);
 
   await Promise.all([loadTrailNetwork(mountain, token), loadWeather(mountain, token), loadPhotos(mountain, token)]);

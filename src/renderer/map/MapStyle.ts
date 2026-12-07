@@ -23,6 +23,13 @@ const GLYPHS_URL = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf'
 /** demotiles에서 200을 돌려주는 것을 확인한 폰트 스택 (한글은 MapLibre가 로컬 폰트로 그린다) */
 const LABEL_FONT = ['Noto Sans Regular'];
 
+/** 동서트레일 선 색 (주황 단색 — 등산로 등급 색·경로 파랑과 구분) */
+const EAST_WEST_TRAIL_COLOR = '#FF8A3D';
+/** 클릭 판정용 투명 선 폭 (px) — 등산로·동서트레일 공통 */
+const HIT_LINE_WIDTH = 14;
+/** 동서트레일 구간 번호 글자를 그리기 시작하는 줌 */
+const EAST_WEST_TRAIL_LABEL_MIN_ZOOM = 9;
+
 /** 현장 사진 클러스터: 이 줌을 넘으면 개별 핀으로 풀린다 */
 const PHOTO_CLUSTER_MAX_ZOOM = 16;
 /** 클러스터 병합 반경 (px) */
@@ -157,6 +164,7 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
       encoding: 'terrarium',
     },
     [MapSourceId.TRAILS]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.EAST_WEST_TRAIL]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.POIS]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.PHOTOS]: {
       type: 'geojson',
@@ -229,7 +237,57 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
       id: MapLayerId.TRAIL_HIT,
       type: 'line',
       source: MapSourceId.TRAILS,
-      paint: { 'line-color': '#000000', 'line-opacity': 0, 'line-width': 14 },
+      paint: { 'line-color': '#000000', 'line-opacity': 0, 'line-width': HIT_LINE_WIDTH },
+    },
+    // 동서트레일 (F19): 등산로 선 위, 선택·경로 강조 아래. 선은 등산로보다 굵게
+    {
+      id: MapLayerId.EAST_WEST_TRAIL_CASING,
+      type: 'line',
+      source: MapSourceId.EAST_WEST_TRAIL,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#0a0c0f',
+        'line-opacity': 0.75,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3, 11, 4.5, 14, 6.5, 17, 9.5],
+      },
+    },
+    {
+      id: MapLayerId.EAST_WEST_TRAIL_LINE,
+      type: 'line',
+      source: MapSourceId.EAST_WEST_TRAIL,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': EAST_WEST_TRAIL_COLOR,
+        'line-opacity': 0.95,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.5, 11, 2.4, 14, 3.4, 17, 5],
+      },
+    },
+    {
+      // 동서트레일 클릭 판정을 넓히기 위한 투명 레이어 (등산로 TRAIL_HIT과 같은 폭)
+      id: MapLayerId.EAST_WEST_TRAIL_HIT,
+      type: 'line',
+      source: MapSourceId.EAST_WEST_TRAIL,
+      paint: { 'line-color': '#000000', 'line-opacity': 0, 'line-width': HIT_LINE_WIDTH },
+    },
+    {
+      id: MapLayerId.EAST_WEST_TRAIL_LABEL,
+      type: 'symbol',
+      source: MapSourceId.EAST_WEST_TRAIL,
+      minzoom: EAST_WEST_TRAIL_LABEL_MIN_ZOOM,
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 400,
+        'text-field': ['concat', ['to-string', ['get', 'number']], '구간'],
+        'text-font': LABEL_FONT,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10, 14, 12],
+        'text-letter-spacing': 0.02,
+        'text-max-angle': 30,
+      },
+      paint: {
+        'text-color': EAST_WEST_TRAIL_COLOR,
+        'text-halo-color': 'rgba(10, 12, 15, 0.92)',
+        'text-halo-width': 1.4,
+      },
     },
     {
       id: MapLayerId.SELECTION_LINE,

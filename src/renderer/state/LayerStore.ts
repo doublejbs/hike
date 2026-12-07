@@ -35,6 +35,7 @@ const createDefaultVisibility = (): Record<LayerId, boolean> => ({
   [LayerId.TERRAIN]: true,
   [LayerId.HILLSHADE]: true,
   [LayerId.TRAILS]: true,
+  [LayerId.EAST_WEST_TRAIL]: true,
   [LayerId.POIS]: true,
   [LayerId.PHOTOS]: true,
   [LayerId.SKY]: true,

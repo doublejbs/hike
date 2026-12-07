@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+import type { EastWestTrailSection } from '@shared/domain/eastwesttrail/EastWestTrail';
 import type { Building } from '@shared/model/Building';
 import { MIN_CLOSED_RING_POINTS } from '@shared/model/GeometryLimits';
 import type { GeoPoint } from '@shared/model/GeoPoint';
@@ -30,6 +31,19 @@ export const buildTrailCollection = (trails: Trail[]): FeatureCollection<LineStr
       sac: trail.sacScale ?? '',
       color: getTrailColor(trail),
     },
+  })),
+});
+
+/** 동서트레일 구간 선 (구간마다 LineString, 속성 number — 글자 레이어가 `N구간`으로 그린다) */
+export const buildEastWestTrailCollection = (sections: EastWestTrailSection[]): FeatureCollection<LineString> => ({
+  type: 'FeatureCollection',
+  features: sections.map((section) => ({
+    type: 'Feature',
+    geometry: {
+      type: 'LineString',
+      coordinates: section.path.map(([lng, lat]): [number, number] => [lng, lat]),
+    },
+    properties: { number: section.number },
   })),
 });
 

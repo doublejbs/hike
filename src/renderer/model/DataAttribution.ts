@@ -52,6 +52,11 @@ export const DATA_ATTRIBUTIONS: readonly [DataAttribution, ...DataAttribution[]]
     label: 'Wikimedia Commons',
     url: 'https://commons.wikimedia.org/',
   },
+  {
+    key: DataAttributionKey.KFS_FOREST_TRIP,
+    label: '산림청 숲나들e — 동서트레일',
+    url: 'https://www.foresttrip.go.kr/',
+  },
 ];
 
 /** 전체 출처 문구 한 줄 (묶음의 title용) */

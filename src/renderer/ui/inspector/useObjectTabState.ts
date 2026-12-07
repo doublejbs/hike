@@ -50,7 +50,7 @@ export const useObjectTabState = () => {
       : null;
   }, [selected, mountain, network, waypoints, profile, waypointDistances, stats, maxSacScale, routeName, photos, photosState]);
 
-  // 산 객체가 현재 산이고 즐겨찾기할 수 있으면 별 토글을 보여준다 (GPX 임시 산 제외)
+  // 산 객체가 현재 산이고 즐겨찾기할 수 있으면 별 토글을 보여준다 (임시 산(GPX·동서트레일) 제외)
   const favoriteMountain =
     description?.ref.type === ObjectType.MOUNTAIN && mountain?.id === description.ref.id && canFavoriteMountain(mountain)
       ? mountain

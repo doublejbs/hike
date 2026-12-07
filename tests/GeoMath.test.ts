@@ -7,6 +7,7 @@ import {
   computePathLength,
   interpolatePoint,
   locateAlongPath,
+  projectOntoSegment,
   resamplePath,
 } from '@shared/domain/geo/GeoMath';
 
@@ -107,6 +108,24 @@ describe('GeoMath', () => {
 
     // 길이가 0인 선분은 점 사이 거리
     expect(computeDistanceToSegment(above, west, west)).toBeCloseTo(computeDistance(above, west), 0);
+  });
+
+  it('점을 선분에 투영하면 비율 t(0–1로 제한)와 수선의 발을 돌려준다', () => {
+    const west = { lng: 127.0, lat: 37.5 };
+    const east = { lng: 127.01, lat: 37.5 };
+
+    const middle = projectOntoSegment({ lng: 127.005, lat: 37.501 }, west, east);
+
+    expect(middle.t).toBeCloseTo(0.5, 6);
+    expect(middle.foot.lng).toBeCloseTo(127.005, 9);
+    expect(middle.foot.lat).toBeCloseTo(37.5, 9);
+
+    // 선분 밖은 가까운 끝으로 제한한다
+    expect(projectOntoSegment({ lng: 127.02, lat: 37.5 }, west, east)).toEqual({ t: 1, foot: east });
+    expect(projectOntoSegment({ lng: 126.99, lat: 37.5 }, west, east)).toEqual({ t: 0, foot: west });
+
+    // 길이 0 선분은 t = 0, 발 = 시작점
+    expect(projectOntoSegment({ lng: 127.005, lat: 37.501 }, west, west)).toEqual({ t: 0, foot: west });
   });
 
   it('점과 경로 사이의 최단 거리는 가장 가까운 선분 기준이다', () => {

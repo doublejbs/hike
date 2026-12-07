@@ -2,11 +2,14 @@ import type { ElevatedPoint, GeoPoint } from '@shared/model/GeoPoint';
 import type { Mountain } from '@shared/model/Mountain';
 import { PLAN_NAME_MAX_LENGTH } from '@shared/model/PlanLimits';
 import type { RoutePlan } from '@shared/model/RoutePlan';
+import type { EastWestTrailSection } from '@shared/domain/eastwesttrail/EastWestTrail';
+import { toEastWestTrailMountainId } from '@shared/domain/eastwesttrail/EastWestTrail';
 import { computeDistance } from '@shared/domain/geo/GeoMath';
 import { parseGpx } from '@shared/domain/gpx/GpxCodec';
 import { FREE_PLAN_LIMIT } from '@shared/billing/Entitlement';
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
+import { GPX_MOUNTAIN_ID_PREFIX } from '@shared/cloud/MountainCodec';
 import { createUuid } from '@shared/util/Uuid';
 import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
@@ -24,7 +27,9 @@ import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
 import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { showToast } from '@renderer/state/ToastStore';
+import { formatEastWestTrailLoadedMessage } from '@renderer/util/EastWestTrailFormat';
 import { toErrorMessage } from '@renderer/util/ErrorMessage';
+import { buildEastWestTrailRoute } from './EastWestTrailPlan';
 import { selectMountain } from './MountainService';
 import { splitPathAtWaypoints } from './RouteGeometry';
 import { analyzeRoute, reattachWaypointsToGraph } from './RouteService';
@@ -374,7 +379,7 @@ const resolveMountainForPath = (path: ElevatedPoint[], name: string): Mountain =
   }
 
   return {
-    id: `gpx-${createUuid()}`,
+    id: `${GPX_MOUNTAIN_ID_PREFIX}${createUuid()}`,
     name: name || 'GPX 경로',
     elevation: Math.round(highest.elevation),
     region: '가져온 경로',
@@ -436,6 +441,52 @@ export const importGpxRoute = async (): Promise<void> => {
   } catch (error) {
     if (isSameSession(session)) {
       showToast(toErrorMessage(error, 'GPX 파일을 해석하지 못했습니다.'), ToastLevel.DANGER);
+    }
+  }
+};
+
+/**
+ * 동서트레일 구간을 경로로 연다 (F19). GPX 가져오기와 같은 고정 경로 로드 — 고도는 DEM에서 샘플링하고,
+ * 웨이포인트는 시작·끝 두 점, 산은 임시 산(`ewt-N`), 지도는 구간 전체가 보이게 맞춘다.
+ * 이미 열린 구간(현재 산 id가 `ewt-N`)이고 경로가 남아 있으면 경로를 다시 만들지 않고 지도만 맞춘다(이름·메모·출발 시각·저장 연결 유지).
+ * 경로를 지운 뒤에는 산 id만 남아 있어도 경로를 다시 만든다.
+ */
+export const openEastWestTrailSection = async (section: EastWestTrailSection): Promise<void> => {
+  const route = buildEastWestTrailRoute(section);
+  const { waypoints, path } = useRouteStore.getState();
+  const isSectionOpen = useExploreStore.getState().mountain?.id === toEastWestTrailMountainId(section.number);
+  const hasRoute = waypoints.length > 0 || path.length > 0;
+
+  if (isSectionOpen && hasRoute) {
+    fitToPath(route.path);
+
+    return;
+  }
+
+  const session = getActiveCloudSession();
+
+  try {
+    const isLoaded = await loadFixedRoute(
+      {
+        mountain: route.mountain,
+        name: truncateName(route.name),
+        memo: '',
+        departure: null,
+        path: route.path,
+        waypoints: route.waypoints,
+        hasElevation: false,
+        planId: null,
+        createdAt: null,
+      },
+      session,
+    );
+
+    if (isLoaded) {
+      showToast(formatEastWestTrailLoadedMessage(section), ToastLevel.SUCCESS);
+    }
+  } catch (error) {
+    if (isSameSession(session)) {
+      showToast(toErrorMessage(error, '동서트레일 구간을 열지 못했습니다.'), ToastLevel.DANGER);
     }
   }
 };

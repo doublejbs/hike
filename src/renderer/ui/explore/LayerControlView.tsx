@@ -23,6 +23,7 @@ const LAYER_ROWS: LayerRow[] = [
   { id: LayerId.TERRAIN, label: '3D 지형', source: 'Terrarium DEM' },
   { id: LayerId.HILLSHADE, label: '음영기복', source: 'Terrarium DEM' },
   { id: LayerId.TRAILS, label: '등산로', source: 'OSM · 산림청' },
+  { id: LayerId.EAST_WEST_TRAIL, label: '동서트레일', source: '산림청 숲나들e' },
   { id: LayerId.POIS, label: '봉우리·시설', source: 'OSM · 산림청' },
   { id: LayerId.PHOTOS, label: '현장 사진', source: 'Wikimedia Commons' },
   { id: LayerId.SKY, label: '하늘·안개', source: 'Atmosphere' },

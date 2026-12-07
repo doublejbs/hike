@@ -5,6 +5,8 @@ export enum MapSourceId {
   DEM_TERRAIN = 'dem-terrain',
   DEM_HILLSHADE = 'dem-hillshade',
   TRAILS = 'trails',
+  /** 동서트레일 구간 선 (F19, 지연 로드) */
+  EAST_WEST_TRAIL = 'east-west-trail',
   POIS = 'pois',
   PHOTOS = 'photos',
   ROUTE = 'route',

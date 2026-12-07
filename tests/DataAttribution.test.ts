@@ -30,6 +30,7 @@ describe('데이터 출처 표기 (F16)', () => {
       DataAttributionKey.SATELLITE,
       DataAttributionKey.TERRAIN,
       DataAttributionKey.WIKIMEDIA_COMMONS,
+      DataAttributionKey.KFS_FOREST_TRIP,
     ]);
   });
 
@@ -59,6 +60,14 @@ describe('데이터 출처 표기 (F16)', () => {
       label: '산림청 등산로 정보',
       url: 'https://www.data.go.kr/data/3034022/fileData.do',
     });
+  });
+
+  it('산림청 숲나들e: 동서트레일 출처를 맨 뒤에 둔다 (F19)', () => {
+    expect(findAttribution(DataAttributionKey.KFS_FOREST_TRIP)).toMatchObject({
+      label: '산림청 숲나들e — 동서트레일',
+      url: 'https://www.foresttrip.go.kr/',
+    });
+    expect(DATA_ATTRIBUTIONS.at(-1)?.key).toBe(DataAttributionKey.KFS_FOREST_TRIP);
   });
 
   it('Open-Meteo: 요구 문구와 링크', () => {

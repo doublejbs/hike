@@ -10,14 +10,23 @@ import { SKY_OFF, SKY_ON } from './MapStyle';
 import { useIsSceneStyleEngaged } from './useSceneLightingSync';
 
 /** 토글 하나가 그대로 표시 여부가 되는 레이어 묶음 (배경 지도·지명은 resolveBaseMapVisibility가 정한다) */
-const LAYER_GROUPS: Array<[LayerId, MapLayerId[]]> = [
+export const LAYER_GROUPS: ReadonlyArray<readonly [LayerId, readonly MapLayerId[]]> = [
   [LayerId.HILLSHADE, [MapLayerId.HILLSHADE]],
   [LayerId.TRAILS, [MapLayerId.TRAIL_CASING, MapLayerId.TRAIL_LINE, MapLayerId.TRAIL_HIT]],
+  [
+    LayerId.EAST_WEST_TRAIL,
+    [
+      MapLayerId.EAST_WEST_TRAIL_CASING,
+      MapLayerId.EAST_WEST_TRAIL_LINE,
+      MapLayerId.EAST_WEST_TRAIL_HIT,
+      MapLayerId.EAST_WEST_TRAIL_LABEL,
+    ],
+  ],
   [LayerId.POIS, [MapLayerId.POI_SYMBOL]],
   [LayerId.PHOTOS, [MapLayerId.PHOTO_CLUSTER, MapLayerId.PHOTO_CLUSTER_COUNT, MapLayerId.PHOTO_SYMBOL]],
 ];
 
-const setLayersVisible = (map: MaplibreMap, mapLayers: MapLayerId[], isVisible: boolean): void => {
+const setLayersVisible = (map: MaplibreMap, mapLayers: readonly MapLayerId[], isVisible: boolean): void => {
   mapLayers.forEach((mapLayer) => {
     if (map.getLayer(mapLayer)) {
       map.setLayoutProperty(mapLayer, 'visibility', isVisible ? 'visible' : 'none');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeMountain, encodeMountain, isTransientMountainId } from '@shared/cloud/MountainCodec';
+import { toEastWestTrailMountainId } from '@shared/domain/eastwesttrail/EastWestTrail';
 import { SETTINGS_VERSION, decodeSettings, encodeSettings } from '@shared/cloud/SettingsCodec';
 import type { UserSettings } from '@shared/cloud/SettingsCodec';
 import type { Mountain } from '@shared/model/Mountain';
@@ -175,9 +176,13 @@ describe('MountainCodec', () => {
     expect(Object.keys(encodeMountain(MOUNTAIN_WITHOUT_NAME_EN))).not.toContain('nameEn');
   });
 
-  it('GPX 임시 산 id를 판별한다', () => {
+  it('임시 산 id를 판별한다: GPX(gpx-)·동서트레일(ewt-) (F19)', () => {
     expect(isTransientMountainId('gpx-1234')).toBe(true);
+    expect(isTransientMountainId('ewt-12')).toBe(true);
+    expect(isTransientMountainId(toEastWestTrailMountainId(55))).toBe(true);
     expect(isTransientMountainId('bukhansan')).toBe(false);
     expect(isTransientMountainId('my-gpx-1')).toBe(false);
+    expect(isTransientMountainId('my-ewt-1')).toBe(false);
+    expect(isTransientMountainId('geo-1')).toBe(false);
   });
 });

@@ -7,6 +7,8 @@ export enum LayerId {
   TERRAIN = 'terrain',
   HILLSHADE = 'hillshade',
   TRAILS = 'trails',
+  /** 동서트레일 구간 선·번호 (F19) */
+  EAST_WEST_TRAIL = 'east-west-trail',
   POIS = 'pois',
   PHOTOS = 'photos',
   SKY = 'sky',

@@ -33,6 +33,7 @@
 | 지명 검색       | Nominatim `https://nominatim.openstreetmap.org/search`                                                                                                                                                  | 공용 서비스에서 호출(요청 간격 1.1초, 데스크탑은 일반 User-Agent 지정, 개인정보 미포함) |
 | 일출·일몰       | suncalc (로컬 계산)                                                                                                                                                                                     |                                                                                         |
 | 현장 사진       | Wikimedia Commons API `https://commons.wikimedia.org/w/api.php` (geosearch)                                                                                                                             | 공용 서비스에서 호출(익명 CORS `origin=*`), 저작자·라이선스 표기 필수, 지역별 편차 큼   |
+| 동서트레일      | 산림청 숲나들e 동서트레일 노선도 GPX(`ewt_gpx.zip`)·코스정보 PDF(2026-10-01 기준) — 개발용 스크립트로 `src/shared/data/EastWestTrail.json`을 만들어 앱에 묶는다 (F19) | 이용 조건(숲나들e 이용 조건·공공누리 유형) 미확인 — 확인 전 운영 배포 금지, 출처 표기 |
 
 데이터 API 호출(등산로 타일(F17) / Overpass / Open-Meteo / Nominatim / Commons)은 플랫폼 중립 **공용 서비스**(`src/shared/service`)가 수행한다. 데스크탑은 main 프로세스에서 호출해 IPC로 renderer에 전달하고, 웹은 브라우저에서 직접 호출한다(CORS). 타일(위성·DEM·일반 지도 벡터 타일)은 renderer가 직접 로드한다(CSP에서 해당 호스트·경로만 허용).
 등산로·건물(Overpass, 7일)·국내 등산로 타일(매니페스트 1일, 칸 7일 — F17)·기상(30분)·사진(7일) 응답을 캐시한다 — 데스크탑은 `userData/cache` 디스크 캐시, 웹은 IndexedDB(최대 200개, 오래 저장한 것부터 정리). 신선도 판정은 양쪽이 같은 함수를 쓴다(저장 후 기간 초과·저장 시각이 미래면 미스).
@@ -62,6 +63,8 @@
 ### F4. 경로 분석
 
 - 총 거리, 누적 상승/하강, 최고·최저 고도, 평균·최대 경사, 예상 소요 시간(Tobler), 난이도 등급.
+- 예상 소요 시간은 구간 경사(dh/dx)를 −1~1(±100%)로 제한해 Tobler 공식에 넣는다. DEM 결측·이음매(예: 북위 37° 부근 고도 구멍)로 생기는 비정상 경사가 시간을 사실상 무한대로 키우지 않게 하기 위해서다(경사 통계·누적 상승은 그대로).
+- 일조 계산(F6)은 예상 도착 시각이 유효한 날짜가 아니면 하지 않고 비워 둔다(예외로 화면이 깨지지 않게). 판정은 공용 도메인(`DaylightPlanner`)에 둔다.
 - 고도 프로파일 차트(SVG): 경사도 구간별 색, 호버 시 지도 위 마커와 동기화, 웨이포인트·가상등산 현재 위치 표시.
 - 구간(웨이포인트 사이)별 표: 거리 / 상승 / 하강 / 시간.
 
@@ -174,7 +177,7 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 - **기기 계획 가져오기**: 기기에 저장된 계획(`window.hike.listPlans` — 이 배너에서만 쓴다)이 있으면 로그인 후 탐색 패널 위에 "기기에 저장된 계획 N개를 계정으로 가져오기" 배너를 한 번 보여준다(가져오기 / 닫기). 가져와도 기기 쪽은 지우지 않는다. 같은 id가 서버에 있으면 `updatedAt`이 더 최신인 쪽을 남기고(`selectPlansToImport`, 계정당 200개 한도 안에서 최신순), 올리는 계획은 `updatedAt`을 보존한다(저장 시각 갱신 없이 직접 upsert). 남은 자리는 서버의 실제 행 수(검증 전, 깨진 행 포함)로 계산한다. 서버 목록을 읽지 못하면 아무것도 올리지 않는다. 순서대로 올리다 처음 실패하면 멈추고, 가져온 개수·건너뛴 개수(서버가 같거나 최신·한도 초과)·실패 개수를 토스트로 알린다(개수 한도 거부로 멈췄으면 "오류"가 아니라 한도 안내). 요청 직전·직후마다 계정이 바뀌었는지 확인해 바뀌었으면 즉시 멈추고 스토어도 건드리지 않는다. 처리 여부는 계정별 localStorage 플래그(`ridgeline.device-plan-import.v1:<사용자 id>`)로 기억한다 — 닫기, 또는 하나 이상 올렸거나 올릴 것이 없을 때 남기고, 하나도 올리지 못하면 남기지 않고 배너를 유지한다.
 - **설정**: 레이어 표시 여부(`LayerId`별)와 지형 과장. 로그인 직후 불러와 적용하고(알 수 없는 키 무시, 불리언 아닌 값 무시, 과장은 1.0–2.0으로 clamp, 형식이 깨졌으면 기본값), 바뀌면 1.5초 디바운스 후 upsert한다. 서버 값이 기본값으로 덮이지 않도록 불러오기가 끝난 뒤에만 저장을 시작하고, 불러오는 동안 사용자가 바꾼 값이 있으면 그 값을 서버 값으로 덮지 않고 불러오기 뒤 저장한다. 서버 값을 적용하는 중의 변경과 마지막으로 저장(적용)한 값과 같은 상태는 저장하지 않는다. 불러오기 실패는 한 번 안내하고 기본값으로 시작한다(이후 변경은 저장). 저장 실패는 세션당 한 번만 토스트. 로그아웃·계정 전환 시 대기 중인 저장을 취소하고 레이어를 기본값으로 되돌린다.
 - **즐겨찾기**: 산 목록 행(별 아이콘 버튼, 호버·행 안 포커스·즐겨찾기 상태와 호버가 없는 기기에서 보임, 처리 중 `aria-busy`)과 산 인스펙터(현재 산일 때)의 별 버튼으로 토글(`aria-pressed`, 레이블 "<산 이름> 즐겨찾기"). GPX 임시 산에는 버튼이 없다. 탐색 패널에 "즐겨찾기" 섹션(최근 추가순, 비어 있으면 섹션을 숨긴다). 낙관적 갱신 후 실패하면 원래 자리(해제 전 이웃 순서 기준)로 되돌리고 토스트. 즐겨찾기 섹션에서 해제하면 포커스를 이웃 행의 별 버튼(마지막이면 산 탐색 섹션)으로 옮기고, 해제가 실패해 행이 되돌아오면 (그 사이 사용자가 포커스를 옮기지 않았으면) 그 행의 별 버튼으로 되돌린다. 마지막 항목이라 섹션이 사라졌다가 다시 나타나는 경우도 같다 — 새로 그려진 즐겨찾기 목록에서 그 행을 찾고, 아직 그려지지 않았으면 다음 프레임에 다시 찾는다(최대 10프레임, 넘으면 포기). 매 프레임 포커스가 옮겨졌는지 다시 확인한다. 100개면 추가를 막고 안내(서버 한도 초과 오류도 같은 안내). 응답을 기다리는 산의 재클릭은 무시한다.
-- **최근 본 산**: 산을 선택하면(`selectMountain`) 기록한다(GPX 임시 산 `gpx-*`는 제외). 목록은 바로 갱신하고(최근 20개, 로컬 목록의 시각은 기기 시각), 같은 산은 맨 앞으로 옮겨 시각만 갱신. 서버에는 `viewed_at` 없이 upsert만 보내고(서버가 `now()`로 정함) 초과분은 서버 트리거가 지운다(로컬 목록이 서버와 달라도 — 다른 기기에서 바뀜·첫 불러오기 전 — 기록이 거부되지 않는다). 탐색 패널에 "최근 본 산" 섹션(최신순, 비어 있으면 숨김). 기록 실패는 조용히 무시(인증 만료만 로그아웃 처리).
+- **최근 본 산**: 산을 선택하면(`selectMountain`) 기록한다(임시 산 `gpx-*`·`ewt-*`는 제외 — F19). 목록은 바로 갱신하고(최근 20개, 로컬 목록의 시각은 기기 시각), 같은 산은 맨 앞으로 옮겨 시각만 갱신. 서버에는 `viewed_at` 없이 upsert만 보내고(서버가 `now()`로 정함) 초과분은 서버 트리거가 지운다(로컬 목록이 서버와 달라도 — 다른 기기에서 바뀜·첫 불러오기 전 — 기록이 거부되지 않는다). 탐색 패널에 "최근 본 산" 섹션(최신순, 비어 있으면 숨김). 기록 실패는 조용히 무시(인증 만료만 로그아웃 처리).
 - 즐겨찾기·최근 본 산을 불러오는 동안 생긴 낙관적 변경(별 토글·산 선택)은 응답에 다시 적용해 덮이지 않게 한다.
 - 서버에서 읽은 `mountain`은 형식 검증(문자열 길이, 좌표 범위, 고도 유한수)을 통과한 것만 쓴다.
 - 오류는 한글 메시지로 바꾼다(네트워크 실패, 인증 만료(401·PGRST301~303·JWT·세션 없음) → 로그인 화면, 권한 없음(403·42501 — 로그아웃하지 않고 "서버 권한 설정을 확인해 주세요" 안내), 제한 초과). Supabase가 준 원문 메시지를 화면에 그대로 노출하지 않는다.
@@ -407,6 +410,7 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 | `SATELLITE` | `© Esri, Maxar, Earthstar Geographics` | `https://www.esri.com/en-us/legal/terms/data-attributions` |
 | `TERRAIN` | `Mapzen / AWS Terrain Tiles` | `https://github.com/tilezen/joerd/blob/master/docs/attribution.md` |
 | `WIKIMEDIA_COMMONS` | `Wikimedia Commons` | `https://commons.wikimedia.org/` |
+| `KFS_FOREST_TRIP` | `산림청 숲나들e — 동서트레일` | `https://www.foresttrip.go.kr/` (F19) |
 
 **동작**
 
@@ -539,6 +543,90 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 **알려진 한계**: 산림청 자료 기준일이 2016-12-31이다. 정상 위치가 최고 꼭짓점일 때는 실제 정상과 다를 수 있다. DEM 고도는 수십 m 오차가 있을 수 있다. 같은 시·도에 이름이 같은 산이 여럿이면 지역만으로는 구분되지 않는다(고도로 구분).
 
+### F19. 동서트레일
+
+산림청 동서트레일(충남 태안 안면도 → 경북 울진 망양정, 계획 55구간 849 km) 중 **시범운영 32개 구간(약 512 km)**을 지도와 탐색 패널에 넣는다. 구간을 고르면 그 구간이 경로로 열려 고도 프로파일·소요 시간·가상 등산을 그대로 쓸 수 있다. 무료 기능이다.
+
+**원천 (저장소에 넣지 않는다. 사람이 내려받는다)**
+
+| 원천 | 받는 곳 | 내용 |
+| --- | --- | --- |
+| 노선도 GPX | 산림청 숲나들e 동서트레일 "2026 시범운영 구간 노선도 파일(GPX)" `ewt_gpx.zip` (2026-10-01 기준) | 트랙 하나(`<trk>`)에 트랙 조각(`<trkseg>`) 79개. **구간 구분·구간 이름이 없다**(트랙 이름 "34구간"은 원본 첫 객체의 속성이라 의미 없음). 조각 순서·방향이 뒤섞여 있고 길이 0인 조각, 같은 길을 반대로 겹친 짧은 조각이 섞여 있다. `<ele>`는 0·음수·`-inf`가 섞인 쓰레기 값이라 쓰지 않는다 |
+| 코스정보 PDF | 같은 곳 `ewt_course.pdf` (32쪽, 구간당 한 쪽, 글자 없는 이미지) | 구간 번호, 거쳐 가는 지점, 거리(km), 시·군·구. 사람이 옮겨 적는다 |
+
+- **이용 조건은 아직 확인하지 못했다**(숲나들e 이용 조건·공공누리 유형). 확인 전에는 생성한 데이터를 운영에 배포하지 않는다. 확인되면 이 줄을 결과로 바꾼다.
+- 데이터 출처 표기(F16)에 `KFS_FOREST_TRIP`("산림청 숲나들e — 동서트레일", `https://www.foresttrip.go.kr/`)을 맨 뒤에 더한다.
+
+**구간 정보 (`scripts/east-west-trail/EastWestTrailSections.ts` — 코스정보 PDF에서 옮겨 적은 상수)**
+
+구간마다 `{ number, via: string[], officialKm, regions: string[] }`. `via`는 PDF 원 안의 지점 목록(첫 항목 = 시작, 마지막 = 끝), `regions`는 "시·군·구" 줄.
+
+| 구간 | 지점 | km | 시·군·구 |
+| --- | --- | --- | --- |
+| 1 | 안면도 자연휴양림, 안면도 수목원, 방포해수욕장, 백사장항 | 15.9 | 태안군 |
+| 2 | 백사장항, 청포대해수욕장, 몽산포해수욕장 | 14.6 | 태안군 |
+| 3 | 몽산포해수욕장, 진산리해변, 태안읍행정복지센터 | 13.7 | 태안군 |
+| 4 | 태안읍행정복지센터, 흥주사, 오석산, 팔봉산주차장 | 14.7 | 태안군, 서산시 |
+| 5 | 팔봉산주차장, 금강산, 풍전저수지, 부춘산, 율목리마을 | 20.4 | 서산시 |
+| 6 | 율목리마을, 간대산, 안국사지, 성당초등학교, 삼웅2리마을회관 | 14 | 서산시, 당진시 |
+| 7 | 삼웅2리마을회관, 팔중리마을회관, 보원사지, 용현리 | 16.6 | 당진시, 서산시 |
+| 8 | 용현리, 내포문화숲길예산센터, 옥계리, 대치리, 충의사 | 20.6 | 서산시, 예산군 |
+| 9 | 충의사, 뫼넘이고개, 용봉산입구, 이응노생가기념관 | 11.5 | 예산군, 홍성군 |
+| 10 | 이응노생가기념관, 홍천문화마을, 살포쟁이고개, 맞고개, 내포문화숲길홍성센터 | 11.7 | 홍성군 |
+| 11 | 내포문화숲길홍성센터, 척괴마을, 광천읍, 오서산상담마을 | 15.4 | 홍성군 |
+| 12 | 오서산상담마을, 내원사, 기러기재, 대현1리마을회관 | 15.8 | 홍성군 |
+| 13 | 대현1리마을회관, 산성리, 위라1리마을회관 | 17.6 | 홍성군, 청양군 |
+| 14 | 위라1리마을회관, 금자봉, 국사봉, 대룡1리 | 19 | 청양군, 공주시 |
+| 20 | 봉산동버스기점, 문평동, 신탄진동, 삼정생태공원 | 14.7 | 대전시 |
+| 21 | 삼정생태공원, 계족산성, 절고개, 대청호자연생태관 | 20.6 | 대전시 |
+| 22 | 대청호자연생태관, 주산동, 신상동, 신촌동, 대정리 | 19.4 | 대전시 |
+| 32 | 태성리, 유하리, 행촌리, 삼풍리 | 16.2 | 괴산군 |
+| 33 | 삼풍리, 분지제, 분지리, 평전치, 하내리 | 19 | 괴산군, 문경시 |
+| 34 | 하내리, 가은읍, 갈전리, 수예리마을회관 | 12.1 | 문경시 |
+| 35 | 수예리마을회관, 안용2리, 양범리, 대조못, 모전동 | 19.6 | 문경시, 상주시 |
+| 36 | 모전동, 점촌2동, 의곡리, 율곡2리, 이목리 | 17.4 | 문경시 |
+| 46 | 의풍1리마을회관, 강변방면, 남대교, 오전리, 오전약수관광지주차장 | 16.8 | 단양군, 영주시, 봉화군 |
+| 47 | 오전약수관광지주차장, 박달령, 주실령, 도심3리마을회관, 애당교 | 18.2 | 봉화군 |
+| 48 | 애당교, 거포재, 한국산림과학고, 춘양면사무소 | 10.9 | 봉화군 |
+| 49 | 춘양면사무소, 구영재골, 새장골, 아홉사리봉, 현동삼거리 | 10.2 | 봉화군 |
+| 50 | 현동삼거리, 현동3리마을회관, 분천1리마을회관, 길이박골, 풍애교, 분천역 | 15.4 | 봉화군 |
+| 51 | 분천역, 척구마을, 승부역, 원곡교 | 16.5 | 봉화군, 울진군 |
+| 52 | 원곡교, 쌍전리, 큰넓재, 한나무재, 소광리 | 12.2 | 울진군 |
+| 53 | 소광리, 너삼밭재, 찬물내기, 바릿재, 두천리 | 13.2 | 울진군 |
+| 54 | 두천1리, 흥륜사, 보부천상부계곡, 중섬교 | 15 | 울진군 |
+| 55 | 중섬교, 찬물내기, 막금마을, 수곡대교, 망양정해수욕장 | 20 | 울진군 |
+
+연속한 구간끼리 묶은 **구간 묶음** 4개: 1–14, 20–22, 32–36, 46–55(묶음 사이는 아직 개통하지 않은 구간이라 노선이 끊겨 있다). 모든 구간은 서쪽(안면도)에서 동쪽(울진)으로 이어진다.
+
+**생성 (개발용 스크립트)**
+
+`npm run east-west-trail -- --gpx <노선도 .gpx 또는 ewt_gpx.zip> --out src/shared/data/EastWestTrail.json`. 결과 JSON은 **저장소에 커밋한다**(원천은 커밋하지 않는다). zip이면 안의 `.gpx` 하나를 읽는다(파일 이름 인코딩은 보지 않는다 — 0개이거나 2개 이상이면 실패).
+
+1. **읽기**: 모든 `<trkseg>`(그리고 `<rte>`가 있으면 `<rtept>`)의 점을 `{lng, lat}`로 읽는다. 고도는 버린다. 경위도 범위를 벗어난 점은 버린다.
+2. **그래프**: 2 m 안의 점을 한 꼭짓점으로 합치고, 조각 안의 이웃한 점을 간선(길이 = 하버사인 거리)으로 잇는다. 길이 0 간선은 버린다. 조각의 양 끝점을 **이음점**으로 기억한다.
+3. **줄 잇기**: 연결 요소의 끝(차수 1 꼭짓점)끼리 50 m 안이면 간선으로 잇는다(원본에 3 m 안팎의 틈이 있다). 그 뒤 연결 요소마다 가장 서쪽 꼭짓점에서 가장 먼 꼭짓점 A, A에서 가장 먼 꼭짓점 B를 구하고(최단 거리 기준), A–B 최단 경로를 그 요소의 **줄**로 삼는다(겹친 짧은 조각·곁가지는 여기서 빠진다). 줄은 서쪽 끝(경도가 작은 끝)에서 시작하게 뒤집는다.
+4. **묶음 배정**: 길이 5 km 미만의 줄은 버리고(경고), 남은 줄을 시작 경도 순으로 정렬한다. 줄 수가 구간 묶음 수(4)와 다르면 실패한다. i번째 줄 = i번째 묶음. 줄 길이가 묶음 공식 거리 합과 25% 넘게 다르면 실패한다.
+5. **구간 나누기**: 묶음 안에서 구간 경계 k(구간 k와 k+1 사이)의 **목표 위치** = 줄 길이 × (구간 1..k 공식 거리 합 ÷ 묶음 공식 거리 합). 목표 위치에서 줄을 따라 `min(1.5 km, 이웃한 두 구간 중 짧은 구간 공식 거리의 15%)` 안에 이음점이 있으면 가장 가까운 이음점에서 자르고(원본 조각 경계가 구간 경계인 곳이 많다), 없으면 목표 위치에서 자른다(필요하면 선분 위에 점을 새로 만든다). 경계점은 앞 구간의 끝점이자 뒤 구간의 시작점이다.
+   - 구간 정보에 선택 필드 `startAnchor?: GeoPoint`(구간 시작 지점의 실제 좌표)가 있으면 그것이 먼저다: 줄 위에서 가장 가까운 점이 1 km 안이면 그 점에서 자른다(아니면 경고하고 위 규칙). 묶음 첫 구간의 앵커는 쓰지 않고, 앞 경계보다 앞에 떨어지는 앵커도 경고하고 쓰지 않는다. 이번 데이터에는 아직 없다(나중에 경계를 바로잡을 때 쓴다).
+6. **단순화·반올림**: 구간마다 Douglas–Peucker(허용 오차 3 m)로 줄이고 좌표를 소수 6자리로 반올림한다. 길이(`lengthKm`)는 단순화 전 줄에서 재고 소수 1자리로 반올림한다.
+7. **보고**: 구간마다 번호·공식 km·잰 km·차이(%)·시작 경계 결정 방식(이음점/비율/앵커, 묶음 첫 구간은 줄 끝)을 표로 출력한다. 차이가 20%를 넘는 구간은 경고로 표시한다(실패는 아님).
+8. **출력**: `{ version: 1, builtAt, referenceDate: '2026-10-01', sections: EastWestTrailSection[] }`. 구간 필드: `number`, `via`, `officialKm`, `regions`, `lengthKm`, `path: [lng, lat][]`. 번호 순. 한 구간 한 줄로 쓴다(diff 가독성). 쓰기 전에 앱과 같은 `isEastWestTrailData`로 검사해 통과하지 못하면 쓰지 않고 실패한다.
+
+**앱**
+
+- 공용 도메인 `src/shared/domain/eastwesttrail/EastWestTrail.ts`: 타입(`EastWestTrailData`, `EastWestTrailSection`), 형식 버전 `EAST_WEST_TRAIL_VERSION = 1`, `isEastWestTrailData(value)`(버전, `sections` 배열 1개 이상, 번호 1–99 정수·중복 없음, `via` 문자열 2개 이상, `officialKm`·`lengthKm` 0 초과 유한수, `regions` 문자열 1개 이상, `path` 점 2개 이상·경위도 범위), `formatEastWestTrailTitle(section)` → `동서트레일 N구간`, `formatEastWestTrailRoute(section)` → `<첫 via> → <끝 via>`, `toEastWestTrailMountainId(number)` → `ewt-<number>`.
+- 데이터는 **처음 필요할 때 지연 로드**한다(`import()` — 동서트레일 레이어가 켜져 있으면 지도가 준비된 뒤, 또는 동서트레일 섹션을 처음 열 때). 형식이 깨졌으면 `[RIDGELINE]` 경고를 남기고 동서트레일을 빈 목록으로 본다(앱은 계속 동작).
+- **지도 레이어**: `LayerId.EAST_WEST_TRAIL`(`east-west-trail`, 기본 켜짐, 계정 설정에 저장 — 알 수 없는 키 처리 등 기존 규칙 그대로). 레이어 패널에 "동서트레일" 행. 소스 `MapSourceId.EAST_WEST_TRAIL`(구간마다 LineString, 속성 `number`), 레이어: 바탕선(`EAST_WEST_TRAIL_CASING`) + 선(`EAST_WEST_TRAIL_LINE`, 주황 계열 단색, 등산로 선보다 굵게, 경로 선보다 아래) + 구간 번호 글자(`EAST_WEST_TRAIL_LABEL`, `N구간`, 선을 따라 배치, 줌 9 이상). 경로·선택 강조 레이어보다 아래, 등산로 선보다 위.
+- **지도에서 고르기**: 동서트레일 선을 누르면 그 구간을 연다(아래). 클릭 판정은 투명한 넓은 선(`EAST_WEST_TRAIL_HIT`, 등산로 `TRAIL_HIT`과 같은 폭)으로 하고, 그 위에서는 커서를 포인터로 바꾼다. 실수로 눌러 지금 경로를 잃지 않도록, 지도 클릭으로는 **현재 경로가 없거나 현재 경로가 저장하지 않은 동서트레일 구간일 때만** 연다(사용자가 그린 경로·GPX·저장한 계획이 열려 있으면 열지 않고 "목록에서 구간을 고르면 현재 경로를 바꿉니다." 안내 토스트). 판정은 순수 함수로 둔다. 경로 편집 중(웨이포인트 클릭) 동작과 겹치지 않게, 기존 등산로 클릭과 같은 우선순위 규칙을 따른다(구현 시 현재 클릭 처리 순서를 확인해 동서트레일 선은 경로 계획 클릭보다 뒤에 둔다 — 경로를 그리는 중이면 선 클릭으로 구간을 열지 않는다).
+- **탐색 패널**: "산 탐색" 아래에 접는 섹션 "동서트레일"(개수 배지 = 구간 수, 기본 접힘). 행마다 `N구간` · `<시작> → <끝>` · `<공식 km> km` · 시·군·구(쉼표로). 선택된 구간은 강조한다. 로드 전·실패 상태도 보여 준다(불러오는 중 / "동서트레일 정보를 불러오지 못했습니다").
+- **구간 열기**: 구간의 `path`를 경로로 연다 — GPX 가져오기(F7)와 같은 고정 경로 로드를 쓴다. 고도는 DEM에서 샘플링한다(`hasElevation: false`). 웨이포인트는 시작·끝 두 점. 산은 임시 산 `{ id: 'ewt-<N>', name: '동서트레일 N구간', region: 시·군·구(쉼표), elevation: 0, summit: path 가운데 점 }`. 경로 이름 = `동서트레일 N구간 (<시작> → <끝>)`. 지도는 구간 전체가 보이게 맞춘다. 성공 토스트 "동서트레일 N구간을 경로로 불러왔습니다."
+  - 이미 열린 구간(현재 산 id가 `ewt-<N>`이고 경로가 있음 — 경로를 지웠으면 다시 연다)을 다시 고르면 경로를 다시 만들지 않고 지도만 구간 전체에 맞춘다(이름·메모·출발 시각·저장 연결 유지).
+  - 실패 상태의 섹션에는 "다시 시도" 버튼을 둔다.
+  - 임시 산 id 접두사를 목록으로 넓힌다: `gpx-`, `ewt-` 모두 즐겨찾기·최근 본 산 대상이 아니다(`isTransientMountainId`).
+  - 연 구간은 보통 경로처럼 저장(F7·F12)·GPX 내보내기(구독)를 할 수 있다.
+
+**알려진 한계**: 원본 GPX에 구간 구분이 없어 경계는 거리 비율·원본 조각 경계로 추정한다 — 실제 구간 경계와 수백 m~1 km 넘게 어긋날 수 있다(`startAnchor`로 바로잡을 수 있게 열어 둔다). 공식 거리와 GPX에서 잰 거리가 다른 구간이 있다(원본 그대로). 미개통 23개 구간과 북부 지선은 없다 — 새 노선도가 나오면 구간 정보를 늘리고 다시 생성한다.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -556,6 +644,7 @@ src/
   shared/                     # main·renderer·web 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
+                              #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
     ipc/IpcChannel.ts         # IPC 채널 enum
     ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현)
     domain/                   # 순수 로직 (테스트 대상, DOM·Node API 미사용)
@@ -568,6 +657,7 @@ src/
       scene/SunPosition.ts, SceneLighting.ts, WeatherEffect.ts, CloudCover.ts, TreeScatter.ts
       sun/DaylightPlanner.ts
       mountain/MountainCatalog.ts, MountainListLimit.ts   # 산 목록 합치기·검색·형식 검사, 목록 그리기 한도 (F18)
+      eastwesttrail/EastWestTrail.ts   # 동서트레일 데이터 타입·형식 검사·제목/경로 문구·임시 산 id (F19)
     port/                     # HttpPort, HttpMethod, CachePort, PlanRepository, ClockPort, SystemClock
     service/                  # 공용 데이터 서비스: HikeDataGateway(입력 검증 + 서비스 조립), OverpassService(미러 헤징),
                               #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,
@@ -581,7 +671,7 @@ src/
                               #   BillingCallback, CustomerKeyRule, TossClientKey,
                               #   BillingErrorMessage, BillingCheckout(Mode)(결제 방식), BillingRequestError, SubscribeIntent
     util/                     # HedgedRequest, InFlightRegistry, KeyedSerialQueue, CacheFreshness, Sha256, Uuid,
-                              #   TypeGuard, MathUtil, Color
+                              #   TypeGuard, MathUtil, Color, TimeUtil(Date 범위 판정)
   main/
     Main.ts                   # 앱 부트스트랩, 창 생성, CSP 헤더, 창 밖 링크 처리
     AppOrigin.ts              # 앱 문서 판정, dev 서버 소스
@@ -604,15 +694,20 @@ src/
     service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등,
                               #   FlythroughLauncher(가상 등산 시작 — 구독 확인), PlanLimitMessage(한도 문구 템플릿),
                               #   PaidWeatherSync(기상 기능이 풀릴 때만 예보 요청 — ui/shell/usePaidWeatherSync가 시작·정리)
-    state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore)
-    map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러
+                              #   동서트레일 (F19): EastWestTrailLoader(JSON 지연 로드·형식 검사), EastWestTrailPlan(구간 → 임시 산·경로),
+                              #   PlanService.openEastWestTrailSection(구간을 고정 경로로 열기)
+    state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore,
+                              #   동서트레일: EastWestTrailStore — 구간·불러오기 상태)
+    map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러 (useEastWestTrailLayerSync — 동서트레일 소스 반영·지연 로드, F19)
     ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
                               #   billing/ (F14): SubscriptionView(구독 대화상자 조립)·SubscriptionStatusView·SubscriptionPlanPickerView·
                               #   SubscriptionManageView(웹: 해지·재개, 데스크탑: 웹에서 관리)·SubscriptionFooterView(약관 링크),
                               #   PaidFeatureLockView(Plus 전용 잠금), useSubscriptionState, usePaidFeature, useSubscriptionFocusRefresh,
                               #   useDialogFocus, useCancelStepFocus(해지 확인 단계 포커스), SubscriptionDialogRule(닫기·포커스·노출 판단),
                               #   SubscriptionDisplay(표시 문구)
-    util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등)
+                              #   explore/ 동서트레일 (F19): EastWestTrailSectionsView(불러오는 중·실패·목록), EastWestTrailRowView,
+                              #   useEastWestTrailSectionsState(섹션을 처음 열 때 지연 로드)
+    util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터
     index.html, WebRenderer.tsx, style/WebPlatform.css
@@ -631,6 +726,9 @@ scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, t
   mountain-catalog/           # 국내 산 목록 생성 (F18, tsx): BuildMountainCatalog.ts(진입점), MountainCatalogBuilder.ts(지역·정상·겹침 정리), SummitSource.ts,
                               #   DemSampler.ts(Terrarium z12 쌍선형 보간), CachedDemTileSource.ts(디스크 캐시 타일 받기 — 동시 8·30초 제한·재시도·PNG 서명 확인),
                               #   TerrariumPng.ts(node:zlib PNG 디코더)
+  east-west-trail/            # 동서트레일 구간 데이터 생성 (F19, tsx): BuildEastWestTrail.ts(진입점), EastWestTrailSections.ts(코스정보 PDF에서 옮겨 적은 구간·묶음),
+                              #   EastWestTrailGpxReader.ts(GPX 조각 읽기·zip 안 .gpx 꺼내기), EastWestTrailBuilder.ts(그래프·줄 잇기·구간 나누기·단순화·보고),
+                              #   EastWestTrailBoundaryMethod.ts(경계 결정 방식)
 data/                         # (gitignore) 원천 데이터·생성한 등산로 타일 data/trail-tiles/v1/
 build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13)
 tests/                        # vitest (node 환경 단위 테스트)
@@ -652,7 +750,7 @@ tests/                        # vitest (node 환경 단위 테스트)
 - `GpxCodec`: `serializeGpx(plan)` / `parseGpx(xml)` 왕복 가능. DOMParser 없이 동작(Node·브라우저 공용).
 - `CommonsParser`: `parseCommonsResponse(json)` → `Photo[]` (좌표·썸네일 없는 항목과 비이미지 제외, HTML 제거), 허용 호스트 외 URL 제외, 라이선스 URL은 표준 라이선스 호스트만 허용(http는 https로 승격), pageid 중복 제거). `stripHtml(text)`.
 - `SunPosition`: `computeSunPosition(point, date)` → 고도·방위(북 0° 시계 방향). `SceneLighting`: `resolveDayPhase(altitude)`(밤 < −6° ≤ 박명 < 0° ≤ 골든아워 < 6° ≤ 낮), `computeSceneLighting({ sun, cloudCover })`. `WeatherEffect`: `resolveWeatherEffect({ weatherCode, precipitation, cloudCover })` → 종류·세기. `TreeScatter`: `scatterTreePoints(...)`, `isVegetationColor(r, g, b)`, `buildTreeRing(point, radius, sides)`.
-- `DaylightPlanner`: `planDaylight({ summit, departure, durationSeconds })` → 일출·일몰·하산 시각·여유(분)·경고 여부·어둠 속 이동 시간(`darkMinutes`: 산행 구간 중 출발 전날~도착 다음 날 각 태양일의 일출→일몰 구간 밖에 있는 분, 일출·일몰이 없으면 정오 태양 고도로 극야=낮 없음/백야=태양일 전체를 판정)·야간 산행 여부(`isNightHike`: 산행 시간 > 0이고 낮 구간과 전혀 겹치지 않음). 기준 태양일은 출발이 속한 지방 태양일이며, 그날 시민 박명 종료 이후 출발이면 다음 날.
+- `DaylightPlanner`: `planDaylight({ summit, departure, durationSeconds })` → 일출·일몰·하산 시각·여유(분)·경고 여부·어둠 속 이동 시간(`darkMinutes`: 산행 구간 중 출발 전날~도착 다음 날 각 태양일의 일출→일몰 구간 밖에 있는 분, 일출·일몰이 없으면 정오 태양 고도로 극야=낮 없음/백야=태양일 전체를 판정)·야간 산행 여부(`isNightHike`: 산행 시간 > 0이고 낮 구간과 전혀 겹치지 않음). 기준 태양일은 출발이 속한 지방 태양일이며, 그날 시민 박명 종료 이후 출발이면 다음 날. 출발 시각·소요 시간이 올바르지 않거나 예상 도착 시각이 Date 범위(`TimeUtil.isValidTimeMs`)를 벗어나면 `planDaylight`는 오류를 던지고, `planDaylightSafely`는 null을 돌려준다(화면은 이쪽을 쓴다).
 
 ## 8. 검증
 
