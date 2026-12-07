@@ -5,6 +5,10 @@ export const OAUTH_LOOPBACK_PORT = 47821;
 export const OAUTH_CALLBACK_PATH = '/auth/callback';
 /** 데스크탑 로그인 redirect URL. Supabase Redirect URLs에 그대로 등록한다 */
 export const OAUTH_LOOPBACK_REDIRECT_URL = `http://${OAUTH_LOOPBACK_HOST}:${OAUTH_LOOPBACK_PORT}${OAUTH_CALLBACK_PATH}`;
+/** 모바일 앱 딥링크 스킴 (iOS Info.plist URL 스킴·Android intent-filter와 같다) */
+export const OAUTH_MOBILE_SCHEME = 'ridgeline';
+/** 모바일 로그인 redirect URL. Supabase Redirect URLs에 그대로 등록한다 */
+export const OAUTH_MOBILE_REDIRECT_URL = `${OAUTH_MOBILE_SCHEME}://auth/callback`;
 /** code 쿼리가 있지만 길이·문자 조건을 어겼을 때의 오류 코드 */
 export const OAUTH_INVALID_CODE_ERROR = 'invalid_code';
 /** 오류 쿼리가 있지만 짧은 코드를 얻지 못했을 때의 오류 코드 */
@@ -16,6 +20,10 @@ export type OAuthCallbackResult =
   | { kind: OAuthCallbackKind.NONE };
 
 const MAX_CODE_LENGTH = 2048;
+/** 모바일 딥링크 콜백 URL 길이 상한 */
+const MAX_MOBILE_CALLBACK_URL_LENGTH = 8192;
+/** redirect URL 바로 뒤에 올 수 있는 문자 (쿼리·해시 시작) */
+const MOBILE_CALLBACK_SUFFIX_STARTS = ['?', '#'];
 const ERROR_CODE_PATTERN = /^[A-Za-z0-9_.-]{1,200}$/;
 const CONTROL_CHARACTER_PATTERN = /\p{Cc}/u;
 const CODE_PARAM = 'code';
@@ -50,7 +58,7 @@ const pickErrorCode = (params: URLSearchParams): string => {
   return OAUTH_UNKNOWN_ERROR;
 };
 
-/** 콜백 URL(데스크탑 루프백 또는 웹 현재 주소)의 쿼리를 해석한다. 오류 쿼리가 code보다 우선한다 */
+/** 콜백 URL(데스크탑 루프백·모바일 딥링크 또는 웹 현재 주소)의 쿼리를 해석한다. 오류 쿼리가 code보다 우선한다 */
 export const parseOAuthCallback = (url: string): OAuthCallbackResult => {
   const parsed = parseUrl(url);
 
@@ -95,3 +103,24 @@ export const stripOAuthParams = (url: string): string => {
 
   return parsed.toString();
 };
+
+/**
+ * 모바일 딥링크로 받은 URL이 로그인 콜백인지. redirect URL과 같거나, 바로 뒤에 쿼리·해시가 이어져야 한다
+ * (`ridgeline://auth/callbackx`·`ridgeline://evil/auth/callback` 등은 아니다). 8192자를 넘으면 거부한다.
+ */
+export const isMobileOAuthCallbackUrl = (url: string): boolean => {
+  if (url.length > MAX_MOBILE_CALLBACK_URL_LENGTH || !url.startsWith(OAUTH_MOBILE_REDIRECT_URL)) {
+    return false;
+  }
+
+  const suffix = url.slice(OAUTH_MOBILE_REDIRECT_URL.length);
+
+  return suffix === '' || MOBILE_CALLBACK_SUFFIX_STARTS.includes(suffix.charAt(0));
+};
+
+/**
+ * 앱으로 돌아오는 로그인의 redirect URL인지 (데스크탑 루프백·모바일 딥링크).
+ * 이때는 페이지를 떠나지 않으므로 흐름 id를 탭 저장소에 남기지 않고, 브라우저에서 로그인을 기다린다.
+ */
+export const isAppReturnRedirectUrl = (redirectUrl: string): boolean =>
+  redirectUrl === OAUTH_LOOPBACK_REDIRECT_URL || redirectUrl === OAUTH_MOBILE_REDIRECT_URL;

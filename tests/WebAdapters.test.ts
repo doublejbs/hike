@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_GPX_BYTES, buildGpxFileName, sanitizeGpxFileName } from '@shared/domain/gpx/GpxFileRules';
 import {
   buildContentSecurityPolicy,
+  buildMobileContentSecurityPolicy,
   buildWebContentSecurityPolicy,
 } from '@shared/security/ContentSecurityPolicy';
 import { validateHttpsUrl } from '@shared/validation/InputValidator';
@@ -374,6 +375,52 @@ describe('CSP', () => {
     expect(desktop).not.toContain('object-src');
     // meta로 전달할 수 없는 지시문은 넣지 않는다 (정적 호스팅 응답 헤더로 설정)
     expect(web).not.toContain('frame-ancestors');
+  });
+
+  it('웹 정책 문자열은 모바일 정책 분리 전과 바이트 단위로 같다', () => {
+    expect(buildWebContentSecurityPolicy()).toBe(
+      "default-src 'self'; script-src 'self' https://js.tosspayments.com; style-src 'self'; " +
+        "style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com " +
+        "https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src 'self' " +
+        'https://server.arcgisonline.com https://s3.amazonaws.com/elevation-tiles-prod/ ' +
+        'https://demotiles.maplibre.org https://tiles.openfreemap.org https://overpass-api.de ' +
+        'https://maps.mail.ru https://api.open-meteo.com https://nominatim.openstreetmap.org ' +
+        "https://commons.wikimedia.org https://*.tosspayments.com; worker-src 'self' blob:; " +
+        "child-src blob:; frame-src https://*.tosspayments.com; font-src 'self' data:; " +
+        "object-src 'none'; base-uri 'self'; form-action 'none'",
+    );
+  });
+
+  it('모바일 정책은 웹 정책에서 토스 결제를 빼고 공개 웹 origin(등산로 타일)을 connect-src에 더한 것', () => {
+    const cloudOrigin = 'https://proj.supabase.co';
+    const web = buildWebContentSecurityPolicy(cloudOrigin);
+    const mobile = buildMobileContentSecurityPolicy(cloudOrigin, 'https://ridgeline.example');
+    const withoutToss = (sources: string[]) => sources.filter((source) => !source.includes('tosspayments'));
+
+    expect(mobile).not.toContain('tosspayments');
+    expect(mobile).not.toContain('frame-src');
+    expect(readDirective(mobile, 'script-src')).toEqual(["'self'"]);
+    expect(readDirective(mobile, 'connect-src')).toEqual([
+      ...withoutToss(readDirective(web, 'connect-src')),
+      'https://ridgeline.example',
+    ]);
+    expect(readDirective(mobile, 'connect-src')).toContain(cloudOrigin);
+
+    for (const name of ['default-src', 'img-src', 'worker-src', 'child-src', 'font-src', 'object-src']) {
+      expect(readDirective(mobile, name)).toEqual(readDirective(web, name));
+    }
+  });
+
+  it('모바일 정책은 origin 형식(https, 경로 없음)이 아닌 공개 웹 주소를 넣지 않는다', () => {
+    const mobile = buildMobileContentSecurityPolicy();
+
+    expect(mobile).not.toContain('tosspayments');
+    expect(buildMobileContentSecurityPolicy(undefined, '')).toBe(mobile);
+    expect(buildMobileContentSecurityPolicy(undefined, 'https://ridgeline.example/app')).toBe(mobile);
+    expect(buildMobileContentSecurityPolicy(undefined, 'http://ridgeline.example')).toBe(mobile);
+    expect(buildMobileContentSecurityPolicy(undefined, "https://a.test; script-src 'unsafe-inline'")).toBe(
+      mobile,
+    );
   });
 
   it('코드의 모든 s3 URL이 CSP의 DEM 경로 안에 있다', () => {

@@ -3,7 +3,8 @@ import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import { toCloudErrorMessage } from '@shared/cloud/CloudErrorMessage';
 import {
   OAUTH_INVALID_CODE_ERROR,
-  OAUTH_LOOPBACK_REDIRECT_URL,
+  OAUTH_MOBILE_REDIRECT_URL,
+  isAppReturnRedirectUrl,
   parseOAuthCallback,
   stripOAuthParams,
 } from '@shared/cloud/OAuthCallback';
@@ -47,7 +48,8 @@ export const OAUTH_FLOW_ID_STORAGE_KEY = 'ridgeline.oauth-flow-id.v1';
 
 export type SignInResult =
   | { outcome: SignInOutcome.SIGNED_IN; user: AccountUser }
-  | { outcome: SignInOutcome.CANCELLED; message: string }
+  /** message가 null이면 안내 없이 취소 (모바일에서 사용자가 로그인 시트를 닫은 경우 등) */
+  | { outcome: SignInOutcome.CANCELLED; message: string | null }
   | { outcome: SignInOutcome.FAILED; message: string }
   | { outcome: SignInOutcome.SUPERSEDED };
 
@@ -58,7 +60,7 @@ export interface RestoreResult {
 }
 
 export interface SignInProgress {
-  /** 시스템 브라우저에서 로그인을 마치길 기다리는지 (루프백 redirect = 데스크탑) */
+  /** 브라우저(로그인 시트)에서 로그인을 마치길 기다리는지 (앱으로 돌아오는 redirect — 데스크탑 루프백·모바일 딥링크) */
   isAwaitingBrowser: boolean;
 }
 
@@ -417,6 +419,7 @@ export const createAuthService = ({
   ): Promise<SignInResult> => {
     let callbackUrl: string | null;
     let flowId: string | null;
+    let isMobileDeepLink: boolean;
 
     // 취소한 앞 시도의 교환이 아직 진행 중이면 끝(과 되돌리기)을 기다린다 — 그 결과가 이 시도의 세션을 덮지 않게
     const isSettled = await waitForSettling();
@@ -438,7 +441,9 @@ export const createAuthService = ({
     try {
       const redirectUrl = await oauth.getOAuthRedirectUrl();
       const start = await auth.startOAuth(provider, redirectUrl);
-      const isLoopback = redirectUrl === OAUTH_LOOPBACK_REDIRECT_URL;
+      const isAppReturn = isAppReturnRedirectUrl(redirectUrl);
+
+      isMobileDeepLink = redirectUrl === OAUTH_MOBILE_REDIRECT_URL;
 
       if (!isCurrentAttempt(token)) {
         return { outcome: SignInOutcome.SUPERSEDED };
@@ -447,11 +452,11 @@ export const createAuthService = ({
       flowId = start.flowId;
 
       // 웹은 페이지를 떠나므로 흐름 id를 탭 저장소에 남긴다(두 탭이 동시에 로그인해도 각자의 verifier로 교환)
-      if (!isLoopback) {
+      if (!isAppReturn) {
         saveFlowId(flowId);
       }
 
-      onProgress?.({ isAwaitingBrowser: isLoopback });
+      onProgress?.({ isAwaitingBrowser: isAppReturn });
       callbackUrl = await oauth.beginOAuth(start.url);
     } catch (error) {
       if (!isCurrentAttempt(token)) {
@@ -471,8 +476,9 @@ export const createAuthService = ({
       return { outcome: SignInOutcome.SUPERSEDED };
     }
 
+    // 모바일 딥링크의 null은 사용자가 시트를 닫았거나(대부분) 시간 초과 — 구분할 수 없으므로 안내 없이 취소한다
     if (callbackUrl === null) {
-      return { outcome: SignInOutcome.CANCELLED, message: TIMED_OUT_MESSAGE };
+      return { outcome: SignInOutcome.CANCELLED, message: isMobileDeepLink ? null : TIMED_OUT_MESSAGE };
     }
 
     const callback = parseOAuthCallback(callbackUrl);

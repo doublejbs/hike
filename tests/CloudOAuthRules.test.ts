@@ -5,7 +5,11 @@ import {
   OAUTH_LOOPBACK_HOST,
   OAUTH_LOOPBACK_PORT,
   OAUTH_LOOPBACK_REDIRECT_URL,
+  OAUTH_MOBILE_REDIRECT_URL,
+  OAUTH_MOBILE_SCHEME,
   OAUTH_UNKNOWN_ERROR,
+  isAppReturnRedirectUrl,
+  isMobileOAuthCallbackUrl,
   parseOAuthCallback,
   stripOAuthParams,
 } from '@shared/cloud/OAuthCallback';
@@ -79,6 +83,52 @@ describe('OAuth 루프백 상수', () => {
     expect(OAUTH_LOOPBACK_PORT).toBe(47821);
     expect(OAUTH_CALLBACK_PATH).toBe('/auth/callback');
     expect(OAUTH_LOOPBACK_REDIRECT_URL).toBe('http://127.0.0.1:47821/auth/callback');
+  });
+});
+
+describe('모바일 딥링크 콜백', () => {
+  it('모바일 redirect URL은 ridgeline 스킴의 auth/callback', () => {
+    expect(OAUTH_MOBILE_SCHEME).toBe('ridgeline');
+    expect(OAUTH_MOBILE_REDIRECT_URL).toBe('ridgeline://auth/callback');
+  });
+
+  it('redirect URL 그대로이거나 바로 뒤에 쿼리·해시가 오면 콜백으로 본다', () => {
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback')).toBe(true);
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback?code=abc')).toBe(true);
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback#error=x')).toBe(true);
+  });
+
+  it('접두사만 비슷하거나 다른 경로·스킴이면 콜백이 아니다', () => {
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callbackx')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback/extra?code=abc')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('ridgeline://evil/auth/callback')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('evil://auth/callback?code=abc')).toBe(false);
+    expect(isMobileOAuthCallbackUrl(` ridgeline://auth/callback?code=abc`)).toBe(false);
+    expect(isMobileOAuthCallbackUrl(`${OAUTH_LOOPBACK_REDIRECT_URL}?code=abc`)).toBe(false);
+    expect(isMobileOAuthCallbackUrl('')).toBe(false);
+  });
+
+  it('8192자까지만 허용한다', () => {
+    const prefix = 'ridgeline://auth/callback?code=';
+    const atLimit = `${prefix}${'a'.repeat(8192 - prefix.length)}`;
+
+    expect(atLimit).toHaveLength(8192);
+    expect(isMobileOAuthCallbackUrl(atLimit)).toBe(true);
+    expect(isMobileOAuthCallbackUrl(`${atLimit}a`)).toBe(false);
+  });
+
+  it('앱으로 돌아오는 로그인 redirect URL은 데스크탑 루프백과 모바일 딥링크뿐', () => {
+    expect(isAppReturnRedirectUrl(OAUTH_LOOPBACK_REDIRECT_URL)).toBe(true);
+    expect(isAppReturnRedirectUrl(OAUTH_MOBILE_REDIRECT_URL)).toBe(true);
+    expect(isAppReturnRedirectUrl('https://app.test/')).toBe(false);
+    expect(isAppReturnRedirectUrl(`${OAUTH_MOBILE_REDIRECT_URL}?code=abc`)).toBe(false);
+  });
+
+  it('모바일 콜백 URL의 code도 같은 규칙으로 해석한다', () => {
+    expect(parseOAuthCallback(`${OAUTH_MOBILE_REDIRECT_URL}?code=abc`)).toEqual({
+      kind: OAuthCallbackKind.CODE,
+      code: 'abc',
+    });
   });
 });
 

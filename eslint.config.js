@@ -3,11 +3,11 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['out/**', 'dist/**', 'dist-web/**', 'release/**', 'node_modules/**', '.claude/**'] },
+  { ignores: ['out/**', 'dist/**', 'dist-web/**', 'dist-mobile/**', 'ios/**', 'android/**', 'release/**', 'node_modules/**', '.claude/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/renderer/**/*.{ts,tsx}', 'src/web/**/*.{ts,tsx}'],
+    files: ['src/renderer/**/*.{ts,tsx}', 'src/web/**/*.{ts,tsx}', 'src/mobile/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
@@ -15,8 +15,8 @@ export default tseslint.config(
     },
   },
   {
-    // 렌더러·웹·공용 코드는 브라우저에서도 돈다: Electron·Node 내장 모듈은 main·preload에서만 쓴다
-    files: ['src/shared/**/*.{ts,tsx}', 'src/web/**/*.{ts,tsx}', 'src/renderer/**/*.{ts,tsx}'],
+    // 렌더러·웹·모바일·공용 코드는 브라우저(WebView)에서도 돈다: Electron·Node 내장 모듈은 main·preload에서만 쓴다
+    files: ['src/shared/**/*.{ts,tsx}', 'src/web/**/*.{ts,tsx}', 'src/mobile/**/*.{ts,tsx}', 'src/renderer/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -43,7 +43,7 @@ export default tseslint.config(
         {
           patterns: [
             { group: ['node:*'], message: 'Edge Function 코드는 Web API만 쓴다 (node:* 금지).' },
-            { group: ['@shared/*', '@renderer/*', '@web/*'], message: '경로 alias 금지: 상대 경로로 import 한다.' },
+            { group: ['@shared/*', '@renderer/*', '@web/*', '@mobile/*'], message: '경로 alias 금지: 상대 경로로 import 한다.' },
             { group: ['**/src/**'], message: 'Edge Function 코드는 src/를 import 하지 않는다.' },
             { regex: '^(?!\\.{1,2}/)', message: 'npm 패키지 금지: 같은 디렉터리 안의 상대 경로만 import 한다.' },
             { regex: '^\\.{1,2}/.*(?<!\\.ts)$', message: '상대 import에는 .ts 확장자를 붙인다 (Deno).' },
@@ -61,7 +61,7 @@ export default tseslint.config(
         {
           patterns: [
             { group: ['node:*'], message: 'Edge Function 코드는 Web API만 쓴다 (node:* 금지).' },
-            { group: ['@shared/*', '@renderer/*', '@web/*'], message: '경로 alias 금지: 상대 경로로 import 한다.' },
+            { group: ['@shared/*', '@renderer/*', '@web/*', '@mobile/*'], message: '경로 alias 금지: 상대 경로로 import 한다.' },
             { group: ['**/src/**'], message: 'Edge Function 코드는 src/를 import 하지 않는다.' },
             {
               regex: '^(?!\\.{1,2}/|npm:@supabase/supabase-js@2$)',

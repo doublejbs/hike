@@ -3,6 +3,11 @@ import { AuthProvider } from '@shared/cloud/AuthProvider';
 import { DEFAULT_AUTH_PROVIDERS, parseAuthProviders, parseCloudConfig } from '@shared/cloud/CloudConfig';
 import { CloudConfigIssue } from '@shared/cloud/CloudConfigIssue';
 import { resolveCloudOrigin } from '@shared/cloud/CloudEnvOrigin';
+import {
+  PROVIDER_CONTINUE_LABELS,
+  PROVIDER_LABELS,
+  PROVIDER_MONOGRAMS,
+} from '@renderer/ui/account/ProviderLabel';
 
 const VALID_KEY = 'sb_publishable_abcdefghijklmnopqrstuvwxyz';
 const VALID_URL = 'https://proj.supabase.co';
@@ -198,8 +203,13 @@ describe('parseAuthProviders', () => {
   });
 
   it('알 수 없는 값은 무시하고, 모두 무시되면 기본값', () => {
-    expect(parseAuthProviders('naver,github,apple')).toEqual([AuthProvider.GITHUB]);
-    expect(parseAuthProviders('naver,apple')).toEqual([AuthProvider.GOOGLE, AuthProvider.KAKAO]);
+    expect(parseAuthProviders('naver,github,line')).toEqual([AuthProvider.GITHUB]);
+    expect(parseAuthProviders('naver,line')).toEqual([AuthProvider.GOOGLE, AuthProvider.KAKAO]);
+  });
+
+  it('apple을 허용한다 (모바일 앱 Sign in with Apple)', () => {
+    expect(AuthProvider.APPLE).toBe('apple');
+    expect(parseAuthProviders('Apple, google')).toEqual([AuthProvider.APPLE, AuthProvider.GOOGLE]);
   });
 
   it('기본값 배열을 외부에서 바꿔도 다음 결과에 영향이 없다', () => {
@@ -305,5 +315,21 @@ describe('parseCloudConfig — JWT 패딩 우회 방지', () => {
 
     expect(key.split('.')[1]).toMatch(/=$/);
     expect(parseCloudConfig({ url: VALID_URL, anonKey: key }).ok).toBe(true);
+  });
+});
+
+describe('공급자 라벨', () => {
+  it('Apple 로그인 버튼 이름·문구·표식', () => {
+    expect(PROVIDER_LABELS[AuthProvider.APPLE]).toBe('Apple');
+    expect(PROVIDER_CONTINUE_LABELS[AuthProvider.APPLE]).toBe('Apple로 계속하기');
+    expect(PROVIDER_MONOGRAMS[AuthProvider.APPLE]).toBe('A');
+  });
+
+  it('모든 공급자에 라벨이 있다', () => {
+    for (const provider of Object.values(AuthProvider)) {
+      expect(PROVIDER_LABELS[provider]).toBeTruthy();
+      expect(PROVIDER_CONTINUE_LABELS[provider]).toBeTruthy();
+      expect(PROVIDER_MONOGRAMS[provider]).toBeTruthy();
+    }
   });
 });

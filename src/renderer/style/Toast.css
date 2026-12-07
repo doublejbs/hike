@@ -1,0 +1,76 @@
+/* 토스트 (데스크탑·웹·모바일 공용 — 모바일 위치는 Mobile.css에서 바꾼다) */
+.toast-stack {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--statusbar-height) + 12px);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 340px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 6px 8px 10px;
+  border: var(--hairline-strong);
+  border-left: 2px solid var(--accent-bright);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  pointer-events: auto;
+  animation: toast-in var(--duration) var(--ease);
+}
+
+.toast > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-soft);
+}
+
+.toast__message {
+  flex: 1;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.toast .icon-btn {
+  width: 18px;
+  height: 18px;
+}
+
+.toast--success {
+  border-left-color: var(--success-bright);
+}
+
+.toast--success > svg {
+  color: var(--success-bright);
+}
+
+.toast--warning {
+  border-left-color: var(--warning-bright);
+}
+
+.toast--warning > svg {
+  color: var(--warning-bright);
+}
+
+.toast--danger {
+  border-left-color: var(--danger-bright);
+}
+
+.toast--danger > svg {
+  color: var(--danger-bright);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

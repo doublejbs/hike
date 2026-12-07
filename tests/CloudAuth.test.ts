@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@shared/cloud/AuthProvider';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
-import { OAUTH_LOOPBACK_REDIRECT_URL } from '@shared/cloud/OAuthCallback';
+import { OAUTH_LOOPBACK_REDIRECT_URL, OAUTH_MOBILE_REDIRECT_URL } from '@shared/cloud/OAuthCallback';
 import type { AccountController } from '@renderer/cloud/AccountController';
 import { createAccountController } from '@renderer/cloud/AccountController';
 import { toAccountUser } from '@renderer/cloud/AccountUserMapper';
@@ -330,13 +330,26 @@ describe('AuthService — 데스크탑(루프백) 로그인', () => {
     expect(onProgress).toHaveBeenCalledWith({ isAwaitingBrowser: false });
   });
 
-  it('beginOAuth가 null(시간 초과)이면 취소로 처리한다', async () => {
+  it('beginOAuth가 null(시간 초과)이면 취소로 처리하고 시간 초과 안내를 돌려준다', async () => {
     const { port } = createFakeAuthPort();
     const { service } = createService(port, createOAuthPlatform(null));
 
     const result = await service.signIn(AuthProvider.GOOGLE);
 
-    expect(result.outcome).toBe(SignInOutcome.CANCELLED);
+    expect(result).toEqual({
+      outcome: SignInOutcome.CANCELLED,
+      message: '로그인이 제한 시간 안에 끝나지 않았습니다. 다시 시도해 주세요.',
+    });
+    expect(port.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('모바일 딥링크에서 beginOAuth가 null(시트 닫기·시간 초과)이면 안내 없이 취소로 처리한다', async () => {
+    const { port } = createFakeAuthPort();
+    const { service } = createService(port, createOAuthPlatform(null, OAUTH_MOBILE_REDIRECT_URL));
+
+    const result = await service.signIn(AuthProvider.GOOGLE);
+
+    expect(result).toEqual({ outcome: SignInOutcome.CANCELLED, message: null });
     expect(port.exchangeCode).not.toHaveBeenCalled();
   });
 
@@ -499,6 +512,25 @@ describe('AuthService — 세션 복원·웹 콜백', () => {
     expect(storage.values.size).toBe(0);
   });
 
+  it('모바일(딥링크 redirect)은 앱으로 돌아오는 로그인 — 흐름 id를 남기지 않고 브라우저 대기로 표시한다', async () => {
+    const storage = createMemoryStorage();
+    const { port } = createFakeAuthPort();
+    const oauth = createOAuthPlatform(
+      `${OAUTH_MOBILE_REDIRECT_URL}?code=${SECRET_CODE}`,
+      OAUTH_MOBILE_REDIRECT_URL,
+    );
+    const { service } = createService(port, oauth, 'capacitor://localhost/', storage);
+    const onProgress = vi.fn();
+
+    const result = await service.signIn(AuthProvider.GOOGLE, onProgress);
+
+    expect(port.startOAuth).toHaveBeenCalledWith(AuthProvider.GOOGLE, OAUTH_MOBILE_REDIRECT_URL);
+    expect(onProgress).toHaveBeenCalledWith({ isAwaitingBrowser: true });
+    expect(storage.values.size).toBe(0);
+    expect(port.exchangeCode).toHaveBeenCalledWith(SECRET_CODE, 'flow-1');
+    expect(result).toEqual({ outcome: SignInOutcome.SIGNED_IN, user: USER_A });
+  });
+
   it('콜백이 없으면 저장된 세션을 쓰고 주소를 건드리지 않는다', async () => {
     const { port } = createFakeAuthPort({ getSessionUser: vi.fn(async () => USER_B) });
     const { service, replaceUrl } = createService(port);
@@ -587,6 +619,24 @@ describe('AccountController — 계정 상태와 사용자 데이터', () => {
 
     expect(useAccountStore.getState().status).toBe(AccountStatus.SIGNED_OUT);
     expect(useAccountStore.getState().errorMessage).toMatch(/[가-힣]/);
+  });
+
+  it('모바일 딥링크 로그인 시트를 닫으면(null) 안내 없이 로그아웃 상태로 돌아간다', async () => {
+    const { port } = createFakeAuthPort();
+    const { service } = createService(port, createOAuthPlatform(null, OAUTH_MOBILE_REDIRECT_URL));
+
+    controller = createAccountController({
+      authService: service,
+      subscribeAuth: port.subscribe,
+      gateway: createFakeGateway().gateway,
+    });
+    await controller.start();
+    await controller.signIn(AuthProvider.GOOGLE);
+
+    expect(useAccountStore.getState()).toMatchObject({
+      status: AccountStatus.SIGNED_OUT,
+      errorMessage: null,
+    });
   });
 
   it('취소하면 곧바로 로그아웃 상태로 돌아간다', async () => {

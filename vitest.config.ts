@@ -7,6 +7,7 @@ export default defineConfig({
       '@shared': resolve('src/shared'),
       '@renderer': resolve('src/renderer'),
       '@web': resolve('src/web'),
+      '@mobile': resolve('src/mobile'),
     },
   },
   test: {

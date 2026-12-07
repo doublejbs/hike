@@ -139,10 +139,10 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 **설정**
 
-- 환경 변수: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`(공개용 anon/publishable 키만 — service_role 키는 어떤 경우에도 클라이언트에 넣지 않는다), `VITE_AUTH_PROVIDERS`(쉼표 구분, 기본 `google,kakao`, 허용값 `google`·`kakao`·`github`, 알 수 없는 값은 무시, 중복 제거, 결과가 비면 기본값).
+- 환경 변수: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`(공개용 anon/publishable 키만 — service_role 키는 어떤 경우에도 클라이언트에 넣지 않는다), `VITE_AUTH_PROVIDERS`(쉼표 구분, 기본 `google,kakao`, 허용값 `google`·`kakao`·`github`·`apple`, 알 수 없는 값은 무시, 중복 제거, 결과가 비면 기본값).
 - `.env.local`에 두고 git에 올리지 않는다(`.gitignore`에 `.env*.local`). 형식은 `.env.example`에 둔다. 데스크탑 main·renderer와 웹이 같은 변수명을 읽는다.
 - URL은 `https:`만 허용한다(로컬 Supabase용으로 `http://127.0.0.1`·`http://localhost`는 예외). 경로·쿼리·사용자 정보가 붙은 URL은 거부하고 origin만 쓴다. 키는 공백 없는 20–4096자. 서버 전용 키(`sb_secret_` 접두사, 또는 JWT 형식(점 3부분, payload를 base64url 디코드한 JSON — 서명은 검증하지 않음)이면서 `role`이 `anon`이 아닌 키 — 예: `service_role`)는 별도 사유(`SECRET_KEY`)로 거부하고, 설정 안내 화면에 "service_role/secret 키는 넣을 수 없습니다. 이 키가 노출됐다면 Supabase 에서 즉시 재발급하세요" 경고를 보여 준다(빌드 시 CSP origin 계산도 같은 검증을 거쳐 아무것도 더하지 않는다). 키 값은 오류·로그에 넣지 않는다.
-- `VITE_*`는 번들에 정적으로 치환되므로, 앱이 설정을 무효 처리해도 키 문자열이 산출물에 남는다. 그래서 빌드 설정(`electron.vite.config.ts`·`vite.web.config.ts`)이 loadEnv 결과를 같은 검증(`CloudBuildGuard`)에 넣어 `SECRET_KEY` 사유면 build와 dev(serve) 모두 시작하지 않고 실패한다("VITE_SUPABASE_ANON_KEY 에 service_role/secret 키가 들어 있습니다. 클라이언트에는 anon/publishable 키만 넣을 수 있습니다. 이 키가 노출됐다면 Supabase 에서 재발급하세요." — 키 값은 넣지 않는다). 설정 없음·형식 오류(MISSING·INVALID)는 빌드를 막지 않고 앱이 설정 안내 화면을 보여 준다. 비밀 키 판정은 형식 검사보다 먼저 하며 값 전체가 아니라 값 안을 본다 — 값 어디에든 `sb_secret_`가 있거나, 값 안의 JWT 모양 부분 문자열(점으로 이어진 base64url 3부분 — `Bearer `·따옴표·공백·앞뒤 다른 글자가 붙어도) 중 payload `role`이 `anon`이 아닌 것이 하나라도 있으면 `SECRET_KEY`다(정상 anon JWT·`sb_publishable_` 키는 통과). JWT 판정은 base64url 부분 끝의 `=` 패딩(개수 제한 없음)·URL 인코딩된 패딩 `%3D`(대소문자 무관)·표준 base64 문자도 받아들여 패딩으로 판정을 피하지 못하게 한다(패딩을 떼고 payload를 디코드한다). 판정에 쓰는 정규식·문자열 처리는 입력 길이에 선형이다.
+- `VITE_*`는 번들에 정적으로 치환되므로, 앱이 설정을 무효 처리해도 키 문자열이 산출물에 남는다. 그래서 빌드 설정(`electron.vite.config.ts`·`vite.web.config.ts`·`vite.mobile.config.ts`)이 loadEnv 결과를 같은 검증(`CloudBuildGuard`)에 넣어 `SECRET_KEY` 사유면 build와 dev(serve) 모두 시작하지 않고 실패한다("VITE_SUPABASE_ANON_KEY 에 service_role/secret 키가 들어 있습니다. 클라이언트에는 anon/publishable 키만 넣을 수 있습니다. 이 키가 노출됐다면 Supabase 에서 재발급하세요." — 키 값은 넣지 않는다). 설정 없음·형식 오류(MISSING·INVALID)는 빌드를 막지 않고 앱이 설정 안내 화면을 보여 준다. 비밀 키 판정은 형식 검사보다 먼저 하며 값 전체가 아니라 값 안을 본다 — 값 어디에든 `sb_secret_`가 있거나, 값 안의 JWT 모양 부분 문자열(점으로 이어진 base64url 3부분 — `Bearer `·따옴표·공백·앞뒤 다른 글자가 붙어도) 중 payload `role`이 `anon`이 아닌 것이 하나라도 있으면 `SECRET_KEY`다(정상 anon JWT·`sb_publishable_` 키는 통과). JWT 판정은 base64url 부분 끝의 `=` 패딩(개수 제한 없음)·URL 인코딩된 패딩 `%3D`(대소문자 무관)·표준 base64 문자도 받아들여 패딩으로 판정을 피하지 못하게 한다(패딩을 떼고 payload를 디코드한다). 판정에 쓰는 정규식·문자열 처리는 입력 길이에 선형이다.
 - 설정이 없거나 잘못되면 앱 대신 **설정 안내 화면**(필요한 변수명과 `docs/ServerSetup.md` 안내)을 보여준다. 우회 경로는 두지 않는다.
 - Supabase 프로젝트 생성, OAuth 공급자 등록, 마이그레이션 적용 절차는 `docs/ServerSetup.md`에 적는다.
 
@@ -157,8 +157,9 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
   - 웹페이지의 img·fetch 등 하위 요청으로 수신을 소모시키지 못하도록 `Sec-Fetch-Dest`가 있으면서 `document`가 아니거나, `Sec-Fetch-Mode`가 있으면서 `navigate`가 아니면 400(헤더가 없으면 허용).
   - 인가 URL은 설정된 Supabase origin의 `/auth/v1/authorize`로 시작하는 https(또는 로컬 예외) URL만 연다. 그 밖은 거부.
   - renderer는 받은 `code`(1–2048자, 제어문자 없음)를 세션으로 교환한다. 콜백에 `error`가 있으면 한글 안내, `code`·`error`가 모두 없으면 교환하지 않고 "로그인하지 못했습니다. 다시 시도해 주세요."로 실패 처리한다.
-- `HikeApi` 추가: `getOAuthRedirectUrl(): Promise<string>`, `beginOAuth(authorizeUrl: string): Promise<string | null>`(데스크탑: 콜백 URL 전체 반환·시간 초과 시 null, 웹: 페이지를 이동시키고 resolve하지 않는다).
-- 로그인 화면: 공급자 버튼은 텍스트 버튼(외부 로고 이미지 없음). 진행 중에는 버튼을 막고 진행 표시와 취소 버튼을 보여 주며 포커스를 취소 버튼으로 옮긴다. redirect URL이 루프백 주소면(데스크탑) "브라우저에서 로그인을 마치면 자동으로 돌아옵니다"를 안내한다. 취소는 이 시도의 결과를 버리는 것이며(늦게 온 콜백은 교환하지 않음) 루프백 수신은 3분 시간 초과나 다음 로그인 시도 때 닫힌다. 시간 초과(null)·콜백 오류·교환 실패는 한글 안내로 바꾼다(콜백의 `error_description`·Supabase 원문은 쓰지 않는다).
+- **모바일**(Capacitor 앱, `docs/MobileSpec.md` 11.4): 인가 URL을 앱 안 로그인 시트(iOS SFSafariViewController, Android Custom Tabs)로 열고, 딥링크 `ridgeline://auth/callback`으로 돌아온다. 시트를 닫거나 5분 시간 초과면 안내 없이 취소로 끝난다.
+- `HikeApi` 추가: `getOAuthRedirectUrl(): Promise<string>`, `beginOAuth(authorizeUrl: string): Promise<string | null>`(데스크탑·모바일: 콜백 URL 전체 반환·시간 초과(모바일은 시트 닫기 포함) 시 null, 웹: 페이지를 이동시키고 resolve하지 않는다).
+- 로그인 화면: 공급자 버튼은 텍스트 버튼(외부 로고 이미지 없음). 진행 중에는 버튼을 막고 진행 표시와 취소 버튼을 보여 주며 포커스를 취소 버튼으로 옮긴다. redirect URL이 앱으로 돌아오는 주소(데스크탑 루프백 또는 모바일 딥링크)면 "브라우저에서 로그인을 마치면 자동으로 돌아옵니다"를 안내한다. 취소는 이 시도의 결과를 버리는 것이며(늦게 온 콜백은 교환하지 않음) 루프백 수신은 3분 시간 초과나 다음 로그인 시도 때 닫힌다. 시간 초과(null — 모바일 딥링크의 null은 안내 없이 취소)·콜백 오류·교환 실패는 한글 안내로 바꾼다(콜백의 `error_description`·Supabase 원문은 쓰지 않는다).
 - 세션 확인 중에는 대기 화면을 보여 준다. 본 화면(`AppShellView`, 지도·three.js 포함)은 로그인한 뒤에만 지연 로드·마운트하고, 계정이 바뀌면 사용자 id를 key로 새로 마운트한다. supabase-js도 설정이 유효할 때 처음 필요한 순간 별도 청크로 불러와 클라이언트를 한 번만 만든다.
 - 로그아웃: 이 기기의 세션을 지우고(`signOut({ scope: 'local' })` — 네트워크가 없어도 로컬 세션은 지워진다) 사용자 데이터 스토어(계획 목록·즐겨찾기·최근 본 산·가져오기 배너·현재 경로·선택·탐색 결과·사진·가상 등산·레이어 설정)를 초기화한 뒤 로그인 화면으로. 인증 클라이언트의 로그아웃이 실패(throw·오류 결과)해도 로그아웃은 끝난다. supabase-js(auth-js 2.120)의 `local` 로그아웃은 이 기기의 세션을 먼저 지우고 SIGNED_OUT을 알린 뒤 서버에 refresh token 폐기를 요청하고, 그 요청이 네트워크 오류 등으로 실패하면 오류 결과를 돌려준다. 그래서 오류 결과일 때는 세션 항목(저장 키 `sb-<ref>-auth-token`)이 아직 남아 있을 때만 이 기기의 세션 저장 항목(그 저장 키와 그 키로 시작하는 `-user`·verifier 항목)을 직접 지우고, 이미 지워졌으면 아무것도 지우지 않는다(서버 요청을 기다리는 사이 다시 로그인했다면 늦은 삭제가 새 세션·진행 중인 verifier를 지우지 않게). throw 하면 세션 항목이 남아 있을 때만 직접 지운다. 직접 지웠거나 throw로 끝난 경우에는 로그아웃 알림(SIGNED_OUT)이 온다고 장담할 수 없으므로, 그 알림을 받았을 때와 같은 정리(명시적 로그아웃 뒤 알림 무시 해제·되돌린 계정 기록 삭제)를 앱이 직접 한다 — 이미 대기 중인 알림이 먼저 처리되도록 알림과 같은 다음 틱에 한다. 그래야 다음 로그인 전에도 다른 탭의 로그인·토큰 갱신 알림을 받는다. 계정 상태 시작이 실패한 상태에서도 로그아웃은 시작을 다시 기다리지 않고 세션을 지운다. 타이틀바의 계정 메뉴(표시 이름 또는 이메일, 로그아웃 — Esc·바깥 클릭으로 닫힘, ↓로 열기, 키보드로 항목 선택)에서 한다.
 - 인증 상태가 바뀌면(로그아웃·토큰 만료·다른 탭 로그아웃) 곧바로 로그인 화면으로 돌아간다(안내 문구 포함). 계정이 바뀌면 이전 계정의 데이터가 화면에 남지 않아야 한다 — 비동기 조회는 시작할 때의 계정 세션을 잡아 두고, 끝났을 때 세션이 바뀌었으면 결과를 버린다. 어떤 서버 요청이든 인증 만료로 분류되면 로그아웃 처리한다. 인증 알림은 종류(로그인·로그아웃·토큰 갱신·사용자 변경)로 구분해, 세션은 로그인 알림에서만 새로 열고 토큰 갱신·사용자 변경은 이미 열린 같은 계정의 정보만 갱신한다(명시적 로그아웃 뒤 늦게 온 알림이 세션을 다시 열지 않게). 취소한 로그인 시도의 교환이 뒤늦게 성공하면 이 기기의 세션을 지워(`signOut({ scope: 'local' })`) 되돌리고, 취소 직후 새 시도는 앞 시도의 교환이 끝난 뒤 시작해 그 결과가 계정을 바꾸지 않게 한다. 이 대기의 상한은 15초(`SIGN_IN_SETTLE_TIMEOUT_MS`)다 — 넘기면 새 시도를 시작하지 않고 "이전 로그인 처리가 끝나지 않았습니다. 잠시 후 다시 시도해 주세요."로 실패시킨다(늦게 끝난 앞 교환이 세션 저장소를 덮어쓸 수 있어 겹쳐 진행하지 않는다). 그 뒤 앞 교환이 성공하면 새 시도가 없으므로 기존처럼 되돌린다. 한 번 시간 초과로 실패시킨 앞 교환은 "버린 교환"으로 표시해 그다음 시도부터는 기다리지 않는다(앞 교환이 영영 끝나지 않아도 다시 로그인할 수 있게). 버린 교환이 나중에 성공하면: 그 사용자가 지금 로그인된 사용자와 같으면 그대로 두고, 로그인된 세션이 없으면 기존처럼 `signOut({ scope: 'local' })`로 되돌리고, 다른 사용자로 로그인된 상태면(세션 저장소가 덮였을 수 있으므로) 로그아웃시키고 "다른 로그인 처리와 겹쳐 로그아웃했습니다. 다시 로그인해 주세요."를 보여 준다. 단, 버린 교환이 끝났을 때 새 시도가 아직 진행 중이면(브라우저 대기 중이거나 교환은 끝났지만 계정 세션을 열기 전) 곧바로 로그아웃하지 않는다 — 로그아웃은 supabase-js가 진행 중인 시도의 PKCE verifier까지 지워(`_removeSession`) 그 시도를 실패시키거나 막 저장된 세션을 지우기 때문이다. 대신 늦게 성공한 사용자 id만 기록해 두고 진행 중인 시도가 끝날 때 정리한다: 그 시도가 같은 사용자로 성공하면 그대로 두고, 다른 사용자로 성공하면(세션 저장소가 덮였을 수 있으므로) 위와 같이 안내와 함께 로그아웃시키고, 실패·취소·시간 초과로 끝나면 그때 `signOut({ scope: 'local' })`로 되돌린다(취소 직후 새 시도는 이 되돌리기가 끝난 뒤 시작한다). 기록해 둔 동안 그 사용자의 로그인 알림은 무시한다. 버린 교환이 끝나지 않았다는 이유만으로 다른 탭의 로그인 알림을 무시하지 않는다 — 진행 중인 시도가 있는 동안만 무시하고(그 시도의 결과가 계정을 정한다), 버린 교환이 늦게 성공한 알림은 위 처리(되돌린 계정·기록해 둔 사용자)로 거른다. 계정 상태 시작(세션 확인·인증 구독)이 실패하면 구독을 해제하고 캐시를 비워 로그인 화면으로 안내하고, 다음 호출(로그인 버튼 등)이 다시 시작한다. 로그아웃·계정 전환 시 떠 있던 토스트도 지우고, 경로 분석·계획 불러오기·GPX 가져오기·저장·삭제가 끝났을 때 계정이 바뀌었으면 스토어 쓰기와 토스트를 하지 않는다.
@@ -644,7 +645,7 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 ```
 src/
-  shared/                     # main·renderer·web 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
+  shared/                     # main·renderer·web·mobile 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
                               #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
@@ -666,7 +667,7 @@ src/
                               #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,
                               #   DataEndpoints(API·미러 주소), FetchJsonRequest(fetch + 타임아웃), SupersededRequestError
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
-    security/ContentSecurityPolicy.ts  # 데스크탑·웹 CSP
+    security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 토스 결제 허용 없음)
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
     validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`?subscribe=1`) 주소 조립·검증 (F13·F14)
     billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
@@ -722,6 +723,19 @@ src/
     IndexedDbConnection.ts, DatabaseProvider.ts, StorageRetry.ts   # 연결 제공·재연결·용량 초과 재시도
     IndexedDbCache.ts, IndexedDbPlanRepository.ts, CacheRecord.ts
     MemoryCache.ts, MemoryPlanRepository.ts                        # IndexedDB를 쓸 수 없을 때
+    BrowserStorage.ts         # IndexedDB 열기·메모리 대체 (웹·모바일 공용)
+    StartupMessage.ts         # 시작 실패 안내 문구 (웹·모바일 진입점 공용)
+  mobile/                     # 모바일 앱(Capacitor) 진입점과 어댑터 (docs/MobileSpec.md 7·11)
+    index.html, MobileRenderer.tsx, MobileAppRoot.tsx, MobileApp.tsx, style/(Mobile.css, MobilePlatform.css)
+    MobileHikeApi.ts, MobileHikeApiParts.ts   # 공용 게이트웨이 + 웹 어댑터 + 딥링크 로그인·읽기 전용 결제·미지원 GPX
+    DeepLinkOAuthAdapter.ts   # 로그인 시트 + ridgeline://auth/callback 수신
+    map/                      # 계획 상세 2D 지도 (MobileMapStyle, useMobilePlanMap)
+    model/                    # 모바일 enum·타입 (MobileTab, MobileTabItem, MobilePlanListStatus)
+    util/                     # 순수 함수 (MobilePlanSummary, MobilePlanDetail, MobileRouteStats, MobilePlanListState, MobileSubscriptionLabel)
+    ui/                       # plans/(목록·상세·지도), settings/(설정 묶음 뷰), shell/(셸·하단 탭)
+vite.mobile.config.ts         # 모바일 빌드 (root src/mobile → dist-mobile/, 모바일 CSP meta)
+capacitor.config.ts           # Capacitor 설정 (appId·appName·webDir)
+ios/, android/                # Capacitor 네이티브 프로젝트 (빌드 산출물은 각 .gitignore로 제외)
 supabase/                     # 서버 (F14): migrations/, functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
   trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,

@@ -2,6 +2,7 @@ node_modules/
 out/
 dist/
 dist-web/
+dist-mobile/
 .cert/
 .DS_Store
 *.log
