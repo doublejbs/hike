@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { Map as MaplibreMap } from 'maplibre-gl';
 import type { ElevatedPoint } from '@shared/model/GeoPoint';
 import type { HikingMapViewState } from '@mobile/map/useMobileHikingMap';
 import { useMobileHikingMap } from '@mobile/map/useMobileHikingMap';
@@ -17,6 +18,8 @@ interface Props {
   onFollowMe: () => void;
   onToggleHeadingUp: () => void;
   onToggleViewMode: () => void;
+  /** 스타일을 불러온 지도 (지우기 전에는 null) — 현장 제보 레이어·십자선 위치가 쓴다 */
+  onMapReady: (map: MaplibreMap | null) => void;
 }
 
 /**
@@ -34,6 +37,7 @@ export const MobileHikingMapView = ({
   onFollowMe,
   onToggleHeadingUp,
   onToggleViewMode,
+  onMapReady,
 }: Props) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const { isHeadingToggleVisible, isFollowButtonVisible } = resolveHikingMapButtons({
@@ -41,7 +45,7 @@ export const MobileHikingMapView = ({
     isFollowing: viewState.isFollowing,
   });
 
-  useMobileHikingMap(containerRef, path, viewState, bottomInset, onUserPan);
+  useMobileHikingMap(containerRef, path, viewState, bottomInset, onUserPan, onMapReady);
 
   return (
     <div className="m-hiking-map">

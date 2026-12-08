@@ -2,6 +2,9 @@ import type { RoutePlan } from '@shared/model/RoutePlan';
 import { HikingBottomCard } from '@mobile/model/HikingBottomCard';
 import { HikingOverlay } from '@mobile/model/HikingOverlay';
 import type { HikingDevicePorts } from '@mobile/port/HikingDevicePorts';
+import { MobileFieldReportComposeSheetView } from '@mobile/ui/hiking/MobileFieldReportComposeSheetView';
+import { MobileFieldReportDetailSheetView } from '@mobile/ui/hiking/MobileFieldReportDetailSheetView';
+import { MobileFieldReportPickerView } from '@mobile/ui/hiking/MobileFieldReportPickerView';
 import { MobileHikingBannersView } from '@mobile/ui/hiking/MobileHikingBannersView';
 import { MobileHikingElevationView } from '@mobile/ui/hiking/MobileHikingElevationView';
 import { MobileHikingFooterView } from '@mobile/ui/hiking/MobileHikingFooterView';
@@ -10,6 +13,7 @@ import { MobileHikingMapView } from '@mobile/ui/hiking/MobileHikingMapView';
 import { MobileHikingProgressCardView } from '@mobile/ui/hiking/MobileHikingProgressCardView';
 import { MobileOffRouteThresholdSheetView } from '@mobile/ui/hiking/MobileOffRouteThresholdSheetView';
 import { useHikingBottomStackState } from '@mobile/ui/hiking/useHikingBottomStackState';
+import { useMobileFieldReportState } from '@mobile/ui/hiking/useMobileFieldReportState';
 import { useMobileHikingViewState } from '@mobile/ui/hiking/useMobileHikingViewState';
 import { MobilePlanDetailHeaderView } from './MobilePlanDetailHeaderView';
 import { MobilePlanSummaryCardView } from './MobilePlanSummaryCardView';
@@ -30,6 +34,7 @@ interface Props {
  * 아래쪽에 정보를 한 덩어리로 쌓는다 (위에서 아래로 배너 → 위치 안내 → 진행 카드 또는 계획 요약 → 고도 그래프 →
  * 이탈 기준·GPX 내보내기). 지도 버튼은 덩어리 바로 위 오른쪽, 지도의 따라가기 중심은 가리지 않는 영역의 가운데.
  * 덩어리 높이는 화면 높이의 70%까지 — 넘치면 버튼을 뺀 정보 부분만 스크롤한다.
+ * 현장 제보(16): 지도 마커 → 제보 시트, 하단 "제보" → 작성 시트(십자선 모드로 위치를 다시 고를 수 있다).
  * 탭 바는 셸이 숨긴다. 이 화면이 내려가면(목록으로·다른 탭으로) 위치 감시·화면 꺼짐 방지가 모두 꺼진다.
  */
 export const MobilePlanDetailView = ({
@@ -63,6 +68,7 @@ export const MobilePlanDetailView = ({
   } = useMobileHikingViewState(plan, ports);
   const { summary, isExporting, handleExportGpx } = useMobilePlanDetailState(plan);
   const { stackRef, stackHeight, stackStyle } = useHikingBottomStackState();
+  const report = useMobileFieldReportState(mapViewState.fix);
 
   return (
     <section className="m-hiking" aria-labelledby="m-plan-detail-title" style={stackStyle}>
@@ -76,6 +82,7 @@ export const MobilePlanDetailView = ({
         onFollowMe={handleFollowMe}
         onToggleHeadingUp={handleToggleHeadingUp}
         onToggleViewMode={handleToggleViewMode}
+        onMapReady={report.handleMapReady}
       />
       <MobilePlanDetailHeaderView planName={plan.name} onBack={onBack} />
       <div className="m-hiking-stack" ref={stackRef}>
@@ -114,6 +121,8 @@ export const MobilePlanDetailView = ({
           isExporting={isExporting}
           onOpenThresholdSheet={onOpenThresholdSheet}
           onExportGpx={handleExportGpx}
+          isReportEnabled={report.isReportEnabled}
+          onStartReport={report.handleStartReport}
         />
       </div>
       {overlay === HikingOverlay.THRESHOLD_SHEET && (
@@ -121,6 +130,21 @@ export const MobilePlanDetailView = ({
           thresholdMeters={thresholdMeters}
           onSelect={handleSelectThreshold}
           onClose={onCloseOverlay}
+        />
+      )}
+      {report.isPicking && (
+        <MobileFieldReportPickerView
+          canConfirm={report.canConfirmPick}
+          onConfirm={report.handleConfirmPick}
+          onCancel={report.handleCancelPick}
+        />
+      )}
+      <MobileFieldReportComposeSheetView pointSourceLabel={report.pointSourceLabel} />
+      {report.selectedReport !== null && (
+        <MobileFieldReportDetailSheetView
+          key={report.selectedReport.id}
+          report={report.selectedReport}
+          onClose={report.handleCloseDetail}
         />
       )}
     </section>

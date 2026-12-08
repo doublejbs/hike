@@ -26,6 +26,7 @@ export const OBJECT_TYPE_META: Record<ObjectType, ObjectTypeMeta> = {
   [ObjectType.PARKING]: { label: '주차장', icon: IconName.PARKING, color: '#4C90F0' },
   [ObjectType.INFORMATION]: { label: '안내', icon: IconName.INFORMATION, color: '#ABB3BF' },
   [ObjectType.PHOTO]: { label: '사진', icon: IconName.PHOTO, color: '#F5498B' },
+  [ObjectType.FIELD_REPORT]: { label: '현장 제보', icon: IconName.WARNING, color: '#EC9A3C' },
 };
 
 export const POI_OBJECT_TYPE: Record<PoiKind, ObjectType> = {

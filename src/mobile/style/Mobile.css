@@ -695,7 +695,8 @@ button.m-row:active {
 .m-hiking-footer {
   display: grid;
   flex-shrink: 0;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 10px;
   pointer-events: auto;
 }
@@ -836,4 +837,155 @@ button.m-row:active {
 .m-hiking .maplibregl-ctrl-top-right {
   top: var(--m-safe-top);
   right: var(--m-safe-right);
+}
+
+/* 현장 제보 (docs/MobileSpec.md 16): 작성·제보 시트 — 시트 틀은 .m-sheet, 종류 버튼은 FieldReport.css */
+.m-report-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+
+.m-report-sheet .m-sheet__title {
+  margin: 0;
+}
+
+.m-report-sheet .report-kinds {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.m-report-sheet .report-kind {
+  min-height: var(--m-touch-lg);
+  font-size: var(--m-text);
+}
+
+.m-report-sheet__point {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--m-text);
+}
+
+.m-report-sheet__coord {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.m-report-sheet__link {
+  min-height: var(--m-touch);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-soft);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-report-sheet__label {
+  color: var(--text-muted);
+  font-size: var(--m-text);
+}
+
+.m-report-sheet__note {
+  width: 100%;
+  min-height: 84px;
+  padding: 10px;
+  border: var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  resize: none;
+}
+
+.m-report-sheet__count {
+  align-self: flex-end;
+  margin-top: -6px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.m-report-sheet__count--over {
+  color: var(--danger-bright);
+}
+
+.m-report-sheet__meta {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--m-text);
+}
+
+.m-report-sheet__text {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--m-text);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.m-report-sheet__actions {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.m-report-sheet__submit {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.m-report-sheet__danger {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+  color: var(--danger-bright);
+}
+
+.m-report-sheet__confirm .m-sheet__text {
+  margin-bottom: 8px;
+}
+
+/* 십자선: 지도 padding(위 가림 영역·아래 정보 덩어리)을 뺀 영역의 가운데 = map.getCenter() */
+.m-report-crosshair {
+  position: absolute;
+  top: calc(
+    var(--m-map-top-inset) + (100% - var(--m-map-top-inset) - var(--m-hiking-stack-h, 200px)) / 2
+  );
+  left: 50%;
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--text), var(--text)) center / 2px 100% no-repeat,
+    linear-gradient(var(--text), var(--text)) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 80%));
+}
+
+.m-report-picker {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  padding: 16px calc(var(--m-safe-right) + 16px) calc(var(--m-safe-bottom) + 16px) calc(var(--m-safe-left) + 16px);
+  border-top: var(--hairline-strong);
+  border-radius: 12px 12px 0 0;
+  background: var(--overlay);
+}
+
+.m-report-picker__text {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: var(--m-text);
 }

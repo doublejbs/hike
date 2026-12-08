@@ -15,6 +15,7 @@ import './style/Inspector.css';
 import './style/Profile.css';
 import './style/Account.css';
 import './style/Billing.css';
+import './style/FieldReport.css';
 import { App } from './App';
 
 const container = document.getElementById('root');

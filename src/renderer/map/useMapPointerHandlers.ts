@@ -1,14 +1,17 @@
 import { useEffect } from 'react';
-import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent, Map as MaplibreMap, PointLike } from 'maplibre-gl';
+import type { MapGeoJSONFeature, MapMouseEvent, Map as MaplibreMap, PointLike } from 'maplibre-gl';
+import { FieldReportComposeStep } from '@renderer/model/FieldReportComposeStep';
 import { InspectorTab } from '@renderer/model/InspectorTab';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { POI_OBJECT_TYPE } from '@renderer/data/ObjectCatalog';
 import { canOpenEastWestTrailFromMap } from '@renderer/service/EastWestTrailPlan';
+import { fieldReportService } from '@renderer/service/FieldReportService';
 import { openEastWestTrailSection } from '@renderer/service/PlanService';
 import { addWaypointAt } from '@renderer/service/RouteService';
 import { useEastWestTrailStore } from '@renderer/state/EastWestTrailStore';
 import { useExploreStore } from '@renderer/state/ExploreStore';
+import { useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
@@ -17,6 +20,7 @@ import { useSelectionStore } from '@renderer/state/SelectionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { useUiStore } from '@renderer/state/UiStore';
 import { EAST_WEST_TRAIL_MAP_CLICK_BLOCKED_MESSAGE } from '@renderer/util/EastWestTrailFormat';
+import { zoomIntoCluster } from './ClusterZoom';
 import { MapLayerId } from './MapLayerId';
 import { MapSourceId } from './MapSourceId';
 
@@ -25,15 +29,14 @@ const HIT_TOLERANCE = 6;
 
 /** 클릭·커서 판정 대상 레이어 (선은 보이는 선 대신 넓은 투명 선으로 판정한다) */
 export const INTERACTIVE_LAYERS: readonly MapLayerId[] = [
+  MapLayerId.FIELD_REPORT_CIRCLE,
+  MapLayerId.FIELD_REPORT_CLUSTER,
   MapLayerId.PHOTO_SYMBOL,
   MapLayerId.PHOTO_CLUSTER,
   MapLayerId.POI_SYMBOL,
   MapLayerId.EAST_WEST_TRAIL_HIT,
   MapLayerId.TRAIL_HIT,
 ];
-
-/** 클러스터 확대 애니메이션 시간 (ms) */
-const CLUSTER_ZOOM_DURATION_MS = 700;
 
 const toHitBox = (event: MapMouseEvent): [PointLike, PointLike] => [
   [event.point.x - HIT_TOLERANCE, event.point.y - HIT_TOLERANCE],
@@ -46,25 +49,6 @@ const queryInteractive = (map: MaplibreMap, event: MapMouseEvent) => {
   );
 
   return layers.length > 0 ? map.queryRenderedFeatures(toHitBox(event), { layers }) : [];
-};
-
-/** 클러스터를 클릭하면 펼쳐지는 줌까지 확대한다 */
-const zoomIntoCluster = async (map: MaplibreMap, feature: MapGeoJSONFeature): Promise<void> => {
-  const source = map.getSource<GeoJSONSource>(MapSourceId.PHOTOS);
-  const clusterId = feature.properties.cluster_id;
-
-  if (!source || typeof clusterId !== 'number' || feature.geometry.type !== 'Point') {
-    return;
-  }
-
-  try {
-    const zoom = await source.getClusterExpansionZoom(clusterId);
-    const [lng, lat] = feature.geometry.coordinates;
-
-    map.easeTo({ center: [lng ?? 0, lat ?? 0], zoom, duration: CLUSTER_ZOOM_DURATION_MS, essential: true });
-  } catch {
-    // 데이터가 갱신되어 클러스터가 사라진 경우 무시한다
-  }
 };
 
 /**
@@ -95,7 +79,10 @@ const handleEastWestTrailClick = (feature: MapGeoJSONFeature): void => {
   void openEastWestTrailSection(section);
 };
 
-/** 지도 클릭(객체 선택·경유점 추가)과 커서 좌표·고도 표시 */
+/** 현장 제보 위치 고르기 중인지 (F22 — 이 동안 지도 클릭은 경유점 추가·객체 선택 대신 위치를 정한다) */
+const isPickingFieldReport = (): boolean => useFieldReportStore.getState().step === FieldReportComposeStep.PICKING;
+
+/** 지도 클릭(현장 제보 위치·객체 선택·경유점 추가)과 커서 좌표·고도 표시 */
 export const useMapPointerHandlers = (map: MaplibreMap | null): void => {
   useEffect(() => {
     if (!map) {
@@ -111,6 +98,13 @@ export const useMapPointerHandlers = (map: MaplibreMap | null): void => {
         return;
       }
 
+      // 제보 모드가 경로 작성보다 먼저 — 제보 모드 동안 경유점을 추가하지 않는다
+      if (isPickingFieldReport()) {
+        fieldReportService.pickLocation({ lng: event.lngLat.lng, lat: event.lngLat.lat });
+
+        return;
+      }
+
       if (useRouteStore.getState().isEditing) {
         addWaypointAt({ lng: event.lngLat.lng, lat: event.lngLat.lat });
 
@@ -118,12 +112,32 @@ export const useMapPointerHandlers = (map: MaplibreMap | null): void => {
       }
 
       const features = queryInteractive(map, event);
+      const reportFeature = features.find((feature) => feature.layer.id === MapLayerId.FIELD_REPORT_CIRCLE);
+      const reportClusterFeature = features.find((feature) => feature.layer.id === MapLayerId.FIELD_REPORT_CLUSTER);
       const photoFeature = features.find((feature) => feature.layer.id === MapLayerId.PHOTO_SYMBOL);
       const clusterFeature = features.find((feature) => feature.layer.id === MapLayerId.PHOTO_CLUSTER);
       const poiFeature = features.find((feature) => feature.layer.id === MapLayerId.POI_SYMBOL);
       const eastWestTrailFeature = features.find((feature) => feature.layer.id === MapLayerId.EAST_WEST_TRAIL_HIT);
       const trailFeature = features.find((feature) => feature.layer.id === MapLayerId.TRAIL_HIT);
       const network = useExploreStore.getState().network;
+
+      // 현장 제보(F22)는 맨 위에 그려지므로 가장 먼저 본다
+      if (reportFeature) {
+        const id = String(reportFeature.properties.id);
+
+        if (useFieldReportStore.getState().reports.some((report) => report.id === id)) {
+          useSelectionStore.getState().select({ type: ObjectType.FIELD_REPORT, id });
+          useUiStore.getState().setInspectorTab(InspectorTab.OBJECT);
+        }
+
+        return;
+      }
+
+      if (reportClusterFeature) {
+        void zoomIntoCluster(map, reportClusterFeature, MapSourceId.FIELD_REPORTS);
+
+        return;
+      }
 
       if (photoFeature) {
         const id = String(photoFeature.properties.id);
@@ -137,7 +151,7 @@ export const useMapPointerHandlers = (map: MaplibreMap | null): void => {
       }
 
       if (clusterFeature) {
-        void zoomIntoCluster(map, clusterFeature);
+        void zoomIntoCluster(map, clusterFeature, MapSourceId.PHOTOS);
 
         return;
       }
@@ -184,10 +198,11 @@ export const useMapPointerHandlers = (map: MaplibreMap | null): void => {
 
       useMapStatusStore.getState().setCursor({ lng: event.lngLat.lng, lat: event.lngLat.lat, elevation });
 
-      const isEditing = useRouteStore.getState().isEditing;
-      const isInteractive = !isEditing && queryInteractive(map, event).length > 0;
+      // 제보 위치 고르기·경로 작성 중에는 십자 커서
+      const isPlacing = isPickingFieldReport() || useRouteStore.getState().isEditing;
+      const isInteractive = !isPlacing && queryInteractive(map, event).length > 0;
 
-      canvas.style.cursor = isEditing ? 'crosshair' : isInteractive ? 'pointer' : '';
+      canvas.style.cursor = isPlacing ? 'crosshair' : isInteractive ? 'pointer' : '';
     };
 
     const handleMouseMove = (event: MapMouseEvent) => {

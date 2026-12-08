@@ -8,6 +8,7 @@ import type { MobileBackContext } from '@mobile/util/MobileBackNavigation';
 const BASE: MobileBackContext = {
   isLoginDialogOpen: false,
   hikingOverlay: HikingOverlay.NONE,
+  isFieldReportOpen: false,
   activeTab: MobileTab.PLANS,
   hasSelectedPlan: false,
 };
@@ -21,6 +22,7 @@ describe('resolveMobileBackAction (Android 뒤로 버튼, docs/MobileSpec.md 14.
         activeTab: MobileTab.SETTINGS,
         hasSelectedPlan: true,
         hikingOverlay: HikingOverlay.THRESHOLD_SHEET,
+        isFieldReportOpen: true,
       }),
     ).toBe(MobileBackAction.CLOSE_LOGIN_DIALOG);
   });
@@ -33,6 +35,30 @@ describe('resolveMobileBackAction (Android 뒤로 버튼, docs/MobileSpec.md 14.
         hikingOverlay: HikingOverlay.THRESHOLD_SHEET,
       }),
     ).toBe(MobileBackAction.CLOSE_HIKING_OVERLAY);
+  });
+
+  it('현장 제보 창(십자선·작성 시트·제보 시트)은 로그인 창 다음, 이탈 기준 시트보다 먼저 닫는다 (16)', () => {
+    expect(resolveMobileBackAction({ ...BASE, hasSelectedPlan: true, isFieldReportOpen: true })).toBe(
+      MobileBackAction.CLOSE_FIELD_REPORT,
+    );
+    expect(
+      resolveMobileBackAction({
+        ...BASE,
+        hasSelectedPlan: true,
+        isFieldReportOpen: true,
+        hikingOverlay: HikingOverlay.THRESHOLD_SHEET,
+      }),
+    ).toBe(MobileBackAction.CLOSE_FIELD_REPORT);
+    expect(
+      resolveMobileBackAction({ ...BASE, hasSelectedPlan: true, isFieldReportOpen: true, isLoginDialogOpen: true }),
+    ).toBe(MobileBackAction.CLOSE_LOGIN_DIALOG);
+  });
+
+  it('상세가 보이지 않으면 남은 현장 제보 상태는 보지 않는다', () => {
+    expect(resolveMobileBackAction({ ...BASE, isFieldReportOpen: true })).toBe(MobileBackAction.EXIT_APP);
+    expect(resolveMobileBackAction({ ...BASE, activeTab: MobileTab.SETTINGS, isFieldReportOpen: true })).toBe(
+      MobileBackAction.SHOW_PLANS_TAB,
+    );
   });
 
   it('계획 상세 → 목록 (종료 확인 없이 바로)', () => {

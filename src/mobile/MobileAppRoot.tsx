@@ -9,6 +9,7 @@ import '@renderer/style/Tokens.css';
 import '@renderer/style/Base.css';
 import '@renderer/style/Account.css';
 import '@renderer/style/Toast.css';
+import '@renderer/style/FieldReport.css';
 import './style/Mobile.css';
 import { MobileApp } from './MobileApp';
 

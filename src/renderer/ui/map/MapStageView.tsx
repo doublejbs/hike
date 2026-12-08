@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useFieldReportLayerSync } from '@renderer/map/useFieldReportLayerSync';
 import { useFlythroughController } from '@renderer/map/useFlythroughController';
 import { useBuildingLayerSync } from '@renderer/map/useBuildingLayerSync';
 import { useEastWestTrailLayerSync } from '@renderer/map/useEastWestTrailLayerSync';
@@ -16,17 +17,21 @@ import { useSceneLightingSync } from '@renderer/map/useSceneLightingSync';
 import { useSelectionHighlight } from '@renderer/map/useSelectionHighlight';
 import { useSummitMarker } from '@renderer/map/useSummitMarker';
 import { useTreeLayerSync } from '@renderer/map/useTreeLayerSync';
+import { LayerId } from '@renderer/model/LayerId';
+import { useLayerStore } from '@renderer/state/LayerStore';
 import { MapOverlaysView } from './MapOverlaysView';
 
 /** 3D 지도 스테이지: MapLibre 인스턴스와 데이터 동기화 훅, 오버레이 UI */
 export const MapStageView = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const map = useMapInstance(containerRef);
+  const isFieldReportLayerOn = useLayerStore((state) => state.visibility[LayerId.FIELD_REPORTS]);
 
   useLayerControlSync(map);
   useNetworkLayerSync(map);
   useEastWestTrailLayerSync(map);
   usePhotoLayerSync(map);
+  useFieldReportLayerSync(map, isFieldReportLayerOn);
   useRouteLayerSync(map);
   useSummitMarker(map);
   usePlaceMarker(map);

@@ -22,6 +22,7 @@ Ridgeline은 로그인과 계정 데이터(계획·설정·즐겨찾기·최근 
 1. `0001_Init.sql` — 기본 스키마 (위)
 2. `0002_Subscription.sql` — 구독 결제 (9절)
 3. `0003_BetaAccess.sql` — 베타 기간 전체 개방 설정과 계획 한도 재정의 (9.11)
+4. `0004_FieldReports.sql` — 등산로 현장 제보 테이블·조회 함수 (11절)
 
 앞 번호 파일을 다시 실행하면 뒤 번호 파일이 바꾼 계획 한도 함수·트리거가 되돌아가므로, 그 뒤 번호 파일도 차례로 다시 실행한다.
 
@@ -33,8 +34,8 @@ Ridgeline은 로그인과 계정 데이터(계획·설정·즐겨찾기·최근 
 ### 방법 A — 대시보드 SQL Editor
 
 1. 대시보드 왼쪽 메뉴의 **SQL Editor**를 연다.
-2. 새 쿼리를 만들고 `supabase/migrations/0001_Init.sql` 내용을 전부 붙여 넣은 뒤 실행(Run)한다. `0002_Subscription.sql`, `0003_BetaAccess.sql`도 같은 방법으로 차례로 실행한다.
-3. **Table Editor**(또는 Database → Tables)에서 테이블 4개가 생기고 각 테이블에 RLS가 켜져 있는지 확인한다.
+2. 새 쿼리를 만들고 `supabase/migrations/0001_Init.sql` 내용을 전부 붙여 넣은 뒤 실행(Run)한다. `0002_Subscription.sql`, `0003_BetaAccess.sql`, `0004_FieldReports.sql`도 같은 방법으로 차례로 실행한다.
+3. **Table Editor**(또는 Database → Tables)에서 0001 적용 후 테이블 4개가 생기고 각 테이블에 RLS가 켜져 있는지 확인한다. 이후 마이그레이션이 더하는 테이블(예: 0004의 `field_reports`)은 각 절의 확인 항목을 따른다.
 
 ### 방법 B — Supabase CLI
 
@@ -476,3 +477,48 @@ select beta_open, updated_at from public.app_settings;
 5. **갱신**: 월 1회 정도 추출본을 새로 받아 3–4를 다시 한다. 매니페스트 `builtAt`이 바뀌면 앱은 하루 안에 새 칸을 받는다.
 
 - **라이선스**: 타일은 OSM 파생 데이터베이스라 **ODbL-1.0**이다. 매니페스트에 라이선스·출처(`© OpenStreetMap contributors, 산림청`)가 들어가고, 타일은 누구나 받을 수 있는 정적 파일로 공개된다. 산림청 자료는 이용허락범위 제한이 없다(자료 기준일 2016-12-31).
+
+## 11. 등산로 현장 제보 (F22)
+
+지도 위 현장 제보(통제·위험·길 훼손·시설 고장·야생동물·기타)를 저장한다. 스펙은 `docs/Spec.md` F22.
+
+### 11.1 적용
+
+- `0001_Init.sql`을 적용한 상태에서 `supabase/migrations/0004_FieldReports.sql`을 SQL Editor에서 실행한다(또는 `npx supabase db push`). 0002·0003과는 순서가 상관없다. 여러 번 실행해도 결과가 같다.
+- 만드는 것:
+  - 테이블 `public.field_reports` — `anon` 권한 없음, `authenticated`는 RLS 아래에서 본인 행만 `select`·`insert`·`delete`(수정 없음).
+  - check 제약 — 종류 6가지, 위도 ±90°·경도 ±180°, 고도 −500–9000 m(없어도 됨), 메모 1–300자, 앞뒤 공백·줄바꿈·탭·CR 없이 (서버는 다듬지 않고 거부), 줄바꿈 외 제어문자 불가.
+  - 트리거 — 작성·만료 시각을 서버 시각(`now()`, `now() + 30일`)으로 덮어쓰기, 계정당 최근 24시간 20건 한도(넘으면 `RIDGELINE_LIMIT_EXCEEDED`).
+  - 조회 함수 `public.ridgeline_list_field_reports(min_lat, min_lng, max_lat, max_lng)` — `security definer`, `anon`·`authenticated`에 `execute`. 만료되지 않은 경계 상자 안의 제보를 최신순 최대 500개 돌려준다. 작성자(`user_id`)는 돌려주지 않고 `is_mine`(호출한 계정의 제보인지)만 준다.
+- 앱 설정은 따로 없다. 조회·쓰기는 기존 Supabase 주소(`/rest/v1/`)로 가므로 CSP도 바꿀 것이 없다. 마이그레이션을 적용하지 않은 서버에 새 앱을 붙이면 지도 이동 때 "현장 제보를 불러오지 못했습니다." 안내가 한 번 뜨고 제보가 보이지 않는다.
+
+### 11.2 적용 후 확인
+
+- [ ] 로그인하지 않은 브라우저에서 산 근처로 줌 9 이상 들어가면 `rpc/ridgeline_list_field_reports` 요청이 200으로 돌아온다(빈 배열이어도 된다).
+- [ ] 로그인한 뒤 "제보"로 하나 쓰면 지도에 바로 보이고 "제보했습니다. 30일 동안 표시됩니다." 토스트가 뜬다. Table Editor에서 `created_at`·`expires_at`이 서버 시각 기준(30일 차이)인지 본다.
+- [ ] 다른 계정·비로그인에서는 같은 제보가 보이고 "삭제" 버튼이 없다. 쓴 계정에서는 "삭제"(확인 후)로 지워진다.
+- [ ] 같은 계정으로 24시간 안에 21번째 제보를 쓰면 "하루 제보 한도(20건)를 넘었습니다. 내일 다시 시도해 주세요."가 나오고 작성 내용이 남는다.
+
+### 11.3 운영: 제보 지우기·정리
+
+검수 UI는 없다. 부적절한 제보는 SQL Editor에서 지운다(서비스 역할로 실행되므로 RLS와 무관하다).
+
+```sql
+-- 최근 제보 보기 (작성자 포함 — 운영자만)
+select id, kind, note, lat, lng, user_id, created_at, expires_at
+from public.field_reports
+order by created_at desc
+limit 50;
+
+-- 제보 하나 지우기
+delete from public.field_reports where id = '<제보 id>';
+
+-- 한 계정의 제보 모두 지우기
+delete from public.field_reports where user_id = '<사용자 id>';
+
+-- 만료된 제보 정리 (조회에서는 이미 빠진다 — 저장 공간을 줄이려면)
+delete from public.field_reports where expires_at < now();
+```
+
+- 계정을 지우면(Authentication → Users) 그 계정의 제보도 함께 지워진다(`on delete cascade`).
+

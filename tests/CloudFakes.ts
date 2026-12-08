@@ -3,15 +3,22 @@ import type { Mountain } from '@shared/model/Mountain';
 import type { RoutePlan } from '@shared/model/RoutePlan';
 import type { CloudGateway, CloudRow, CloudRowOrder } from '@renderer/cloud/CloudGateway';
 import { CloudRequestError } from '@renderer/cloud/CloudRequestError';
+import type { CloudRpc } from '@renderer/cloud/CloudRpc';
 import type { CloudTable } from '@renderer/cloud/CloudTable';
 
 /** 가짜 게이트웨이가 기록한 호출 */
 export interface GatewayCall {
-  /** select · upsert · delete */
+  /** select · upsert · delete · insert · rpc */
   operation: string;
-  table: CloudTable;
+  /** rpc 호출이면 함수 이름 */
+  table: CloudTable | CloudRpc;
   payload: Record<string, unknown>;
 }
+
+/** rpc 응답을 만드는 처리 (인자 → data) */
+type RpcHandler = (args: Record<string, unknown>) => unknown;
+/** insert 때 서버 기본값을 채우는 처리 (보낸 행 → 기본값 열) */
+type InsertDefaults = (row: CloudRow) => CloudRow;
 
 interface Hold {
   operation: string;
@@ -41,6 +48,8 @@ export const createFakeGateway = () => {
   const calls: GatewayCall[] = [];
   const failures: Array<{ operation: string; error: CloudRequestError }> = [];
   const holds: Hold[] = [];
+  const rpcHandlers = new Map<CloudRpc, RpcHandler>();
+  const insertDefaults = new Map<CloudTable, InsertDefaults>();
 
   const takeFailure = (operation: string): CloudRequestError | null => {
     const index = failures.findIndex((failure) => failure.operation === operation);
@@ -117,6 +126,22 @@ export const createFakeGateway = () => {
         (tables.get(table) ?? []).filter((row) => !values.includes(String(row[column]))),
       );
     },
+    insertRow: async (table, row, returning) => {
+      calls.push({ operation: 'insert', table, payload: { row, returning: [...returning] } });
+      await runOperation('insert');
+
+      const stored = { ...(insertDefaults.get(table)?.(row) ?? {}), ...row };
+
+      tables.set(table, [...(tables.get(table) ?? []), stored]);
+
+      return pickColumns(stored, returning);
+    },
+    callRpc: async (name, args) => {
+      calls.push({ operation: 'rpc', table: name, payload: { ...args } });
+      await runOperation('rpc');
+
+      return rpcHandlers.get(name)?.(args) ?? null;
+    },
   };
 
   return {
@@ -125,6 +150,14 @@ export const createFakeGateway = () => {
     calls,
     setRows: (table: CloudTable, rows: CloudRow[]) => {
       tables.set(table, rows);
+    },
+    /** rpc 응답을 정한다 */
+    setRpcHandler: (name: CloudRpc, handler: RpcHandler) => {
+      rpcHandlers.set(name, handler);
+    },
+    /** insert 때 채울 서버 기본값 (id·시각 등) */
+    setInsertDefaults: (table: CloudTable, defaults: InsertDefaults) => {
+      insertDefaults.set(table, defaults);
     },
     /** 다음 해당 작업을 kind 오류로 실패시킨다 */
     failNext: (operation: string, kind: CloudErrorKind) => {
@@ -141,7 +174,7 @@ export const createFakeGateway = () => {
 
       return { release: () => release() };
     },
-    operationsOf: (table: CloudTable): string[] =>
+    operationsOf: (table: CloudTable | CloudRpc): string[] =>
       calls.filter((call) => call.table === table).map((call) => call.operation),
   };
 };

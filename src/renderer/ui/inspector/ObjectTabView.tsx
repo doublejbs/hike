@@ -2,6 +2,7 @@ import { EmptyStateView } from '@renderer/ui/common/EmptyStateView';
 import { ObjectChipView } from '@renderer/ui/common/ObjectChipView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
+import { FieldReportObjectView } from '@renderer/ui/report/FieldReportObjectView';
 import { ObjectLinksView } from './ObjectLinksView';
 import { ObjectPropertiesView } from './ObjectPropertiesView';
 import { PhotoDescriptionView } from './PhotoDescriptionView';
@@ -10,6 +11,7 @@ import { useObjectTabState } from './useObjectTabState';
 
 export const ObjectTabView = () => {
   const {
+    fieldReport,
     description,
     favoriteMountain,
     isFavorite,
@@ -21,11 +23,15 @@ export const ObjectTabView = () => {
     handleOpenLicense,
   } = useObjectTabState();
 
+  if (fieldReport) {
+    return <FieldReportObjectView key={fieldReport.id} report={fieldReport} />;
+  }
+
   if (!description) {
     return (
       <EmptyStateView
         title="선택된 객체가 없습니다"
-        hint="지도에서 봉우리·대피소·등산로·사진을 클릭하면 속성과 연결 객체를 보여줍니다."
+        hint="지도에서 봉우리·대피소·등산로·사진·현장 제보를 클릭하면 속성과 연결 객체를 보여줍니다."
       />
     );
   }

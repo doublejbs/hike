@@ -147,6 +147,7 @@ const addAccuracyLayers = (map: MaplibreMap): void => {
  * - 2D/3D(docs/MobileSpec.md 15): 3D면 지형(setTerrain)·기울이기/회전 제스처를 켜고 60°로 기울인다. 2D로 바꾸면 기울기를 다 편 뒤
  *   maxPitch 0·지형 끄기. 코드 이동(경로 맞춤·따라가기·회전)은 지금 모드의 pitch를 넘긴다(resolveCameraPitch).
  *   두 손가락 기울이기(originalEvent가 있는 pitchstart)도 사용자가 움직인 것으로 본다. 전환 때의 코드 기울이기는 originalEvent가 없다.
+ * - 스타일을 불러오면 onMapReady(map)로 지도를 알린다(현장 제보 레이어·십자선 위치 — F22). 지우기 전에는 onMapReady(null).
  * - 언마운트하면 map.remove()로 마커·리스너까지 제거한다.
  */
 export const useMobileHikingMap = (
@@ -155,6 +156,7 @@ export const useMobileHikingMap = (
   viewState: HikingMapViewState,
   bottomInset: number,
   onUserPan: () => void,
+  onMapReady?: (map: MaplibreMap | null) => void,
 ): void => {
   const mapRef = useRef<MaplibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
@@ -170,6 +172,7 @@ export const useMobileHikingMap = (
   const bottomInsetRef = useRef(bottomInset);
   const topInsetRef = useRef(0);
   const onUserPanRef = useRef(onUserPan);
+  const onMapReadyRef = useRef(onMapReady);
   // 지도에 반영한 보기 방식과, 2D로 펴는 중 기울기를 다 편 뒤 maxPitch·지형을 정리할 moveend 처리
   const appliedViewModeRef = useRef(viewState.viewMode);
   const pendingFlattenRef = useRef<(() => void) | null>(null);
@@ -181,6 +184,7 @@ export const useMobileHikingMap = (
     viewStateRef.current = viewState;
     bottomInsetRef.current = bottomInset;
     onUserPanRef.current = onUserPan;
+    onMapReadyRef.current = onMapReady;
   });
 
   /** 내 위치 점·정확도 원 (스타일을 불러온 뒤에만) */
@@ -495,6 +499,7 @@ export const useMobileHikingMap = (
       }
 
       syncLocationRef.current();
+      onMapReadyRef.current?.(map);
     });
 
     // 손으로 끌 때만 생긴다 (easeTo 같은 코드 이동은 dragstart를 만들지 않는다)
@@ -518,6 +523,11 @@ export const useMobileHikingMap = (
     syncLocationRef.current();
 
     return () => {
+      // 불러오기 전에 내려가면 알린 적이 없으므로 null도 알리지 않는다
+      if (isLoadedRef.current) {
+        onMapReadyRef.current?.(null);
+      }
+
       mapRef.current = null;
       markerRef.current = null;
       isLoadedRef.current = false;

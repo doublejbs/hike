@@ -5,6 +5,7 @@ import { ExplorePanelView } from '@renderer/ui/explore/ExplorePanelView';
 import { InspectorView } from '@renderer/ui/inspector/InspectorView';
 import { MapStageView } from '@renderer/ui/map/MapStageView';
 import { ProfileDockView } from '@renderer/ui/profile/ProfileDockView';
+import { FieldReportComposeDialogView } from '@renderer/ui/report/FieldReportComposeDialogView';
 import { StatusBarView } from './StatusBarView';
 import { TitleBarView } from './TitleBarView';
 import { usePaidWeatherSync } from './usePaidWeatherSync';
@@ -30,6 +31,7 @@ export const AppShellView = () => {
       <StatusBarView />
       <ToastStackView />
       <SubscriptionView />
+      <FieldReportComposeDialogView />
     </div>
   );
 };

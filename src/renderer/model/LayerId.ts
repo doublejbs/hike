@@ -11,6 +11,8 @@ export enum LayerId {
   EAST_WEST_TRAIL = 'east-west-trail',
   POIS = 'pois',
   PHOTOS = 'photos',
+  /** 등산로 현장 제보 (F22) */
+  FIELD_REPORTS = 'field-reports',
   SKY = 'sky',
   /** 장면 사실감 (가상 등산 중에만 적용) */
   TREES = 'trees',

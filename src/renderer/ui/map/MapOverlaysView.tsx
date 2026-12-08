@@ -5,6 +5,7 @@ import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useLayerStore } from '@renderer/state/LayerStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
+import { FieldReportToolbarView } from '@renderer/ui/report/FieldReportToolbarView';
 import { FlythroughBarView } from './FlythroughBarView';
 import { FlythroughHudView } from './FlythroughHudView';
 import { FlythroughPhotoCardView } from './FlythroughPhotoCardView';
@@ -39,10 +40,11 @@ export const MapOverlaysView = ({ map }: Props) => {
         </>
       ) : (
         <>
-          {/* 좌상단 한 줄: 지명 검색창을 맨 앞에, 이어서 경로 작성 툴바 (가상 등산 중에는 둘 다 숨긴다) */}
+          {/* 좌상단 한 줄: 지명 검색창을 맨 앞에, 이어서 경로 작성 툴바·현장 제보 버튼 (가상 등산 중에는 모두 숨긴다) */}
           <div className="map-toolbar">
             <MapPlaceSearchView />
             <RouteToolbarView />
+            <FieldReportToolbarView />
           </div>
           <MapControlsView map={map} />
           <TrailLegendView />
