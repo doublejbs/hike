@@ -57,6 +57,7 @@ export const PAID_FEATURE_LABELS: Record<PaidFeature, string> = {
   [PaidFeature.FLYTHROUGH]: '가상 등산',
   [PaidFeature.EXPORT]: 'GPX 내보내기',
   [PaidFeature.WEATHER]: '기상·일조 분석',
+  [PaidFeature.TIMETABLE]: '산행 시간표',
 };
 
 /** 잠긴 기능 자리의 설명 */
@@ -65,6 +66,8 @@ export const PAID_FEATURE_DESCRIPTIONS: Record<PaidFeature, string> = {
   [PaidFeature.FLYTHROUGH]: '가상 등산(플라이스루)은 Trail Studio Plus 구독자만 쓸 수 있습니다.',
   [PaidFeature.EXPORT]: 'GPX 내보내기는 Trail Studio Plus 구독자만 쓸 수 있습니다. GPX 가져오기는 무료입니다.',
   [PaidFeature.WEATHER]: '48시간 기상 예보와 일출·일몰 여유 분석은 Trail Studio Plus 구독자만 볼 수 있습니다.',
+  [PaidFeature.TIMETABLE]:
+    '페이스·짐·휴식을 반영한 구간별 도착·출발 시각과 늦어도 출발할 시각은 Trail Studio Plus 구독자만 볼 수 있습니다.',
 };
 
 /** 자동 결제 고지 (구독 버튼 가까이에 둔다) */

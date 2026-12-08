@@ -19,7 +19,7 @@ const HudCellView = ({ label, value, sub }: CellProps) => (
 
 /** 가상 등산 계기판 HUD */
 export const FlythroughHudView = () => {
-  const { sample, total, heading, eta, totalTime } = useFlythroughReadout();
+  const { sample, total, heading, eta, elapsed, totalTime } = useFlythroughReadout();
   const scene = useSceneReadout();
 
   if (!sample) {
@@ -39,7 +39,7 @@ export const FlythroughHudView = () => {
       <HudCellView label="DIST 진행" value={formatDistance(sample.distance)} sub={`${progress.toFixed(0)}%`} />
       <HudCellView label="REM 잔여" value={formatDistance(total - sample.distance)} />
       <HudCellView label="HDG 방위" value={formatBearing(heading)} />
-      <HudCellView label="T+ 경과" value={formatDuration(sample.elapsed)} sub={`/ ${formatDuration(totalTime)}`} />
+      <HudCellView label="T+ 경과" value={formatDuration(elapsed)} sub={`/ ${formatDuration(totalTime)}`} />
       <HudCellView label="ETA 예상 시각" value={eta ? formatClock(eta) : '—'} />
       {scene.sun ? (
         <HudCellView label="SUN 시간대" value={scene.sun.phaseLabel} sub={`고도 ${formatSignedDegrees(scene.sun.altitude)}`} />

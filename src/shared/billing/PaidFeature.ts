@@ -8,4 +8,6 @@ export enum PaidFeature {
   EXPORT = 'EXPORT',
   /** 기상·일조 분석 */
   WEATHER = 'WEATHER',
+  /** 구간별 산행 시간표 (F27) */
+  TIMETABLE = 'TIMETABLE',
 }

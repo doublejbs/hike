@@ -965,6 +965,91 @@ F24·F25 뒤에도 산을 고르지 않으면 "경로 작성"이 꺼져 있고, 
 
 **범위 밖**: 역지오코딩(외부 지명 검색), 모바일, 등산로 방향(오르막·내리막) 판정.
 
+### Plus 전문 기능 로드맵 (2026-12-08 결정)
+
+Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나씩 스펙을 상세화해 구현한다(각 기능은 별도 PR).
+
+| 번호 | 기능 | 대상 | 상태 |
+| --- | --- | --- | --- |
+| F27 | 구간별 산행 시간표 | 데스크탑·웹 | 이번 |
+| F28 | 탈출로·대안 경로 분석 | 데스크탑·웹 | 예정 |
+| F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 예정 |
+| F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 예정 |
+| F31 | 계획 공유(링크) + 초대한 사람이 수정 — 동시 수정은 나중 저장이 덮어씀(실시간 공동 편집 아님) | 데스크탑·웹(서버) | 예정 |
+| F32 | 오프라인 지도 팩 | 모바일(MobileSpec M2) | 예정 — 기본 지도 호스팅 결정 필요 |
+
+산행 계획서 출력(PDF)은 하지 않는다. 이탈·일몰 알림은 화면이 켜진 동안만 울리는 지금 방식(MobileSpec M1)을 유지하고 백그라운드 알림은 넣지 않는다.
+
+### F27. 구간별 산행 시간표 (2026-12-08)
+
+경로의 경유점마다 도착·출발 시각을 계산해 보여 준다. 기존 예상 소요 시간(F4, Tobler 이동 시간만)에 사람·짐·휴식을 반영한다. 데스크탑·웹 렌더러에 적용한다(모바일은 범위 밖 — 저장된 설정을 읽지 않는다).
+
+**A. 설정 (`TimetableSettings`, 계획에 함께 저장)**
+
+| 항목 | 값 | 기본 |
+| --- | --- | --- |
+| 페이스 `pace` | `HikingPace` enum: `SLOW`(이동 시간 ×1.3) · `NORMAL`(×1.0) · `FAST`(×0.8) | `NORMAL` |
+| 짐 `pack` | `PackWeight` enum: `LIGHT`(×1.0) · `MEDIUM`(×1.1) · `HEAVY`(×1.25) | `LIGHT` |
+| 휴식 `restMinutesPerHour` | 걷기 60분마다 쉬는 분. 0–30 정수 | 10 |
+| 경유점별 머무는 시간 `stayMinutes` | 경유점 순서와 같은 길이의 분 배열(0–600 정수). 출발점·도착점 값은 쓰지 않는다 | 모두 0 |
+
+- 설정이 없는 옛 계획은 기본값으로 읽는다. 범위를 벗어난 값·모르는 enum 값은 기본값으로 바꾼다(`normalizeTimetableSettings`). `stayMinutes` 길이가 경유점 수와 다르면 모자란 자리는 0, 남는 자리는 버린다.
+- 경유점을 추가·삭제·뒤집기 하면 `stayMinutes`도 같은 자리를 따라 움직인다(추가된 자리는 0, 뒤집으면 배열도 뒤집는다). 형상과 머묾 배열은 스토어에 한 번의 `set`으로 함께 바뀐다(길이가 어긋난 중간 상태를 내보내지 않는다).
+- 전체 초기화(`clearRoute`)는 머묾 배열만 비우고 페이스·짐·휴식은 그대로 둔다. 경로 상태 리셋(`resetRoute` — 산 변경·계획 불러오기·로그아웃)은 설정 전체를 기본값으로 되돌린다(불러온 계획은 그 계획의 설정을 다시 읽는다).
+- 경유점 수가 음수·NaN·무한대면 머묾 배열 길이는 0, 소수는 내림으로 본다.
+- 설정은 기존 계획 저장 형식에 선택 필드로 들어간다(옛 버전이 읽어도 깨지지 않게 — 서버 스키마 변경 없음, 크기 제약 안).
+
+**B. 계산 (`buildTimetable`, 순수 함수 — `src/shared/domain/route/Timetable.ts`)**
+
+입력: 구간별 Tobler 이동 시간(초, 기존 `legStats[i].durationSeconds`)·구간 거리, 출발 시각, 설정.
+
+- 구간 이동 시간 = Tobler 시간 × 페이스 배율 × 짐 배율.
+- 구간 휴식 시간 = 구간 이동 시간 ÷ 60분 × `restMinutesPerHour`(비례 — 구간 경계에서 끊기지 않게 연속 값으로 계산).
+- 경유점 i 도착 = 직전 경유점 출발 + 구간 이동 + 구간 휴식. 경유점 i 출발 = 도착 + `stayMinutes[i]`(마지막 경유점은 출발 없음).
+- 결과: 경유점별 행(`도착 시각`·`머무는 분`·`출발 시각`·`누적 거리`·`누적 경과`), 합계(`이동`·`휴식`·`머묾`·`전체` 초).
+- 출발 시각이 유효한 날짜가 아니거나, 구간이 없거나, **출발 + 전체 경과가 Date 범위(±8.64e15 ms)를 벗어나면 빈 결과**(`EMPTY_TIMETABLE` — 시각 문자열을 만들기 전에 검사해 예외를 내지 않는다).
+- 표시 시각(도착·출발)은 분 단위로 반올림한다.
+
+**C. 일몰 역산 (`computeLatestDeparture`, 순수 함수 — 같은 파일 또는 `TimetableDaylight.ts`)**
+
+- 전체 소요 시간과 일조 카드가 이미 계산한 일조 결과(기존 `DaylightPlanner` — 비교 기준 태양일의 일출·일몰, 일조는 한 번만 계산해 넘긴다)로 "**늦어도 HH:mm 출발**"을 계산한다: 일몰 − 여유 30분(`SUNSET_BUFFER_MINUTES`) − 전체 소요 시간을 **분 단위로 내린다**("늦어도"이므로 늦게 안내하지 않는다).
+- **내린 시각**이 그날 일출보다 이르면(해가 떠 있는 동안 끝낼 수 없음) 시각 대신 "하루 안에 마치기 어렵습니다"를 보인다.
+- 박명 종료 이후 출발이면 다음 태양일의 일몰로 역산하므로 "늦어도" 시각이 출발일 다음 날이 될 수 있다(표시는 D의 `+N일`).
+- 일조 결과가 없거나 역산 시각이 Date 범위를 벗어나면 null(표시하지 않음).
+- 시간표를 쓸 수 있는 계정이면 Tobler 단순 시간 대신 **시간표 기준**을 쓴다(무료·잠김이면 기존 그대로):
+  - 일조 카드(F6)의 예상 하산·여유 — 전체 소요 시간. 이때 여유 부족 경고는 "휴식 시간을 고려하면…" 대신 "(휴식·머묾 포함)"으로 밝히고, 산행 막대 설명에도 "휴식·머묾 포함"을 붙인다.
+  - 가상 등산 HUD의 경과·예상 시각·전체 시간, 장면 시각(SUN 시간대 셀·3D 조명·날씨 효과 — `useSceneClockSync`), 프로파일 hover ETA — 모두 같은 `resolveRouteElapsed`(시간표 경과 `computeFlythroughElapsed`, 없으면 Tobler 경과)를 쓴다. 경유점 거리 배열 길이가 시간표와 다르면 Tobler 경과로 폴백한다.
+  - 기상 탭의 산행 시간대 창 — 전체 소요 시간.
+- **분석 중에는 시간표를 만들지 않는다**: 경로 분석 상태가 `READY`가 아니면(뒤집기 직후처럼 경유점 수가 그대로여도 `legStats`가 옛 순서일 때) 시간표는 null이고 위 화면은 모두 기존 Tobler 시간으로 폴백한다.
+
+**D. 화면 (경로 탭)**
+
+- 기존 구간 표(`LegTableView`) 아래에 "산행 시간표" 섹션을 둔다.
+  - 설정 줄: 페이스(3단 선택), 짐(3단 선택), 휴식(분/시간 숫자 입력).
+  - 시간표: 번호 배지 + 라벨("출발"/"경유"/"도착" — 번호는 배지에만 둔다) / 도착 / 머묾(분 입력 — 중간 경유점만) / 출발 / 누적 거리. 좁은 패널(내용 폭 약 336px)에서는 표를 가로로 스크롤한다(`overflow-x: auto` 래퍼).
+  - 요약: KPI 3칸(전체 소요 — 휴식·머묾 포함 / 이동 / 도착 예정), 그 아래 한 줄 "휴식 … · 머묾 …", "늦어도 HH:mm 출발"(기준 문구 "일몰 N분 전 도착 기준"은 `SUNSET_BUFFER_MINUTES`에서 만든다) 또는 하루 안에 마칠 수 없다는 경고.
+  - 분석 중이거나 계산할 수 없으면 표·요약 대신 안내 문구를 보인다.
+- **날짜 넘김 표시**: 시간표 행의 도착·출발, 도착 예정 KPI, "늦어도 출발"이 출발일(로컬 날짜)과 다른 날이면 `HH:mm` 뒤에 `+1일`(N일 뒤면 `+N일`, 전날이면 `−1일`)을 붙인다(`formatClockWithDayOffset`·`formatDayOffset`, 도착 예정 KPI는 단위 자리).
+- **숫자 입력**(휴식·머묾): 입력 중 문자열(draft)은 훅이 들고 있다가 **blur·Enter 때** 정규화해 반영한다(`parseMinutesDraft`): 빈 값은 최솟값, 숫자가 아니면("-"·"1e" 등) 이전 값, 소수는 반올림, 범위 밖은 잘라 쓴다. 입력은 원문 문자열이 그대로 오도록 `type="text"` + `inputMode="numeric"`(`pattern="[0-9]*"`)로 둔다.
+  - draft는 시작할 때의 기준(설정·경유점 배열 참조, 잠금 여부)과 함께 들고, 기준이 바뀌면(계획 불러오기·경유점 추가/삭제/뒤집기·분석으로 행이 사라짐·잠금 전환) 입력 중 값을 버린다(`resolveTimetableDraft`). 저장(⌘/Ctrl+S·저장 버튼)은 먼저 포커스된 입력을 blur해 입력 중 값을 반영한 뒤 저장한다(`commitFocusedInput`).
+- 경로가 없으면 섹션을 보이지 않는다.
+- 뷰(`TimetableSectionView.tsx`·`TimetableSettingsView.tsx`·`TimetableTableView.tsx`·`TimetableSummaryView.tsx`)는 로직 없이 props만, 상태·핸들러·표시 분기는 `useTimetableState.ts`("늦어도 출발" 표시 방식은 `LatestDepartureDisplayMode` enum — `HIDDEN`·`AVAILABLE`·`IMPOSSIBLE`).
+- 일정(`useRouteScheduleState`, `ui/route/`)은 경로 탭에서 한 번 계산해 시간표 섹션·일조 카드에 props로 내린다. 지도 HUD·프로파일 도크·기상 탭은 같은 훅을 각자 부른다(`ui/map`이 `ui/inspector`에 의존하지 않게 공용 위치에 둔다).
+
+**E. Plus 잠금**
+
+- `PaidFeature.TIMETABLE`을 추가한다. 잠긴 계정에는 섹션 자리에 기존 잠금 뷰(`PaidFeatureLockView`)를 보이고 계산 결과를 노출하지 않는다. 베타 개방 중에는 모두 열린다(F14-B 규칙 그대로).
+- 잠긴 상태에서도 저장된 설정은 지우지 않는다(다시 구독하면 그대로).
+
+**F. 테스트**
+
+- `tests/Timetable.test.ts`: 배율·휴식 비례·머묾 누적(리터럴 기대 시각), 기본값, 정규화(범위 밖·길이 불일치·경유점 수 음수·NaN), 빈 입력, 유효하지 않은 출발 시각, Date 범위 끝.
+- `tests/TimetableLatestDeparture.test.ts`: 일몰 역산(분 내림·리터럴 기대값), 내린 값과 일출 비교, 박명 이후 출발(다음 날 일몰·`+1일`), 하루 안에 불가, Date 범위 밖.
+- `tests/TimetableWaypointSync.test.ts`: 경유점 추가·삭제·뒤집기·초기화 때 `stayMinutes` 동기화, 형상·머묾의 한 번 `set`.
+- `tests/TimetablePlanRoundTrip.test.ts`: 계획 저장·불러오기 왕복, 옛 계획(필드 없음) 읽기.
+- `tests/TimetableGate.test.ts`: 잠김이면 일조 카드가 기존 시간을 쓰고, 열림이면 시간표 시간을 쓴다. 분석 중 미표시, 가상 등산 경과(길이 0 구간·거리 배열 길이 불일치).
+- `tests/TimetableDisplay.test.ts`: 날짜 넘김 표시, 숫자 입력 draft 정규화, 라벨, 표시 방식, 일조 카드 문구.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -981,6 +1066,7 @@ F24·F25 뒤에도 산을 고르지 않으면 "경로 작성"이 꺼져 있고, 
 src/
   shared/                     # main·renderer·web·mobile 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
+                              #   산행 시간표(F27): HikingPace·PackWeight(enum), TimetableSettings, Timetable
                               #   산행 모드(모바일 M1): LocationFix, RouteProgress, OffRouteState(enum), SunsetRiskLevel(enum)
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
                               #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
@@ -992,6 +1078,7 @@ src/
       overpass/OverpassParser.ts, BuildingParser.ts, BuildingQuery.ts
       photo/CommonsParser.ts
       route/TrailGraph.ts, RouteStats.ts, HikingTime.ts, DifficultyRater.ts, MinHeap.ts
+      route/Timetable.ts, TimetableSettingsRules.ts, TimetableDaylight.ts   # 산행 시간표 계산·설정 정규화·경유점 동기화·일몰 역산 (F27)
       gpx/GpxCodec.ts, GpxFileRules.ts
       scene/SunPosition.ts, SceneLighting.ts, WeatherEffect.ts, CloudCover.ts, TreeScatter.ts
       sun/DaylightPlanner.ts
@@ -1061,9 +1148,12 @@ src/
                               #   explore/ 동서트레일 (F19): EastWestTrailSectionsView(불러오는 중·실패·목록), EastWestTrailRowView,
                               #   useEastWestTrailSectionsState(섹션을 처음 열 때 지연 로드)
                               #   map/ 지명 검색 (F1-B): MapPlaceSearchView(검색창)·MapPlaceResultsView(결과 드롭다운)·useMapPlaceSearchState
+                              #   route/ 산행 시간표 (F27): useRouteScheduleState(경로 일정 — 경로 탭·지도 HUD·프로파일·기상 탭 공용)
+                              #   inspector/ 산행 시간표 (F27): TimetableSectionView·TimetableSettingsView·TimetableTableView·TimetableSummaryView, useTimetableState
                               #   report/ 현장 제보 (F22): FieldReportToolbarView(제보 버튼·모드 안내)·FieldReportComposeDialogView(작성 모달)·
                               #   FieldReportObjectView(인스펙터)·FieldReportKindPickerView·FieldReportKindBadgeView, use*State(작성·상세·툴바·모달 — 모바일 시트와 공용)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
+                              #   RouteSchedule — 경로 일정·시간표 경과, TimetableDisplay — 시간표 표시 문구·입력 정규화 (F27),
                               #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터

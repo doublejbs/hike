@@ -4,6 +4,7 @@ import type { WeatherHour } from '@shared/model/WeatherForecast';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
+import { useRouteScheduleState } from '@renderer/ui/route/useRouteScheduleState';
 
 export const WIND_CAUTION_MS = 10;
 export const PRECIP_CAUTION_PERCENT = 60;
@@ -41,7 +42,8 @@ export const useWeatherTabState = () => {
   const weatherState = useExploreStore((state) => state.weatherState);
   const mountain = useExploreStore((state) => state.mountain);
   const departure = useRouteStore((state) => state.departure);
-  const durationSeconds = useRouteStore((state) => state.stats?.durationSeconds ?? 0);
+  // 산행 시간대 창은 일조 카드와 같은 소요 시간을 쓴다 — 시간표를 쓸 수 있으면 휴식·머묾 포함 (F27-C)
+  const { durationSeconds } = useRouteScheduleState().schedule;
 
   const forecast = useMemo(() => {
     const hours = weather?.hours ?? [];

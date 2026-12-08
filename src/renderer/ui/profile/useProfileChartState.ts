@@ -6,8 +6,10 @@ import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useUiStore } from '@renderer/state/UiStore';
 import { useElementSize } from '@renderer/ui/common/useElementSize';
+import { useRouteScheduleState } from '@renderer/ui/route/useRouteScheduleState';
 import type { ProfilePoint } from '@renderer/util/ProfileMath';
 import { sampleProfileAt } from '@renderer/util/ProfileMath';
+import { resolveRouteElapsed } from '@renderer/util/RouteSchedule';
 import { buildChartGeometry } from './ProfileChartGeometry';
 
 export const useProfileChartState = () => {
@@ -17,6 +19,7 @@ export const useProfileChartState = () => {
   const times = useRouteStore((state) => state.times);
   const waypointDistances = useRouteStore((state) => state.waypointDistances);
   const departure = useRouteStore((state) => state.departure);
+  const { timetable } = useRouteScheduleState().schedule;
   const setHoverDistance = useUiStore((state) => state.setHoverDistance);
   const [hover, setHover] = useState<ProfilePoint | null>(null);
   const geometry = useMemo(() => buildChartGeometry(profile, width, height), [profile, width, height]);
@@ -66,7 +69,12 @@ export const useProfileChartState = () => {
   };
 
   const departureTime = new Date(departure).getTime();
-  const hoverEta = hover && Number.isFinite(departureTime) ? new Date(departureTime + hover.elapsed * 1000) : null;
+  // 가상 등산 HUD와 같은 기준 — 시간표를 쓸 수 있으면 휴식·머묾 포함 경과 (F27-C)
+  const hoverElapsed = hover
+    ? resolveRouteElapsed({ timetable, profile, times, waypointDistances, distance: hover.distance })
+    : null;
+  const hoverEta =
+    hoverElapsed !== null && Number.isFinite(departureTime) ? new Date(departureTime + hoverElapsed * 1000) : null;
 
   return {
     containerRef,

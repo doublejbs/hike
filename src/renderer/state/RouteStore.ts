@@ -3,6 +3,8 @@ import type { ElevatedPoint, GeoPoint } from '@shared/model/GeoPoint';
 import type { ProfileSample } from '@shared/model/ProfileSample';
 import type { RouteStats } from '@shared/model/RouteStats';
 import type { SacScale } from '@shared/model/SacScale';
+import type { TimetableSettings } from '@shared/model/TimetableSettings';
+import { createDefaultTimetableSettings } from '@shared/domain/route/TimetableSettingsRules';
 import { LoadState } from '@renderer/model/LoadState';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
 import { createDefaultDeparture } from '@renderer/util/DateInput';
@@ -36,11 +38,15 @@ interface RouteState extends RouteGeometry, RouteAnalysis {
   name: string;
   memo: string;
   departure: string;
+  /** 산행 시간표 설정 (F27 — 계획에 함께 저장, 잠긴 계정에서도 지우지 않는다) */
+  timetable: TimetableSettings;
   setEditing: (isEditing: boolean) => void;
-  setGeometry: (geometry: RouteGeometry) => void;
+  /** 형상을 바꾼다. 시간표 설정(머묾 배열 등)을 함께 넘기면 한 번의 set으로 바꿔 길이가 어긋난 중간 상태를 내보내지 않는다 */
+  setGeometry: (geometry: RouteGeometry, timetable?: TimetableSettings) => void;
   setAnalysis: (analysis: RouteAnalysis, state: LoadState) => void;
   setAnalysisState: (state: LoadState) => void;
   setPlanMeta: (meta: Partial<Pick<RouteState, 'planId' | 'createdAt' | 'name' | 'memo' | 'departure'>>) => void;
+  setTimetable: (timetable: TimetableSettings) => void;
   resetRoute: () => void;
 }
 
@@ -66,11 +72,13 @@ export const useRouteStore = create<RouteState>()((set) => ({
   name: '',
   memo: '',
   departure: createDefaultDeparture(),
+  timetable: createDefaultTimetableSettings(0),
   setEditing: (isEditing) => set({ isEditing }),
-  setGeometry: (geometry) => set(geometry),
+  setGeometry: (geometry, timetable) => set(timetable ? { ...geometry, timetable } : geometry),
   setAnalysis: (analysis, analysisState) => set({ ...analysis, analysisState }),
   setAnalysisState: (analysisState) => set({ analysisState }),
   setPlanMeta: (meta) => set(meta),
+  setTimetable: (timetable) => set({ timetable }),
   resetRoute: () =>
     set({
       waypoints: [],
@@ -82,5 +90,7 @@ export const useRouteStore = create<RouteState>()((set) => ({
       createdAt: null,
       name: '',
       memo: '',
+      // 시간표 설정은 계획마다 따로 저장하므로 새 경로는 기본값에서 시작한다
+      timetable: createDefaultTimetableSettings(0),
     }),
 }));
