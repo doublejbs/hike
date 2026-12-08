@@ -24,6 +24,7 @@
     "cert": "mkdir -p .cert && mkcert -key-file .cert/key.pem -cert-file .cert/cert.pem localhost 127.0.0.1 ::1",
     "icon": "node scripts/RenderAppIcon.mjs",
     "dist:mac": "electron-vite build && electron-builder --mac --config electron-builder.yml",
+    "dist:win": "electron-vite build && electron-builder --win --config electron-builder.yml",
     "trail-tiles": "NODE_OPTIONS=--max-old-space-size=8192 tsx scripts/trail-tiles/BuildTrailTiles.ts",
     "mountain-catalog": "NODE_OPTIONS=--max-old-space-size=8192 tsx --tsconfig tsconfig.node.json scripts/mountain-catalog/BuildMountainCatalog.ts",
     "east-west-trail": "NODE_OPTIONS=--max-old-space-size=8192 tsx --tsconfig tsconfig.node.json scripts/east-west-trail/BuildEastWestTrail.ts",
