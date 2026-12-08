@@ -41,8 +41,25 @@ const createPropertyMeta = (property: string, content: string): HtmlTag => ({
 
 const createLinkTag = (attrs: Record<string, string>): HtmlTag => ({ tag: HtmlTagName.LINK, attrs });
 
-/** 기준 주소와 관계없이 항상 넣는 태그 */
-const buildBaseTags = (): HtmlTag[] => [
+/** 경로 끝의 index.html (페이지 경로를 디렉터리로 맞출 때 뗀다) */
+const INDEX_FILE_PATTERN = /index\.html$/;
+
+/**
+ * Vite가 넘기는 HTML 경로(`/index.html`, `/app/index.html`)를 사이트 기준 주소 아래 페이지 경로(``, `app/`)로 바꾼다.
+ * 앞 슬래시와 끝의 index.html을 뗀다 (F21 — 소개 페이지와 앱 페이지)
+ */
+export const toSitePagePath = (htmlPath: string): string =>
+  htmlPath.replace(/^\/+/, '').replace(INDEX_FILE_PATTERN, '');
+
+/** 페이지 경로(`app/`)에서 사이트 루트 공개 파일까지의 상대 접두사(`../`). 루트 페이지면 `./` */
+const toRootRelativePrefix = (pagePath: string): string => {
+  const depth = pagePath.split('/').filter((segment) => segment !== '').length;
+
+  return depth === 0 ? './' : '../'.repeat(depth);
+};
+
+/** 기준 주소와 관계없이 항상 넣는 태그. 아이콘은 사이트 루트 파일을 페이지 기준 상대 주소로 가리킨다 */
+const buildBaseTags = (rootPrefix: string): HtmlTag[] => [
   createNameMeta('description', SITE_DESCRIPTION),
   createPropertyMeta('og:type', OG_TYPE),
   createPropertyMeta('og:site_name', SITE_NAME),
@@ -52,21 +69,22 @@ const buildBaseTags = (): HtmlTag[] => [
   createNameMeta('twitter:card', TWITTER_CARD),
   createNameMeta('twitter:title', SITE_TITLE),
   createNameMeta('twitter:description', SITE_DESCRIPTION),
-  createLinkTag({ rel: 'icon', type: OG_IMAGE_TYPE, href: `./${FAVICON_FILE_NAME}` }),
+  createLinkTag({ rel: 'icon', type: OG_IMAGE_TYPE, href: `${rootPrefix}${FAVICON_FILE_NAME}` }),
   createLinkTag({
     rel: 'apple-touch-icon',
     sizes: APPLE_TOUCH_ICON_SIZE,
-    href: `./${APPLE_TOUCH_ICON_FILE_NAME}`,
+    href: `${rootPrefix}${APPLE_TOUCH_ICON_FILE_NAME}`,
   }),
 ];
 
 /** 카카오톡 등 스크래퍼가 요구하는 절대 https 주소 태그와, 이미지가 있어야 뜻이 있는 이미지 하위 태그 */
-const buildAbsoluteUrlTags = (base: string): HtmlTag[] => {
+const buildAbsoluteUrlTags = (base: string, pagePath: string): HtmlTag[] => {
   const imageUrl = `${base}${OG_IMAGE_FILE_NAME}`;
+  const pageUrl = `${base}${pagePath}`;
 
   return [
-    createLinkTag({ rel: 'canonical', href: base }),
-    createPropertyMeta('og:url', base),
+    createLinkTag({ rel: 'canonical', href: pageUrl }),
+    createPropertyMeta('og:url', pageUrl),
     createPropertyMeta('og:image', imageUrl),
     createPropertyMeta('og:image:secure_url', imageUrl),
     createPropertyMeta('og:image:type', OG_IMAGE_TYPE),
@@ -79,16 +97,18 @@ const buildAbsoluteUrlTags = (base: string): HtmlTag[] => {
 };
 
 /**
- * 웹 index.html head에 넣을 공유 미리보기 태그 (F20).
+ * 웹 HTML head에 넣을 공유 미리보기 태그 (F20).
  * siteUrl(VITE_PUBLIC_SITE_URL)이 resolvePublicSiteBase 규칙을 통과할 때만 절대 주소·이미지 태그를 더한다.
+ * pagePath는 사이트 기준 주소 아래 페이지 경로(소개 ``, 앱 `app/` — F21): canonical·og:url이 그 페이지를 가리키고,
+ * 아이콘 상대 주소가 사이트 루트 파일을 가리키도록 맞춘다. 미리보기 이미지는 두 페이지가 같다.
  */
-export const buildOpenGraphTags = (siteUrl: unknown): OpenGraphTagSet => {
+export const buildOpenGraphTags = (siteUrl: unknown, pagePath = ''): OpenGraphTagSet => {
   const base = resolvePublicSiteBase(siteUrl);
-  const baseTags = buildBaseTags();
+  const baseTags = buildBaseTags(toRootRelativePrefix(pagePath));
 
   if (base === null) {
     return { tags: baseTags, hasSiteUrl: false };
   }
 
-  return { tags: [...buildAbsoluteUrlTags(base), ...baseTags], hasSiteUrl: true };
+  return { tags: [...buildAbsoluteUrlTags(base, pagePath), ...baseTags], hasSiteUrl: true };
 };

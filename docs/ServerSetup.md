@@ -85,10 +85,11 @@ npx supabase db push
 | --- | --- |
 | 데스크탑 앱 (루프백 수신) | `http://127.0.0.1:47821/auth/callback` |
 | 모바일 앱 (딥링크, `docs/MobileSpec.md` 11.4) | `ridgeline://auth/callback` |
-| 웹 로컬 개발 | `https://localhost:5183/` (dev 서버 주소·포트에 맞춘다) |
-| 웹 배포 | 배포 주소, 예: `https://ridgeline.example.com/` |
+| 웹 로컬 개발 | `https://localhost:5183/app/` (dev 서버 주소·포트에 맞춘다) |
+| 웹 배포 | 배포 주소 + `app/`, 예: `https://ridgeline.example.com/app/` |
 
-- 웹은 현재 페이지(origin + 경로)를 redirect URL로 쓴다. 앱을 하위 경로에 배포했다면 그 경로까지 포함해 등록한다.
+- 웹은 현재 페이지(origin + 경로)를 redirect URL로 쓴다. 사이트 루트(`/`)는 소개 페이지이고 앱은 `/app/`에 있으므로(F21) **`<사이트>/app/`을 끝 슬래시까지 그대로** 등록한다. 앱을 하위 경로에 배포했다면 `<하위 경로>/app/`을 등록한다.
+- 앱이 루트에 있던 때 등록한 `<사이트>/`는 지워도 된다. 루트로 돌아오는 예전 로그인·결제 복귀 주소는 소개 페이지가 쿼리를 유지한 채 `/app/`으로 넘긴다.
 - **Site URL**에는 대표 웹 주소(없으면 로컬 개발 주소)를 넣는다.
 
 ## 5. `.env.local` 작성
@@ -146,14 +147,16 @@ VITE_AUTH_PROVIDERS=google,kakao
 
    - 등산로 타일(`dist-web/trail-tiles/v1/`)의 매니페스트가 없거나 형식이 틀리거나 매니페스트의 칸 파일이 하나라도 없으면 배포하지 않고 멈춘다. 처음이면 10절 순서대로 타일을 먼저 만든다.
    - `dist-web/`를 그대로 올리는 정적 배포다. Vercel의 빌드 단계는 쓰지 않는다.
-   - `dist-web/vercel.json`(원본 `src/web/public/vercel.json`)이 보안 헤더(`X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options`·`Strict-Transport-Security`)와 캐시(`assets/` 1년 immutable, `index.html` no-cache)를 설정한다. CSP는 index.html의 meta 태그가 담당한다.
+   - 사이트 루트(`dist-web/index.html`)는 소개 페이지, 웹 앱은 `dist-web/app/index.html`(`https://<배포 주소>/app/`)이다(F21). 두 HTML 모두 CSP·공유 미리보기 태그가 들어간다. 소개 페이지 이미지는 `src/web/public/landing/*.webp`(빌드 시 `dist-web/landing/`)이다.
+   - `dist-web/vercel.json`(원본 `src/web/public/vercel.json`)이 보안 헤더(`X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options`·`Strict-Transport-Security`)와 캐시(`assets/` 1년 immutable, `/`·`/index.html`·`/app/`·`/app/index.html` no-cache)를 설정한다. CSP는 각 HTML의 meta 태그가 담당한다.
+   - 예전 주소 호환: 앱이 루트에 있던 때의 주소(`/?subscribe=1`, 토스 결제 복귀 `/?billing=…`, 로그인 복귀 `/?code=…`·`/?error=…`)로 오면 `vercel.json` `redirects`가 쿼리를 유지한 채 `/app/`으로 307 넘기고, 소개 페이지 스크립트가 같은 판정으로 한 번 더 받친다(해시만 있는 경우 등). 끝 슬래시 없는 `/app`은 `trailingSlash: true`가 `/app/`으로 308 넘긴다(redirect 규칙으로 두면 `/app/`까지 맞아 반복될 수 있어 쓰지 않는다).
    - 개인정보처리방침은 `https://<배포 주소>/Privacy.html`로 열린다.
    - 공유 미리보기(F20): `index.html`에 OG·Twitter 태그가 들어간다. `og:url`·`og:image`·`canonical`은 절대 주소라 `.env.local`의 `VITE_PUBLIC_SITE_URL`(https 배포 주소)로 만든다. 값이 없거나 잘못되면 빌드가 경고를 내고 그 태그만 빠진다. 미리보기 이미지는 `https://<배포 주소>/OgImage.png`이며, 바꾸려면 `build/OgImage.html`을 고친 뒤 `npm run og-image`로 `src/web/public/OgImage.png`·`Icon-180.png`·`Icon-32.png`를 다시 만든다(이 파일들은 이름에 해시가 없어 캐시를 길게 두지 않는다).
    - 카카오톡은 스크랩 결과를 캐시한다. 배포 후 미리보기가 바뀌지 않으면 카카오 개발자 도구 [공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에 배포 주소를 넣고 **캐시 초기화**를 누른 뒤 다시 공유한다.
 3. 배포 주소(예: `https://ridgeline.example.app/`)를 Supabase **Authentication → URL Configuration**에 넣는다.
-   - **Redirect URLs**에 배포 주소를 끝 슬래시까지 그대로 추가한다(웹은 사이트 루트로 돌아온다. 4절 참고).
-   - **Site URL**을 배포 주소로 바꾼다.
-4. 데스크탑 로그인 화면에 처리방침 링크를 보이려면 `.env.local`에 `VITE_PUBLIC_SITE_URL=https://<배포 주소>`를 넣고 데스크탑을 다시 빌드한다(없으면 데스크탑에서는 링크를 숨긴다).
+   - **Redirect URLs**에 `https://<배포 주소>/app/`을 끝 슬래시까지 그대로 추가한다(웹 앱은 `/app/`으로 돌아온다. 4절 참고).
+   - **Site URL**을 배포 주소로 바꾼다(사이트 루트 또는 `/app/` — 로그인 복귀는 Redirect URLs의 `/app/`을 쓴다).
+4. 데스크탑 로그인 화면에 처리방침 링크를 보이려면 `.env.local`에 `VITE_PUBLIC_SITE_URL=https://<배포 주소>`(사이트 루트 — `/app/`을 붙이지 않는다)를 넣고 데스크탑을 다시 빌드한다(없으면 데스크탑에서는 링크를 숨긴다). 데스크탑의 "구독하기"는 이 값으로 `https://<배포 주소>/app/?subscribe=1`을 연다.
 
 ### Google OAuth 앱 게시
 

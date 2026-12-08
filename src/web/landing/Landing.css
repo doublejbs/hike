@@ -1,0 +1,753 @@
+/* Ridgeline 소개 페이지 (F21): 순검정 배경, 흰색·회색 2단계 텍스트, 포인트 컬러 하나. 시스템 글꼴만 쓴다 (외부 요청 없음) */
+:root {
+  --landing-black: #000;
+  --landing-surface: #0c0d0f;
+  --landing-line: #1f2328;
+  --landing-text: #f5f5f7;
+  --landing-muted: #a1a1a6;
+  /* 작은 강조(라벨·선)용 — 검정 배경 대비 약 6.6:1 */
+  --landing-accent: #4c90f0;
+  /* 버튼 배경 — 흰 글자 대비 AA(4.5:1 이상) */
+  --landing-button: #2d72d2;
+  --landing-button-hover: #215db0;
+  --landing-gutter: clamp(20px, 5vw, 64px);
+  --landing-max: 1200px;
+  --landing-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --landing-font:
+    -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic',
+    'Segoe UI', system-ui, sans-serif;
+
+  color-scheme: dark;
+  background: var(--landing-black);
+  scroll-behavior: smooth;
+  scroll-padding-top: 64px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body.landing {
+  margin: 0;
+  background: var(--landing-black);
+  color: var(--landing-text);
+  font-family: var(--landing-font);
+  font-size: 17px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:where(.landing) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.landing :focus-visible {
+  outline: 2px solid var(--landing-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+:where(.landing) img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* 파일이 없거나 깨진 캡처는 숨기고 어두운 틀만 남긴다 (Landing.ts가 표시) */
+.landing img[data-missing] {
+  visibility: hidden;
+}
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--landing-text);
+  color: var(--landing-black);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* 버튼·링크 */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 26px;
+  border-radius: 999px;
+  background: var(--landing-button);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.button:hover {
+  background: var(--landing-button-hover);
+}
+
+.button:active {
+  transform: scale(0.98);
+}
+
+.button--small {
+  min-height: 34px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.link-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  color: var(--landing-text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.link-cta:hover {
+  color: var(--landing-accent);
+}
+
+/* 상단 고정 내비게이션: 스크롤하면 반투명 검정 + 블러 */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.nav.is-solid {
+  border-bottom-color: rgb(255 255 255 / 8%);
+  background: rgb(0 0 0 / 72%);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.nav__inner {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  max-width: var(--landing-max);
+  height: 56px;
+  margin: 0 auto;
+  padding: 0 var(--landing-gutter);
+}
+
+.nav__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.nav__mark {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--landing-accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav__links {
+  display: flex;
+  gap: 28px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--landing-muted);
+}
+
+.nav__links a {
+  transition: color 0.2s ease;
+}
+
+.nav__links a:hover {
+  color: var(--landing-text);
+}
+
+/* 히어로: 화면 전체 3D 지형 위 큰 제목. 하단이 검정에 녹아든다 */
+.hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  background: var(--landing-surface);
+}
+
+.hero__media {
+  position: absolute;
+  inset: 0;
+}
+
+.hero__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 60%;
+  will-change: transform;
+}
+
+.hero__dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+}
+
+.hero__media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 55%) 0%, rgb(0 0 0 / 0%) 22%),
+    linear-gradient(to top, #000 0%, rgb(0 0 0 / 70%) 22%, rgb(0 0 0 / 0%) 55%);
+}
+
+.hero__content {
+  position: relative;
+  width: 100%;
+  max-width: var(--landing-max);
+  margin: 0 auto;
+  padding: 0 var(--landing-gutter) clamp(72px, 12vh, 140px);
+}
+
+.hero__title {
+  margin: 0;
+  font-size: clamp(56px, 13vw, 168px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.055em;
+}
+
+.hero__subtitle {
+  margin: 20px 0 0;
+  font-size: clamp(20px, 2.6vw, 30px);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  color: var(--landing-text);
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-top: 36px;
+}
+
+/* 핵심 수치 띠 */
+.stats {
+  padding: clamp(72px, 10vw, 128px) var(--landing-gutter);
+  border-bottom: 1px solid var(--landing-line);
+}
+
+.stats__list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px;
+  max-width: var(--landing-max);
+  margin: 0 auto;
+}
+
+/* 설명(dt)을 먼저 읽고 수치(dd)를 위에 보인다 */
+.stats__item {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.stats__value {
+  order: -1;
+  margin: 0;
+  font-size: clamp(40px, 5.4vw, 72px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  margin-left: 4px;
+  font-size: 0.42em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--landing-muted);
+}
+
+.stats__label {
+  margin: 14px 0 0;
+  font-weight: 400;
+  font-size: 15px;
+  color: var(--landing-muted);
+}
+
+/* 기능 섹션 */
+.feature {
+  padding: clamp(112px, 16vw, 200px) var(--landing-gutter) 0;
+}
+
+.feature__text {
+  max-width: var(--landing-max);
+  margin: 0 auto;
+}
+
+.eyebrow {
+  margin: 0 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--landing-accent);
+}
+
+.feature__title,
+.section-title,
+.closing__title {
+  margin: 0;
+  font-size: clamp(40px, 7vw, 96px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+}
+
+.feature__body {
+  max-width: 46em;
+  margin: 28px 0 0;
+  font-size: clamp(17px, 1.6vw, 21px);
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  color: var(--landing-muted);
+}
+
+/* 앱 화면 캡처: 은은한 둥근 틀·그림자. 이미지가 없어도 비율대로 어두운 틀이 남는다 */
+.shot {
+  max-width: var(--landing-max);
+  margin: clamp(48px, 7vw, 88px) auto 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: clamp(10px, 1.4vw, 18px);
+  background: var(--landing-surface);
+  box-shadow:
+    0 40px 120px rgb(0 0 0 / 60%),
+    0 0 0 1px rgb(0 0 0 / 60%);
+}
+
+.shot img,
+.phone__screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 화면 폭 가득 (가상 등산) */
+.feature--bleed {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.feature--bleed .feature__text {
+  padding: 0 var(--landing-gutter);
+}
+
+.shot--bleed {
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.spec-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  max-width: var(--landing-max);
+  margin: 48px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spec-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--landing-line);
+}
+
+.spec-list strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.spec-list span {
+  font-size: 14px;
+  color: var(--landing-muted);
+}
+
+/* 모바일 섹션: 글과 CSS로 그린 휴대폰 틀을 나란히 */
+.feature--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(40px, 6vw, 96px);
+  max-width: calc(var(--landing-max) + 2 * var(--landing-gutter));
+  margin: 0 auto;
+}
+
+.feature--split .feature__text {
+  margin: 0;
+}
+
+.note {
+  display: inline-block;
+  margin: 28px 0 0;
+  padding: 6px 14px;
+  border: 1px solid var(--landing-line);
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--landing-muted);
+}
+
+.phone {
+  width: clamp(240px, 26vw, 320px);
+  padding: 12px;
+  border-radius: 48px;
+  background: linear-gradient(145deg, #2a2d33, #0e0f12 60%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    inset 0 0 0 5px #050506,
+    0 50px 120px rgb(0 0 0 / 70%);
+}
+
+.phone__screen {
+  position: relative;
+  aspect-ratio: 390 / 844;
+  overflow: hidden;
+  border-radius: 37px;
+  background: var(--landing-surface);
+}
+
+/* 화면 위 가운데 카메라 섬 */
+.phone__screen::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1;
+  width: 30%;
+  height: 22px;
+  border-radius: 999px;
+  background: #000;
+  transform: translateX(-50%);
+}
+
+/* 기상·일조 섹션: 앱 캡처 대신 글자·수치 패널 (Plus 전용 화면이라 게스트 캡처 불가 — F21) */
+.daylight {
+  max-width: var(--landing-max);
+  margin: clamp(48px, 7vw, 88px) auto 0;
+  padding: clamp(28px, 5vw, 64px);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: clamp(10px, 1.4vw, 18px);
+  background: radial-gradient(120% 90% at 85% 100%, rgb(76 144 240 / 14%), transparent 60%), var(--landing-surface);
+}
+
+.daylight__arc {
+  display: block;
+  width: 100%;
+  height: clamp(90px, 16vw, 200px);
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.daylight__horizon {
+  stroke: var(--landing-line);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.daylight__path {
+  stroke: rgb(255 255 255 / 22%);
+  stroke-width: 2;
+  stroke-dasharray: 4 8;
+  vector-effect: non-scaling-stroke;
+}
+
+.daylight__hike {
+  stroke: var(--landing-accent);
+  stroke-width: 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.daylight__sun {
+  stroke: var(--landing-accent);
+  stroke-width: 22;
+  vector-effect: non-scaling-stroke;
+}
+
+.daylight__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  margin: clamp(32px, 5vw, 56px) 0 0;
+}
+
+/* 설명(dt)을 먼저 읽고 수치(dd)를 위에 보인다 */
+.daylight__fact {
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+  border-top: 1px solid var(--landing-line);
+}
+
+.daylight__value {
+  order: -1;
+  margin: 0;
+  font-size: clamp(40px, 5.4vw, 72px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.daylight__caption {
+  margin: 14px 0 0;
+  font-size: 15px;
+  color: var(--landing-muted);
+}
+
+/* 플랫폼 */
+.platforms {
+  max-width: calc(var(--landing-max) + 2 * var(--landing-gutter));
+  margin: 0 auto;
+  padding: clamp(112px, 16vw, 200px) var(--landing-gutter) 0;
+}
+
+.platforms__list {
+  display: grid;
+  grid-template-columns: 2fr repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 56px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.platform {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 168px;
+  padding: 24px;
+  border: 1px solid var(--landing-line);
+  border-radius: 18px;
+  background: var(--landing-surface);
+}
+
+.platform__name {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.platform__status {
+  font-size: 14px;
+  color: var(--landing-muted);
+}
+
+.platform--ready {
+  border-color: rgb(76 144 240 / 45%);
+}
+
+.platform--ready .platform__status {
+  color: var(--landing-accent);
+}
+
+.platform--ready .button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+/* 마지막 CTA */
+.closing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  padding: clamp(140px, 20vw, 240px) var(--landing-gutter);
+  text-align: center;
+}
+
+/* 푸터 */
+.footer {
+  border-top: 1px solid var(--landing-line);
+  font-size: 13px;
+  color: var(--landing-muted);
+}
+
+.footer__inner {
+  max-width: var(--landing-max);
+  margin: 0 auto;
+  padding: 32px var(--landing-gutter) 48px;
+}
+
+.footer__links {
+  display: flex;
+  gap: 24px;
+}
+
+.footer__links a {
+  color: var(--landing-text);
+}
+
+.footer__links a:hover {
+  text-decoration: underline;
+}
+
+.footer__sources,
+.footer__copy {
+  margin: 12px 0 0;
+}
+
+/* 스크롤에 들어올 때 살짝 아래에서 떠오른다 (스크립트가 돌 때만 숨겨 둔다) */
+.has-motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(32px);
+  transition:
+    opacity 0.9s var(--landing-ease),
+    transform 0.9s var(--landing-ease);
+}
+
+.has-motion [data-reveal].is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* 반응형 */
+@media (width <= 1024px) {
+  .stats__list,
+  .spec-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 40px;
+  }
+
+  .platforms__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .platform--ready {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width <= 900px) {
+  .nav__links {
+    display: none;
+  }
+
+  .nav__inner > .button {
+    margin-left: auto;
+  }
+
+  .feature--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone {
+    justify-self: center;
+    width: min(300px, 78vw);
+  }
+
+  .wide-only {
+    display: none;
+  }
+
+  .daylight__facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (width <= 480px) {
+  body.landing {
+    font-size: 16px;
+  }
+
+  .stats__list {
+    gap: 28px 20px;
+  }
+
+  .stats__label {
+    font-size: 14px;
+  }
+
+  .spec-list {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .spec-list li {
+    padding: 14px 0;
+  }
+
+  .platform {
+    min-height: 120px;
+    padding: 20px;
+  }
+
+  .shot--bleed {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+/* 움직임 줄이기: 모든 움직임을 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+
+  .has-motion [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .hero__image {
+    will-change: auto;
+  }
+
+  .button,
+  .nav {
+    transition: none;
+  }
+}

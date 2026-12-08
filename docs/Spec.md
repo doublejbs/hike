@@ -284,8 +284,8 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 **웹 (Vercel)**
 
-- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/` ·`/index.html`은 `no-cache`.
-- SPA 라우팅이 없으므로 rewrite는 두지 않는다. OAuth 복귀 주소는 사이트 루트(origin + pathname)다. `base: './'`는 루트 배포에서 `./assets/...`가 `/assets/...`로 풀리므로 그대로 둔다.
+- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/`·`/index.html`·`/app/`·`/app/index.html`은 `no-cache`. `trailingSlash: true`로 `/app` → `/app/`(308 — 확장자 있는 파일 경로는 그대로), `redirects`: 앱용 쿼리(F21 이전 주소 호환 키)가 있는 `/` → `/app/`(307, 쿼리 유지).
+- SPA 라우팅이 없으므로 rewrite는 두지 않는다. 사이트 루트는 소개 페이지, 앱은 `/app/`이며(F21) OAuth 복귀 주소는 앱 페이지(origin + pathname = `<사이트>/app/`)다. `base: './'`이므로 `/app/index.html`은 `../assets/...`를 쓴다.
 - 명령: `npm run deploy:web` = `npm run build:web` + `vercel deploy dist-web --prod`.
 
 **개인정보처리방침 링크**
@@ -727,6 +727,46 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 - **카카오톡 캐시**: 카카오톡은 스크랩 결과를 캐시하므로, 배포 후 미리보기가 갱신되지 않으면 카카오 개발자 도구 "공유 디버거"(developers.kakao.com/tool/debugger/sharing)에서 URL 캐시를 초기화한다. 이 절차를 `docs/ServerSetup.md` 웹 배포 절에 적는다.
 - **테스트**: 태그 생성 함수(순수 함수, 예: `src/shared/web/OpenGraphTags.ts`)에 대해 — 올바른 기준 주소일 때 모든 태그와 절대 주소(경로가 있는 기준 주소 포함), 잘못된/빈 기준 주소일 때 절대 주소 태그가 빠지고 나머지는 남는지, 문구·이미지 크기 값, 속성 값 HTML 이스케이프. 빌드 결과 `dist-web/index.html`에 대한 검사는 선택.
 
+### F21. 소개 페이지 (2026-12-08)
+
+웹 루트(`/`)에 앱 소개 페이지를 두고, 앱은 `/app/`으로 옮긴다. 스타일은 제품 소개 페이지(드론 제조사 제품 페이지 류)의 시네마틱한 구성을 참고하되, 다른 회사의 로고·문구·이미지·폰트 파일은 쓰지 않는다 — 이미지는 Ridgeline 앱 화면 캡처만 쓴다.
+
+**구성 (위에서 아래로)**
+
+1. 상단 고정 내비게이션: 왼쪽 브랜드 마크 + "Ridgeline", 오른쪽 섹션 앵커(3D 지형·경로 분석·가상 등산·기상·모바일)와 "웹에서 시작하기" 버튼. 스크롤하면 반투명 검정 배경 + 블러. 모바일 폭에서는 앵커를 숨기고 버튼만.
+2. 히어로: 화면 전체(100svh)를 채우는 3D 지형 캡처 위에 아주 큰 제목 "Ridgeline", 한 줄 부제 "산을 오르기 전에, 먼저 걸어 보세요.", CTA 두 개("웹에서 시작하기 ›" → `/app/`, "더 알아보기 ›" → 첫 기능 섹션). 하단 그라데이션으로 검정에 녹아든다.
+3. 핵심 수치 띠(스펙 하이라이트): 큰 숫자 + 작은 설명 4개. 수치는 코드·스펙에서 확인되는 사실만 쓴다(예: 산 목록 약 3,000개(F18), 고도 프로파일 20 m 간격(F3), 가상 등산 1×–16× 배속(F5), 시간별 예보 48시간(F6)). 구현 시 실제 값을 확인해 맞춘다.
+4. 기능 섹션 5개 — 각 섹션은 작은 대문자 라벨, 큰 제목, 2줄 이내 설명, 화면 폭 가득 또는 크게 놓인 앱 캡처:
+   - 3D 지형 (F2): "실제 위성영상 위의 실제 지형"
+   - 경로 계획·분석 (F3·F4): 고도 프로파일·거리·누적 상승·예상 시간
+   - 가상 등산 (F5): 등산자 시점 플라이스루
+   - 기상·일조 (F6): 일몰 전 하산 여유·야간 경고. 기상 탭은 Plus 전용이라 게스트 세션으로 캡처할 수 없으므로 앱 캡처 대신 **글자·수치 패널**(HTML/CSS)로 보여 준다 — 수치 띠와 같은 큰 숫자 + 회색 설명 3개(48시간 시간별 예보: 기온·체감·풍속·강수확률·운량 / 일몰 대비 여유 60분 미만이면 알림 / 일출 전·일몰 뒤 이동 30분 이상이면 "어둠 속 이동" 경고 — `useDaylightCardState`의 `MARGIN_WARNING_MINUTES`·`DARK_WARNING_MINUTES`), 장식용 해 궤적 선(SVG, `aria-hidden`). 가짜 앱 화면은 만들지 않는다.
+   - 모바일 산행 동반 (MobileSpec): 계획을 폰으로, 현재 위치·경로 이탈·일몰 경고, GPX 내보내기
+5. 플랫폼 섹션: 웹(지금 사용 가능 — "웹에서 시작하기"), macOS·Windows·iOS·Android("곧 출시" 표시, 링크 없음).
+6. 마지막 CTA: 큰 문구 + "웹에서 시작하기".
+7. 푸터: 개인정보처리방침(`/Privacy.html`)·이용약관(`/Terms.html`) 링크, 데이터 출처 한 줄(Esri, AWS Terrain Tiles, OpenStreetMap contributors, 산림청), © Ridgeline.
+
+**시각 규칙**
+
+- 배경 순검정(`#000`), 텍스트 흰색·회색 2단계, 버튼 배경은 흰 글자 대비 AA를 위해 `#2D72D2`(hover `#215DB0`), 앱 액센트 `#4C90F0`은 검정 위 작은 강조에만. 큰 제목은 굵고 자간을 좁힌다(`clamp()`로 데스크탑 96px 안팎 ↔ 모바일 44px 안팎). 시스템 글꼴(`-apple-system`, `Pretendard` 같은 웹폰트를 새로 받지 않는다 — 외부 요청 없음).
+- 스크롤에 들어올 때 이미지·문구가 살짝 아래에서 떠오르며 나타난다(IntersectionObserver, 한 번만). 히어로 이미지는 스크롤에 따라 약간 확대(scale 1 → 1.08)·어두워진다. `prefers-reduced-motion: reduce`면 모든 움직임을 끈다.
+- 이미지: `src/web/public/landing/`의 `Hero.webp`·`Flythrough.webp`(16:9, 화면 폭 가득)·`Terrain.webp`·`Route.webp`(16:10, 둥근 틀)·`Mobile.webp`(390×844, CSS로 그린 휴대폰 틀 안). `npm run capture-landing`(`scripts/CaptureLandingShots.mjs`)이 공개 사이트의 앱(`/app/`, 다른 주소는 `CAPTURE_URL`)을 게스트 세션으로 열어 캡처해 만든다. `alt`는 실제 캡처 내용(지도만 보이는지 등)에 맞춘다. 파일이 없으면 깨진 그림 대신 어두운 틀만 남는다.
+- 반응형: 1440 / 1024 / 768 / 390 폭에서 깨지지 않는다. 이미지는 `<picture>`/`srcset` 또는 적절한 크기의 WebP(+PNG/JPEG 대체 없이 WebP만도 허용 — 지원 브라우저 기준), `loading="lazy"`(히어로 제외), `width`/`height`로 레이아웃 밀림 방지.
+- 접근성: 의미 있는 `alt`, 제목 계층(h1 한 개), 키보드 포커스 표시, 대비 AA.
+
+**구현**
+
+- 정적 페이지: React·지도 번들을 싣지 않는다. Vite 멀티 페이지 빌드 — `src/web/index.html`(소개, 작은 TS 하나 + CSS)과 `src/web/app/index.html`(기존 앱). 소개 페이지 JS·CSS는 합쳐 50 KB(gzip 전) 이하를 목표로 한다.
+- 소개 페이지 스크립트(`src/web/landing/` 아래 PascalCase 파일)는 스크롤 표시·내비 배경·히어로 효과만 하고, 순수 로직(예: 스크롤 진행률 → scale/opacity 계산, 레거시 쿼리 판정)은 테스트 가능한 함수로 분리한다.
+- **이전 주소 호환**: 지금까지 앱이 `/`에 있었으므로 `/`로 오는 앱용 쿼리를 `/app/`으로 넘긴다 — 소개 페이지 `<head>`의 작은 인라인 스크립트 대신 CSP를 지키기 위해 `vercel.json` `redirects`(쿼리 키 `subscribe`, `billing`, `code`, `error`, `authKey` 등 앱이 읽는 쿼리가 있을 때 `/app/`로 쿼리를 유지한 채 307) 또는 소개 페이지 스크립트 첫 줄에서 `location.replace`로 처리한다. 판정 함수는 테스트한다.
+- 앱 쪽 주소 갱신: 데스크탑이 여는 웹 구독 화면 주소(`?subscribe=1`), 결제(토스) 성공·실패 복귀 주소, 개인정보처리방침 상대 경로(`./Privacy.html` → 앱이 `/app/`에 있어도 맞게), OG 태그(소개 페이지가 받고 앱 페이지에도 유지), CSP 주입(두 HTML 모두), 트레일 타일 경로 등 `/` 기준을 가정한 곳을 모두 찾아 `/app/` 또는 절대 경로로 맞춘다. 웹 OAuth redirect는 현재 페이지(origin + pathname)를 쓰므로 `/app/`이 된다 — Supabase Redirect URLs에 `<사이트>/app/`을 추가해야 한다(`docs/ServerSetup.md` 4절·배포 절에 반영).
+- `vercel.json`: `/app/`·`/app/index.html`도 `no-cache`.
+- dev 서버: `npm run dev:web`에서 `/`는 소개, `/app/`은 앱.
+
+**테스트**: 스크롤 진행률 계산(경계값·reduced motion), 레거시 쿼리 판정(앱 쿼리 있음/없음/무관한 쿼리), 바뀐 주소 생성 함수(구독 화면·결제 복귀·개인정보처리방침), 빌드 산출물에 `dist-web/index.html`·`dist-web/app/index.html`이 모두 있고 각각 CSP·OG 태그가 들어가는지.
+
+**범위 밖**: 다국어, 설치 파일 다운로드(데스크탑 설치 파일 배포 위치가 정해지면 추가), 동영상 히어로.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -769,8 +809,9 @@ src/
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
     security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 토스 결제 허용 없음)
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
-    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`?subscribe=1`) 주소 조립·검증 (F13·F14), 기준 주소 검증(resolvePublicSiteBase)
-    web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 index.html 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
+    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`<사이트>/app/?subscribe=1`) 주소 조립·검증 (F13·F14·F21), 기준 주소 검증(resolvePublicSiteBase)
+    web/WebAppPath.ts                  # 웹 앱 경로(`app/`)·끝 슬래시 없는 `/app` 넘기기 판정 (F21)
+    web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 HTML(소개·앱 페이지) 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
     billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
                               #   Subscription, PlanIntervalGuard, BillingPricing, Entitlement(판정·새 구독/해지/재개 조건),
                               #   BillingCallback, CustomerKeyRule, TossClientKey,
@@ -820,13 +861,18 @@ src/
                               #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터
-    index.html, WebRenderer.tsx, style/WebPlatform.css
+    index.html                # 소개 페이지 (사이트 루트, React·지도 번들 없음 — F21)
+    landing/                  # 소개 페이지 스크립트·스타일 (F21): Landing.ts(진입점 — 이전 주소 넘기기·나타나기·내비·히어로),
+                              #   HeroMotion.ts(스크롤 진행률 → 히어로 scale·어두움, 내비 배경 판정), LegacyAppRedirect.ts(앱용 쿼리 → /app/), Landing.css
+    app/index.html            # 웹 앱 페이지 (/app/ — F21)
+    WebRenderer.tsx, style/WebPlatform.css
     WebHikeApi.ts             # 공용 게이트웨이 + 브라우저 어댑터 주입
     BrowserHttpAdapter.ts, ExternalLinkAdapter.ts, GpxFileAdapter.ts
     OAuthRedirectAdapter.ts   # 웹 로그인 리디렉션 (redirect URL = origin + pathname)
     TossBillingAdapter.ts     # 토스페이먼츠 SDK v2 지연 로드·카드 자동결제 등록창 (F14)
     public/                   # 빌드 루트로 복사: Privacy.html, Terms.html(이용약관 초안 — 사업자 정보·환불 규정은 운영자가 채움), vercel.json,
                               #   OgImage.png(공유 미리보기 1200×630)·Icon-180.png·Icon-32.png (`npm run og-image`로 생성 — 커밋, F20)
+                              #   landing/*.webp(소개 페이지 앱 화면 캡처 — F21)
     IndexedDbConnection.ts, DatabaseProvider.ts, StorageRetry.ts   # 연결 제공·재연결·용량 초과 재시도
     IndexedDbCache.ts, IndexedDbPlanRepository.ts, CacheRecord.ts
     MemoryCache.ts, MemoryPlanRepository.ts                        # IndexedDB를 쓸 수 없을 때

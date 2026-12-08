@@ -31,6 +31,10 @@ const ERROR_PARAM = 'error';
 const ERROR_CODE_PARAM = 'error_code';
 const ERROR_DESCRIPTION_PARAM = 'error_description';
 const ERROR_PARAMS = [ERROR_PARAM, ERROR_CODE_PARAM, ERROR_DESCRIPTION_PARAM];
+
+/** 웹 로그인 복귀 주소에서 앱이 읽는 쿼리 (code·error 계열). 소개 페이지의 이전 주소 판정도 쓴다 (F21) */
+export const OAUTH_RETURN_PARAMS: readonly string[] = [CODE_PARAM, ...ERROR_PARAMS];
+
 /** 로그인 후 주소에서 지울 쿼리 */
 const OAUTH_PARAMS = [CODE_PARAM, 'state', ...ERROR_PARAMS];
 
