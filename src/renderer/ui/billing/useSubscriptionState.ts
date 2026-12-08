@@ -18,6 +18,7 @@ import { selectCurrentEntitlement, useSubscriptionStore } from '@renderer/state/
 import { canCloseSubscriptionDialog, resolveSubscriptionControls } from './SubscriptionDialogRule';
 import {
   LINK_ERROR_MESSAGE,
+  describeBetaNotice,
   describeBillingError,
   describeCancelConfirmation,
   describeCheckoutUnavailable,
@@ -48,6 +49,7 @@ export const useSubscriptionState = () => {
   const loadState = useSubscriptionStore((state) => state.loadState);
   const isRefreshing = useSubscriptionStore((state) => state.isRefreshing);
   const subscription = useSubscriptionStore((state) => state.subscription);
+  const isBetaOpen = useSubscriptionStore((state) => state.isBetaOpen);
   const clockMs = useSubscriptionStore((state) => state.clockMs);
   const pendingAction = useSubscriptionStore((state) => state.pendingAction);
   const errorCode = useSubscriptionStore((state) => state.errorCode);
@@ -73,8 +75,8 @@ export const useSubscriptionState = () => {
   );
   // 셀렉터가 매번 새 객체를 돌려주지 않게 읽은 값으로 계산한다
   const entitlement = useMemo(
-    () => selectCurrentEntitlement({ loadState, subscription }, clockMs),
-    [loadState, subscription, clockMs],
+    () => selectCurrentEntitlement({ loadState, subscription, isBetaOpen }, clockMs),
+    [loadState, subscription, isBetaOpen, clockMs],
   );
   const controls = resolveSubscriptionControls({ checkout, loadState, subscription, nowMs: clockMs });
   const canClose = canCloseSubscriptionDialog(pendingAction);
@@ -148,6 +150,7 @@ export const useSubscriptionState = () => {
     isBusy,
     pendingAction,
     isSubscriber: entitlement.isSubscriber,
+    betaNotice: describeBetaNotice(entitlement.isBetaOpen),
     statusLabel: subscription ? describeSubscriptionStatus(subscription.status) : null,
     planLabel: subscription ? describePlanInterval(subscription.planInterval) : null,
     periodText: subscription ? describeSubscriptionPeriod(subscription, entitlement) : null,

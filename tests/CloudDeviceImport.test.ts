@@ -267,6 +267,22 @@ describe('기기 계획 가져오기', () => {
     });
   });
 
+  it('베타 개방(READY) 계정이 서버 개수 한도로 거부되면 무료 한도 안내·구독 화면 없이 토스트', async () => {
+    fake.setRows(CloudTable.APP_SETTINGS, [{ beta_open: true }]);
+
+    const dependencies = createDependencies([createPlanFixture('a')]);
+
+    await checkDevicePlanImport(dependencies);
+
+    expect(useSubscriptionStore.getState()).toMatchObject({ loadState: LoadState.READY, isBetaOpen: true });
+
+    fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);
+    await importDevicePlans(async () => undefined, dependencies);
+
+    expect(useSubscriptionStore.getState()).toMatchObject({ isDialogOpen: false, notice: null });
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('개수'), ToastLevel.DANGER);
+  });
+
   it('무료 계정은 현재 권한의 한도(3개)로 고르고 안내한다', async () => {
     fake.setRows(
       CloudTable.PLANS,

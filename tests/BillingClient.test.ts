@@ -69,8 +69,13 @@ describe('BillingPricing', () => {
 
 describe('resolveEntitlement', () => {
   it('구독이 없으면 무료다', () => {
-    expect(resolveEntitlement(null, END_MS - 1)).toEqual(FREE_ENTITLEMENT);
-    expect(FREE_ENTITLEMENT).toEqual({ isSubscriber: false, planLimit: FREE_PLAN_LIMIT, accessUntilMs: null });
+    expect(resolveEntitlement(null, END_MS - 1, false)).toEqual(FREE_ENTITLEMENT);
+    expect(FREE_ENTITLEMENT).toEqual({
+      isSubscriber: false,
+      planLimit: FREE_PLAN_LIMIT,
+      accessUntilMs: null,
+      isBetaOpen: false,
+    });
     expect(FREE_PLAN_LIMIT).toBe(3);
     expect(SUBSCRIBER_PLAN_LIMIT).toBe(200);
     expect(ACTIVE_RENEWAL_GRACE_MS).toBe(3 * HOUR_MS);
@@ -81,53 +86,56 @@ describe('resolveEntitlement', () => {
     const subscription = createSubscription();
     const graceEnd = END_MS + ACTIVE_RENEWAL_GRACE_MS;
 
-    expect(resolveEntitlement(subscription, graceEnd - 1)).toEqual({
+    expect(resolveEntitlement(subscription, graceEnd - 1, false)).toEqual({
       isSubscriber: true,
       planLimit: SUBSCRIBER_PLAN_LIMIT,
       accessUntilMs: graceEnd,
+      isBetaOpen: false,
     });
-    expect(resolveEntitlement(subscription, graceEnd).isSubscriber).toBe(false);
-    expect(resolveEntitlement(subscription, graceEnd).planLimit).toBe(FREE_PLAN_LIMIT);
+    expect(resolveEntitlement(subscription, graceEnd, false).isSubscriber).toBe(false);
+    expect(resolveEntitlement(subscription, graceEnd, false).planLimit).toBe(FREE_PLAN_LIMIT);
   });
 
   it('CANCELED는 유예 없이 기간 끝 직전까지만 구독자', () => {
     const subscription = createSubscription({ status: SubscriptionStatus.CANCELED, nextChargeAt: null });
 
-    expect(resolveEntitlement(subscription, END_MS - 1)).toEqual({
+    expect(resolveEntitlement(subscription, END_MS - 1, false)).toEqual({
       isSubscriber: true,
       planLimit: SUBSCRIBER_PLAN_LIMIT,
       accessUntilMs: END_MS,
+      isBetaOpen: false,
     });
-    expect(resolveEntitlement(subscription, END_MS).isSubscriber).toBe(false);
+    expect(resolveEntitlement(subscription, END_MS, false).isSubscriber).toBe(false);
   });
 
   it('PAST_DUE는 기간 끝 + 4일 유예까지 구독자', () => {
     const subscription = createSubscription({ status: SubscriptionStatus.PAST_DUE });
     const graceEnd = END_MS + PAST_DUE_GRACE_MS;
 
-    expect(resolveEntitlement(subscription, graceEnd - 1)).toEqual({
+    expect(resolveEntitlement(subscription, graceEnd - 1, false)).toEqual({
       isSubscriber: true,
       planLimit: SUBSCRIBER_PLAN_LIMIT,
       accessUntilMs: graceEnd,
+      isBetaOpen: false,
     });
-    expect(resolveEntitlement(subscription, graceEnd).isSubscriber).toBe(false);
+    expect(resolveEntitlement(subscription, graceEnd, false).isSubscriber).toBe(false);
   });
 
   it('EXPIRED는 기간이 남아도 무료', () => {
     const subscription = createSubscription({ status: SubscriptionStatus.EXPIRED });
 
-    expect(resolveEntitlement(subscription, END_MS - DAY_MS).isSubscriber).toBe(false);
+    expect(resolveEntitlement(subscription, END_MS - DAY_MS, false).isSubscriber).toBe(false);
   });
 
   it('기간 끝 시각을 해석할 수 없으면 무료', () => {
     const subscription = createSubscription({ currentPeriodEnd: 'not a date' });
 
-    expect(resolveEntitlement(subscription, 0).isSubscriber).toBe(false);
+    expect(resolveEntitlement(subscription, 0, false).isSubscriber).toBe(false);
   });
 
   it('canUseFeature는 구독자에게만 유료 기능을 연다', () => {
-    const subscriber = resolveEntitlement(createSubscription(), END_MS - 1);
-    const free = resolveEntitlement(null, END_MS - 1);
+    const subscriber = resolveEntitlement(createSubscription(), END_MS - 1, false);
+    const free = resolveEntitlement(null, END_MS - 1, false);
 
     for (const feature of Object.values(PaidFeature)) {
       expect(canUseFeature(subscriber, feature)).toBe(true);
@@ -135,6 +143,73 @@ describe('resolveEntitlement', () => {
     }
 
     expect(PaidFeature.EXTENDED_PLAN_LIMIT).toBe('EXTENDED_PLAN_LIMIT');
+  });
+});
+
+describe('resolveEntitlement — 베타 전체 개방 (F14-B)', () => {
+  it('구독 없음 + 베타 개방: 한도 200·모든 유료 기능, 구독자 판정·혜택 끝은 실제 구독 기준', () => {
+    const entitlement = resolveEntitlement(null, END_MS - 1, true);
+
+    expect(entitlement).toEqual({
+      isSubscriber: false,
+      planLimit: SUBSCRIBER_PLAN_LIMIT,
+      accessUntilMs: null,
+      isBetaOpen: true,
+    });
+
+    for (const feature of Object.values(PaidFeature)) {
+      expect(canUseFeature(entitlement, feature)).toBe(true);
+    }
+  });
+
+  it('만료된 구독 + 베타 개방: 구독자는 아니지만 기능은 열린다', () => {
+    const expired = createSubscription({ status: SubscriptionStatus.EXPIRED });
+    const pastEnd = createSubscription();
+    const afterGrace = END_MS + ACTIVE_RENEWAL_GRACE_MS;
+
+    for (const entitlement of [
+      resolveEntitlement(expired, END_MS - DAY_MS, true),
+      resolveEntitlement(pastEnd, afterGrace, true),
+    ]) {
+      expect(entitlement).toEqual({
+        isSubscriber: false,
+        planLimit: SUBSCRIBER_PLAN_LIMIT,
+        accessUntilMs: null,
+        isBetaOpen: true,
+      });
+      expect(canUseFeature(entitlement, PaidFeature.FLYTHROUGH)).toBe(true);
+    }
+  });
+
+  it('기간 끝을 해석할 수 없는 구독 + 베타 개방도 베타로 연다', () => {
+    const entitlement = resolveEntitlement(createSubscription({ currentPeriodEnd: 'not a date' }), 0, true);
+
+    expect(entitlement.isBetaOpen).toBe(true);
+    expect(entitlement.planLimit).toBe(SUBSCRIBER_PLAN_LIMIT);
+    expect(canUseFeature(entitlement, PaidFeature.EXPORT)).toBe(true);
+  });
+
+  it('구독자 + 베타 개방: 구독자 판정·혜택 끝은 그대로', () => {
+    expect(resolveEntitlement(createSubscription(), END_MS - 1, true)).toEqual({
+      isSubscriber: true,
+      planLimit: SUBSCRIBER_PLAN_LIMIT,
+      accessUntilMs: END_MS + ACTIVE_RENEWAL_GRACE_MS,
+      isBetaOpen: true,
+    });
+  });
+
+  it('구독자 + 베타 닫힘: 구독자로 연다', () => {
+    const entitlement = resolveEntitlement(createSubscription(), END_MS - 1, false);
+
+    expect(entitlement.isBetaOpen).toBe(false);
+    expect(canUseFeature(entitlement, PaidFeature.WEATHER)).toBe(true);
+  });
+
+  it('구독 없음 + 베타 닫힘: 무료(잠금)', () => {
+    const entitlement = resolveEntitlement(null, END_MS - 1, false);
+
+    expect(entitlement).toEqual(FREE_ENTITLEMENT);
+    expect(canUseFeature(entitlement, PaidFeature.WEATHER)).toBe(false);
   });
 });
 

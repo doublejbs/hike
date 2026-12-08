@@ -5,6 +5,8 @@ interface Props {
   isLoading: boolean;
   isLoadFailed: boolean;
   isSubscriber: boolean;
+  /** 베타 기간 전체 개방 안내 (열려 있지 않으면 null) */
+  betaNotice: string | null;
   statusLabel: string | null;
   planLabel: string | null;
   periodText: string | null;
@@ -13,11 +15,12 @@ interface Props {
   onRefresh: () => void;
 }
 
-/** 현재 구독 상태: 상태·주기·다음 결제일 또는 종료일·카드 끝자리, 새로 고침 */
+/** 현재 구독 상태: 상태·주기·베타 개방 안내·다음 결제일 또는 종료일·카드 끝자리, 새로 고침 */
 export const SubscriptionStatusView = ({
   isLoading,
   isLoadFailed,
   isSubscriber,
+  betaNotice,
   statusLabel,
   planLabel,
   periodText,
@@ -52,6 +55,7 @@ export const SubscriptionStatusView = ({
             {statusLabel ? `${statusLabel}${planLabel ? ` · ${planLabel}` : ''}` : '구독하지 않았습니다'}
           </span>
         </div>
+        {betaNotice ? <p className="subscription-status__text">{betaNotice}</p> : null}
         {periodText ? <p className="subscription-status__text">{periodText}</p> : null}
         {cardSuffix ? (
           <p className="subscription-status__text subscription-status__card">

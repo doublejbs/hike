@@ -264,7 +264,7 @@ describe('isSubscriberState', () => {
         };
         const label = `${status} @ ${now - end}`;
 
-        expect(isSubscriberState(state, now), label).toBe(resolveEntitlement(clientSubscription, now).isSubscriber);
+        expect(isSubscriberState(state, now), label).toBe(resolveEntitlement(clientSubscription, now, false).isSubscriber);
         expect(canStartSubscription(state, now), label).toBe(canClientStartSubscription(clientSubscription, now));
       }
     }

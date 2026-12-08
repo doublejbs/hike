@@ -116,6 +116,7 @@ describe('PlanService — 계정 계획 흐름', () => {
         cardNumberMasked: null,
       },
       Date.now(),
+      false,
     );
     prepareRoute(createMountainFixture('bukhan'));
     fake.failNext('upsert', CloudErrorKind.LIMIT_EXCEEDED);

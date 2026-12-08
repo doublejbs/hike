@@ -1,5 +1,6 @@
 import type { ClockPort } from '@shared/port/ClockPort';
 import { SYSTEM_CLOCK } from '@shared/port/SystemClock';
+import { BetaAccessRepository } from './BetaAccessRepository';
 import type { BillingGateway } from './BillingGateway';
 import type { CloudGateway } from './CloudGateway';
 import { CloudMountainRepository } from './CloudMountainRepository';
@@ -17,6 +18,8 @@ export interface CloudSession {
   settings: CloudSettingsRepository;
   /** 구독 상태 읽기 (subscriptions 본인 행) */
   subscriptions: SubscriptionRepository;
+  /** 베타 기간 전체 개방 설정 읽기 (app_settings, F14-B) */
+  betaAccess: BetaAccessRepository;
   /** 결제 Edge Function. 연결하지 않았으면(데스크탑) null — 결제 요청은 NOT_CONFIGURED */
   billing: BillingGateway | null;
 }
@@ -37,6 +40,7 @@ export const createCloudSession = (
   mountains: new CloudMountainRepository(gateway),
   settings: new CloudSettingsRepository(gateway),
   subscriptions: new SubscriptionRepository(gateway),
+  betaAccess: new BetaAccessRepository(gateway),
   billing,
 });
 

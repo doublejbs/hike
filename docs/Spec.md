@@ -364,6 +364,22 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 
 **운영 전제(코드 밖)**: 실제 결제를 받으려면 사업자등록·통신판매업 신고, 토스페이먼츠 가입과 자동결제 계약 심사, 사이트의 사업자 정보·약관·환불 규정 게시가 필요하다. 계약 전에는 테스트 키로만 동작한다.
 
+#### F14-B. 베타 기간 전체 개방 (2026-12-08)
+
+베타 동안에는 로그인한 모든 계정에 구독(Plus) 기능을 무료로 연다. 개방 여부는 DB 설정값 하나로 정하고, 끄면 원래대로 구독자만 쓸 수 있다(앱 배포 없이 전환).
+
+- **설정값**: `public.app_settings` 테이블의 한 행(`id = true` 고정, 행이 하나뿐) 열 `beta_open boolean`(기본 `true`). 마이그레이션 `supabase/migrations/0003_BetaAccess.sql`이 행을 만든다.
+  - 읽기: `authenticated`만 `select`(RLS 정책 `using (true)`). `anon`은 읽지 못한다. 쓰기는 클라이언트에 주지 않는다 — 운영자가 SQL Editor에서 `update public.app_settings set beta_open = false, updated_at = now();`로 바꾼다(행을 지우지 않는다 — 마이그레이션 재실행 때 기본값 `true`로 다시 열린다).
+  - 판정 함수 `public.ridgeline_is_beta_open()`: 행이 없거나 값이 `null`이면 `false`(닫힘). `stable`, `security invoker`, `search_path = ''`.
+- **서버 강제(계획 수 한도)**: `ridgeline_enforce_plan_limit`의 한도를 `구독자 또는 베타 개방이면 200, 아니면 3`으로 바꾼다(0003에서 함수를 다시 정의). 0002를 다시 실행하면 이 함수가 베타 이전 정의로 돌아가므로 0003도 다시 실행한다. 베타를 끈 뒤 3개를 넘게 가진 무료 계정은 기존 계획을 읽기·수정·삭제할 수 있고 새로 추가만 막힌다(기존 동작과 같음).
+- **클라이언트 판정**: `Entitlement`에 `isBetaOpen: boolean`을 둔다.
+  - `resolveEntitlement(subscription, nowMs, isBetaOpen)`: 베타가 열려 있으면 구독이 없어도 `planLimit`은 `SUBSCRIBER_PLAN_LIMIT`(200)이고 `isBetaOpen: true`다. `isSubscriber`와 `accessUntilMs`는 실제 구독 행 기준 그대로 둔다(구독 배지·구독 관리 화면은 실제 구독 상태를 보여 준다).
+  - `canUseFeature`: `isSubscriber || isBetaOpen`이면 모든 유료 기능을 쓸 수 있다.
+  - 구독 상태를 읽지 못했거나(ERROR) 아직 읽지 않았으면 지금처럼 무료(베타도 닫힘으로 본다)다. 로그아웃 상태도 지금처럼 잠김(로그인 유도).
+- **읽기**: 구독 행을 읽을 때(`SubscriptionService`의 읽기) 베타 설정도 함께 읽어 `SubscriptionStore`에 `isBetaOpen`으로 둔다. 설정 읽기만 실패하면 구독 읽기는 성공으로 두고 베타는 닫힘(`false`)으로 본다(실패하면 잠그는 기존 원칙). 단 인증 만료(`AUTH_EXPIRED`)는 예외로, 구독 읽기 실패처럼 보고해 로그아웃시킨다. 창 포커스 새로 고침·혜택 끝 다시 읽기 때도 같이 다시 읽으므로, DB에서 끄면 다음 읽기 때 잠긴다.
+- **화면**: 베타가 열려 있으면 구독 대화상자(웹·데스크탑)와 모바일 설정의 구독 항목에 "베타 기간에는 모든 Plus 기능을 무료로 쓸 수 있습니다" 안내를 보인다. 구독하기·해지·재개 흐름은 그대로 둔다(원하는 사람은 구독할 수 있다). 유료 기능 잠금 표시(`PaidFeatureLockView`)는 `canUseFeature`를 따르므로 따로 바꾸지 않는다.
+- **테스트**: `resolveEntitlement`·`canUseFeature`의 베타 조합(구독 없음+베타, 만료+베타, 구독자+베타 닫힘 등), 스토어 셀렉터(READY일 때만 베타 반영), 베타 설정 읽기(행 없음·`null`·오류 → `false`), 0003 SQL 정적 검사(한도 식에 베타 함수 포함, `authenticated` select만, `anon` 권한 없음, `security definer` 아님), 베타 읽기 `AUTH_EXPIRED` 재전파(로그아웃 보고)와 읽는 중 계정이 바뀌면 결과를 버리는지, 기기 계획 가져오기에서 베타 사용자가 한도에 걸려도 무료 한도 안내를 띄우지 않는지.
+
 ### F15. 배경 지도 (일반 지도·지명)
 
 위성영상만으로는 지명과 위치를 확인하기 어려워, 배경을 **일반 지도**(도로·수계·행정 경계·지명)로 바꿀 수 있게 하고 위성영상 위에도 지명을 겹쳐 보여 준다.
@@ -699,6 +715,7 @@ src/
                               #   구독 (F14): SubscriptionRepository(구독 행 읽기), BillingGateway(Edge Function 포트)·SupabaseBillingGateway
                               #   (웹만 주입 — 데스크탑은 읽기 전용이라 결제 함수를 만들지 않는다), BillingFunction,
                               #   BillingReturn(결제 복귀·subscribe 표지 수집, 로그아웃 상태 복귀는 즉시 폐기), SubscriptionService
+                              #   베타 개방 (F14-B): BetaAccessRepository(app_settings.beta_open 읽기 — 실패·행 없음은 false, 인증 만료는 reject)
     service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등,
                               #   FlythroughLauncher(가상 등산 시작 — 구독 확인), PlanLimitMessage(한도 문구 템플릿),
                               #   PaidWeatherSync(기상 기능이 풀릴 때만 예보 요청 — ui/shell/usePaidWeatherSync가 시작·정리)
@@ -740,7 +757,7 @@ src/
 vite.mobile.config.ts         # 모바일 빌드 (root src/mobile → dist-mobile/, 모바일 CSP meta)
 capacitor.config.ts           # Capacitor 설정 (appId·appName·webDir)
 ios/, android/                # Capacitor 네이티브 프로젝트 (빌드 산출물은 각 .gitignore로 제외)
-supabase/                     # 서버 (F14): migrations/, functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
+supabase/                     # 서버 (F14): migrations/(0001_Init·0002_Subscription·0003_BetaAccess), functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
   trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,
                               #   TrailTilesVitePlugin.ts(웹 dev 서빙·build 복사), CheckTrailTiles.ts·TrailTileDirectoryCheck.ts(배포 전 타일 폴더 검사)

@@ -15,14 +15,25 @@ Ridgeline은 로그인과 계정 데이터(계획·설정·즐겨찾기·최근 
 
 ## 2. 데이터베이스 마이그레이션 적용
 
-스키마는 `supabase/migrations/0001_Init.sql` 하나다. 테이블 4개(`plans`, `user_settings`, `favorite_mountains`, `recent_mountains`), RLS 정책, 크기 check 제약, 계정당 개수 제한 트리거(계획·즐겨찾기는 거부, 최근 본 산은 초과분 정리)를 만든다. 여러 번 실행해도 결과가 같도록 작성돼 있다.
+기본 스키마는 `supabase/migrations/0001_Init.sql`이다. 테이블 4개(`plans`, `user_settings`, `favorite_mountains`, `recent_mountains`), RLS 정책, 크기 check 제약, 계정당 개수 제한 트리거(계획·즐겨찾기는 거부, 최근 본 산은 초과분 정리)를 만든다. 여러 번 실행해도 결과가 같도록 작성돼 있다.
+
+마이그레이션은 파일 번호 순서대로 적용한다.
+
+1. `0001_Init.sql` — 기본 스키마 (위)
+2. `0002_Subscription.sql` — 구독 결제 (9절)
+3. `0003_BetaAccess.sql` — 베타 기간 전체 개방 설정과 계획 한도 재정의 (9.11)
+
+앞 번호 파일을 다시 실행하면 뒤 번호 파일이 바꾼 계획 한도 함수·트리거가 되돌아가므로, 그 뒤 번호 파일도 차례로 다시 실행한다.
+
+- [ ] 0001을 다시 실행했으면 0002와 0003도 차례로 다시 실행
+- [ ] 0002를 다시 실행했으면 0003도 다시 실행
 
 둘 중 한 가지 방법으로 적용한다.
 
 ### 방법 A — 대시보드 SQL Editor
 
 1. 대시보드 왼쪽 메뉴의 **SQL Editor**를 연다.
-2. 새 쿼리를 만들고 `supabase/migrations/0001_Init.sql` 내용을 전부 붙여 넣은 뒤 실행(Run)한다.
+2. 새 쿼리를 만들고 `supabase/migrations/0001_Init.sql` 내용을 전부 붙여 넣은 뒤 실행(Run)한다. `0002_Subscription.sql`, `0003_BetaAccess.sql`도 같은 방법으로 차례로 실행한다.
 3. **Table Editor**(또는 Database → Tables)에서 테이블 4개가 생기고 각 테이블에 RLS가 켜져 있는지 확인한다.
 
 ### 방법 B — Supabase CLI
@@ -190,6 +201,7 @@ Ridgeline Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 
 | 구성 | 위치 |
 | --- | --- |
 | DB 스키마 (구독·결제·결제 고객, 계획 한도 3/200, service_role 전용 RPC) | `supabase/migrations/0002_Subscription.sql` |
+| 베타 기간 전체 개방 설정 (`app_settings`, 계획 한도에 베타 반영) | `supabase/migrations/0003_BetaAccess.sql` (9.11) |
 | Edge Function 6개 | `supabase/functions/billing-{prepare,confirm,cancel,resume,renew,webhook}/index.ts` (로직은 `supabase/functions/_shared/`) |
 | 함수별 JWT 검증 설정 | `supabase/config.toml` (모두 `verify_jwt = false`, 사용자 함수는 함수 안에서 JWT를 검증) |
 
@@ -209,7 +221,8 @@ Ridgeline Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 
 
 - 만드는 것: `public.subscriptions`, `public.payments`, `private.billing_customers`, `public.ridgeline_is_subscriber(uuid)`, 계획 한도 트리거(구독자 200·무료 3), 갱신·결제용 RPC `public.ridgeline_billing_*`(service_role만 실행 가능).
 - `private` 스키마는 Data API의 노출 스키마(Project Settings → Data API의 Exposed schemas)에 **추가하지 않는다**. 빌링키는 이 스키마에만 있고 Edge Function이 RPC로만 읽는다.
-- **주의**: `0001_Init.sql`을 다시 실행하면 계획 한도 트리거가 200 고정으로 돌아간다. 그 뒤에는 `0002_Subscription.sql`도 다시 실행한다.
+- **주의**: `0001_Init.sql`을 다시 실행하면 계획 한도 트리거가 200 고정으로 돌아간다. 그 뒤에는 `0002_Subscription.sql`과 `0003_BetaAccess.sql`도 차례로 다시 실행한다.
+- 이어서 `0003_BetaAccess.sql`을 적용한다(9.11).
 - 확인: Table Editor에서 `subscriptions`·`payments`에 RLS가 켜져 있고, 로그인한 사용자가 자기 행만 읽을 수 있는지(쓰기는 거부) 본다.
 
 ### 9.3 함수 배포
@@ -411,6 +424,32 @@ order by created_at desc;
 7. **웹 CSP**: 실제 토스 결제창에서 CSP 위반이 없는지(`form-action 'none'`, 모바일 리디렉트 흐름, 카드사 이미지 등 `img-src`). 브라우저 개발자 도구 콘솔로 확인한다.
 8. **결제 닫기 실패 복구**: 갱신 청구 성공 직후 `ridgeline_billing_settle_payment`가 실패하도록 만든 뒤(예: 테스트 DB에서 그 함수의 execute 권한을 잠시 회수), 10분 뒤 다음 실행에서 결제만 `DONE`으로 닫히고 구독의 `cycle_index`·`version`이 다시 바뀌지 않는지, 그 뒤 해지가 되는지.
 9. **CORS**: supabase-js `functions.invoke`가 보내는 요청 헤더가 허용 헤더 목록(`authorization, x-client-info, apikey, content-type`)을 통과하는지(preflight가 204인지).
+
+### 9.11 베타 개방 켜고 끄기
+
+베타 동안에는 로그인한 모든 계정에 Plus 기능을 무료로 연다(스펙 F14-B). 개방 여부는 `public.app_settings`의 한 행(`beta_open`)으로 정하며, 앱을 다시 배포하지 않고 SQL로 바꾼다.
+
+- 적용: `0002_Subscription.sql`을 적용한 상태에서 `supabase/migrations/0003_BetaAccess.sql`을 실행한다. 설정 행이 `beta_open = true`로 만들어진다(이미 있으면 값을 바꾸지 않는다). 여러 번 실행해도 결과가 같다.
+- **주의**: `0002_Subscription.sql`을 다시 실행하면 계획 한도 함수가 베타 이전 정의(구독자 200·무료 3)로 돌아간다. 그 뒤에는 `0003_BetaAccess.sql`도 다시 실행한다.
+- 권한: 로그인한 사용자(`authenticated`)는 읽기만 한다. `anon`은 읽지 못하고, 클라이언트에는 쓰기 권한이 없다.
+- **주의**: 끄기는 `update`로만 한다. 행을 지우면(`delete`) 지금은 닫힘으로 보이지만, 마이그레이션을 다시 실행할 때 기본값 `true`로 행이 다시 만들어져 베타가 다시 열린다.
+
+SQL Editor에서 실행한다.
+
+```sql
+-- 베타 끄기 (구독자만 Plus 기능)
+update public.app_settings set beta_open = false, updated_at = now();
+
+-- 다시 켜기
+update public.app_settings set beta_open = true, updated_at = now();
+
+-- 현재 값 확인
+select beta_open, updated_at from public.app_settings;
+```
+
+- 앱은 구독 상태를 다시 읽을 때(로그인 직후, 구독 화면의 새로 고침, 데스크탑 창 포커스, 혜택 끝 다시 읽기) 설정을 함께 읽는다. 끈 뒤에는 그다음 읽기부터 잠긴다. 서버의 계획 한도(무료 3)는 끄는 즉시 적용된다.
+- 끈 뒤 계획을 3개 넘게 가진 무료 계정은 기존 계획을 읽기·수정·삭제할 수 있고, 새로 추가만 막힌다.
+- 설정을 읽지 못하면 앱은 베타를 닫힘으로 본다(실패하면 잠그는 원칙). 구독 상태 읽기는 그대로 성공으로 둔다. 단 인증 만료면 구독 읽기 실패처럼 로그아웃시킨다.
 
 ## 10. 등산로 타일 (F17)
 

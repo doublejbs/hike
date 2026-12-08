@@ -11,6 +11,7 @@ export const MobileSettingsTabView = () => {
     displayName,
     email,
     subscriptionLabel,
+    betaNotice,
     attributions,
     hasPrivacyPolicy,
     hasTerms,
@@ -30,7 +31,7 @@ export const MobileSettingsTabView = () => {
       </header>
       <div className="m-screen__body m-settings">
         <MobileAccountGroupView displayName={displayName} email={email} onSignOut={handleSignOut} />
-        <MobileSubscriptionGroupView subscriptionLabel={subscriptionLabel} />
+        <MobileSubscriptionGroupView subscriptionLabel={subscriptionLabel} betaNotice={betaNotice} />
         <MobileAttributionGroupView attributions={attributions} onOpenAttribution={handleOpenAttribution} />
         <MobilePolicyGroupView
           hasPrivacyPolicy={hasPrivacyPolicy}

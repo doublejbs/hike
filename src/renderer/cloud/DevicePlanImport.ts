@@ -1,3 +1,5 @@
+import { canUseFeature } from '@shared/billing/Entitlement';
+import { PaidFeature } from '@shared/billing/PaidFeature';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import { PLAN_LIMIT, selectPlansToImport } from '@shared/cloud/PlanMerge';
 import type { RoutePlan } from '@shared/model/RoutePlan';
@@ -71,7 +73,7 @@ const markHandled = (storage: FlagStorage | null, userId: string): void => {
 interface PlanQuota {
   /** 권한으로 정한 한도. 구독 상태를 모르면 null (안내에 숫자를 단정하지 않는다) */
   limit: number | null;
-  /** 무료 한도로 판정했는지 (서버가 한도로 거부하면 무료 한도 안내·구독 화면) */
+  /** 무료 한도로 판정했는지 (구독자·베타 개방이면 아님. 서버가 한도로 거부하면 무료 한도 안내·구독 화면) */
   isFree: boolean;
 }
 
@@ -85,7 +87,10 @@ const resolvePlanQuota = (): PlanQuota => {
 
   const entitlement = selectCurrentEntitlement(state, Date.now());
 
-  return { limit: entitlement.planLimit, isFree: !entitlement.isSubscriber };
+  return {
+    limit: entitlement.planLimit,
+    isFree: !canUseFeature(entitlement, PaidFeature.EXTENDED_PLAN_LIMIT),
+  };
 };
 
 /**

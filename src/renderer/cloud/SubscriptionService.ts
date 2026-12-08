@@ -127,14 +127,21 @@ onUserDataReset(() => {
   clearRefreshTimer();
 });
 
+/**
+ * 구독 행과 베타 개방 설정(F14-B)을 함께 읽는다. 베타 설정 읽기는 실패해도 false(닫힘)라 구독 읽기의 성공·실패가
+ * 결과를 정한다. 단 베타 설정 읽기의 인증 만료는 reject 되어 구독 읽기 실패와 같이 보고(로그아웃)된다.
+ */
 const runLoad = async (session: CloudSession): Promise<void> => {
   getStore().beginLoading();
 
   try {
-    const subscription = await session.subscriptions.load();
+    const [subscription, isBetaOpen] = await Promise.all([
+      session.subscriptions.load(),
+      session.betaAccess.loadIsBetaOpen(),
+    ]);
 
     if (isActiveCloudSession(session)) {
-      getStore().setLoaded(subscription, Date.now());
+      getStore().setLoaded(subscription, Date.now(), isBetaOpen);
       scheduleSubscriptionRefresh();
     }
   } catch (error) {

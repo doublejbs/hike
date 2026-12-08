@@ -71,6 +71,12 @@ export const PAID_FEATURE_DESCRIPTIONS: Record<PaidFeature, string> = {
 export const AUTO_RENEWAL_NOTICE =
   '구독하면 등록한 카드로 매 주기 자동으로 결제됩니다. 언제든 해지할 수 있고, 해지하면 남은 기간까지 쓰고 다음 결제는 하지 않습니다.';
 
+/** 베타 기간 전체 개방 안내 (F14-B — 구독 대화상자·모바일 설정 구독 항목) */
+export const BETA_OPEN_NOTICE = '베타 기간에는 모든 Plus 기능을 무료로 쓸 수 있습니다';
+
+/** 베타가 열려 있을 때만 안내 문구, 아니면 null */
+export const describeBetaNotice = (isBetaOpen: boolean): string | null => (isBetaOpen ? BETA_OPEN_NOTICE : null);
+
 /** 외부 링크(웹 구독 화면·약관·처리방침)를 열지 못했을 때 */
 export const LINK_ERROR_MESSAGE = '브라우저에서 페이지를 열지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
