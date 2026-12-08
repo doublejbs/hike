@@ -4,6 +4,7 @@ import type { ElevatedPoint, GeoPoint } from '../model/GeoPoint';
 import type { Mountain } from '../model/Mountain';
 import { PLAN_MEMO_MAX_LENGTH, PLAN_NAME_MAX_LENGTH } from '../model/PlanLimits';
 import type { RoutePlan } from '../model/RoutePlan';
+import { normalizeTimetableSettings } from '../domain/route/TimetableSettingsRules';
 import { isRecord } from '../util/TypeGuard';
 
 /** 한 변의 최대 크기 (도). 과도한 Overpass 요청을 막는다 */
@@ -220,7 +221,7 @@ export const validateRoutePlan = (value: unknown): RoutePlan => {
     return fail();
   }
 
-  return {
+  const plan: RoutePlan = {
     id: validatePlanId(value.id),
     name: readString(value.name, MAX_NAME_LENGTH),
     mountain: validateMountain(value.mountain),
@@ -231,4 +232,11 @@ export const validateRoutePlan = (value: unknown): RoutePlan => {
     createdAt: readDate(value.createdAt),
     updatedAt: readDate(value.updatedAt),
   };
+
+  // 시간표 설정은 선택 필드 (F27): 깨진 값도 계획 전체를 거부하지 않고 기본값으로 바꾼다
+  if (value.timetable !== undefined) {
+    plan.timetable = normalizeTimetableSettings(value.timetable, plan.waypoints.length);
+  }
+
+  return plan;
 };

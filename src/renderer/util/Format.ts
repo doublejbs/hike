@@ -68,6 +68,40 @@ export const formatSignedDegrees = (degrees: number): string => {
 
 export const formatClock =(date: Date): string => `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 
+const DAY_MS = 86_400_000;
+
+/** 로컬 날짜(연·월·일)만 남긴 UTC 자정 ms — 일광 절약 시간에도 날짜 차이가 정수로 나온다 */
+const toLocalDayMs = (date: Date): number => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+
+/** date의 로컬 날짜가 base의 로컬 날짜보다 며칠 뒤인지 (앞이면 음수). 유효하지 않은 날짜면 0 */
+export const countLocalDayOffset = (date: Date, base: Date): number => {
+  if (!Number.isFinite(date.getTime()) || !Number.isFinite(base.getTime())) {
+    return 0;
+  }
+
+  return Math.round((toLocalDayMs(date) - toLocalDayMs(base)) / DAY_MS);
+};
+
+/** 기준일(출발일)과 다른 날이면 "+1일" / "−1일", 같은 날이면 null */
+export const formatDayOffset = (date: Date, base: Date): string | null => {
+  const offset = countLocalDayOffset(date, base);
+
+  if (offset === 0) {
+    return null;
+  }
+
+  const sign = offset > 0 ? '+' : '−';
+
+  return `${sign}${Math.abs(offset)}일`;
+};
+
+/** "HH:mm", 기준일(출발일)과 다른 날이면 "HH:mm +1일" / "HH:mm −1일" */
+export const formatClockWithDayOffset = (date: Date, base: Date): string => {
+  const dayOffset = formatDayOffset(date, base);
+
+  return dayOffset ? `${formatClock(date)} ${dayOffset}` : formatClock(date);
+};
+
 /** "12.05 (토) 07:00" */
 export const formatDateTime = (date: Date): string =>
   `${pad2(date.getMonth() + 1)}.${pad2(date.getDate())} (${WEEKDAYS[date.getDay()] ?? ''}) ${formatClock(date)}`;

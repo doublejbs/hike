@@ -12,6 +12,7 @@ import { IconView } from '@renderer/ui/icon/IconView';
 import { DaylightCardView } from './DaylightCardView';
 import { LegTableView } from './LegTableView';
 import { RouteKpiGridView } from './RouteKpiGridView';
+import { TimetableSectionView } from './TimetableSectionView';
 import { WaypointListView } from './WaypointListView';
 import { useRouteTabState } from './useRouteTabState';
 
@@ -21,7 +22,10 @@ export const RouteTabView = () => {
     canStartRoute,
     route,
     difficulty,
+    schedule,
+    isTimetableAvailable,
     daylight,
+    daylightIncludesBreaks,
     canUseFlythrough,
     canUseWeather,
     departureInput,
@@ -137,6 +141,8 @@ export const RouteTabView = () => {
         </div>
       ) : null}
 
+      <TimetableSectionView schedule={schedule} isTimetableAvailable={isTimetableAvailable} />
+
       <div className="inspector-section">
         <div className="inspector-section__header">
           <span className="caps">일정 · 일조</span>
@@ -148,7 +154,7 @@ export const RouteTabView = () => {
         {!canUseWeather ? (
           <PaidFeatureLockView feature={PaidFeature.WEATHER} variant={PaidFeatureLockVariant.INLINE} />
         ) : daylight ? (
-          <DaylightCardView daylight={daylight} />
+          <DaylightCardView daylight={daylight} includesBreaks={daylightIncludesBreaks} />
         ) : (
           <div className="faint inspector-note">경로를 만들면 예상 하산 시각과 일몰 여유를 계산합니다.</div>
         )}

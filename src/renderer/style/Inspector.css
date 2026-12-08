@@ -728,3 +728,67 @@ button.photo-preview__license:hover {
   height: 100%;
   background: var(--text-faint);
 }
+
+/* 산행 시간표 (F27) */
+.timetable-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.timetable-settings__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.timetable-settings__rest {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-sm);
+}
+
+.input.timetable-input {
+  width: 52px;
+  height: 22px;
+  padding: 0 4px;
+  font-size: var(--text-sm);
+  text-align: right;
+}
+
+.timetable-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.timetable-table th,
+.timetable-table td {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.timetable-table td .leg-badge {
+  margin: 0 4px 0 0;
+}
+
+.timetable-breakdown {
+  font-size: var(--text-xs);
+}
+
+.timetable-latest {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--accent-bright);
+  background: var(--accent-tint);
+  color: var(--accent-soft);
+  font-size: var(--text-md);
+}
+
+.timetable-latest .faint {
+  font-size: var(--text-xs);
+}

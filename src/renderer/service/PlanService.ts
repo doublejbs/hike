@@ -2,10 +2,12 @@ import type { ElevatedPoint, GeoPoint } from '@shared/model/GeoPoint';
 import type { Mountain } from '@shared/model/Mountain';
 import { PLAN_NAME_MAX_LENGTH } from '@shared/model/PlanLimits';
 import type { RoutePlan } from '@shared/model/RoutePlan';
+import type { TimetableSettings } from '@shared/model/TimetableSettings';
 import type { EastWestTrailSection } from '@shared/domain/eastwesttrail/EastWestTrail';
 import { toEastWestTrailMountainId } from '@shared/domain/eastwesttrail/EastWestTrail';
 import { computeDistance } from '@shared/domain/geo/GeoMath';
 import { parseGpx } from '@shared/domain/gpx/GpxCodec';
+import { normalizeTimetableSettings } from '@shared/domain/route/TimetableSettingsRules';
 import { FREE_PLAN_LIMIT } from '@shared/billing/Entitlement';
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
@@ -148,6 +150,8 @@ const buildCurrentPlan = (): RoutePlan | null => {
     memo: route.memo,
     createdAt: route.createdAt ?? now,
     updatedAt: now,
+    // 시간표 설정은 잠긴 계정에서도 그대로 저장한다 (F27-E — 다시 구독하면 그대로)
+    timetable: normalizeTimetableSettings(route.timetable, route.waypoints.length),
   };
 };
 
@@ -269,6 +273,8 @@ interface FixedRouteInput {
   hasElevation: boolean;
   planId: string | null;
   createdAt: string | null;
+  /** 저장된 시간표 설정 (F27). 없으면(옛 계획·GPX·동서트레일) 기본값 */
+  timetable?: TimetableSettings;
 }
 
 /** 시작할 때 잡아 둔 세션(로그인 전이면 null)이 아직 그대로인지 — 바뀌었으면 스토어 쓰기·토스트를 하지 않는다 */
@@ -295,7 +301,10 @@ const loadFixedRoute = async (input: FixedRouteInput, session: CloudSession | nu
     memo: input.memo,
     ...(input.departure ? { departure: input.departure } : {}),
   });
-  route.setGeometry({ waypoints, legs, sourcePath: input.hasElevation ? input.path : null });
+  route.setGeometry(
+    { waypoints, legs, sourcePath: input.hasElevation ? input.path : null },
+    normalizeTimetableSettings(input.timetable, waypoints.length),
+  );
 
   const selection = selectMountain(input.mountain, { keepRoute: true, fly: false });
 
@@ -328,6 +337,7 @@ export const loadPlan = async (plan: RoutePlan): Promise<void> => {
       hasElevation: plan.path.some((point) => point.elevation !== 0),
       planId: plan.id,
       createdAt: plan.createdAt,
+      timetable: plan.timetable,
     },
     session,
   );

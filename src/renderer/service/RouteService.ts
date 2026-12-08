@@ -5,6 +5,11 @@ import { computePathLength, resamplePath } from '@shared/domain/geo/GeoMath';
 import { computeRouteStats } from '@shared/domain/route/RouteStats';
 import type { TrailGraph } from '@shared/domain/route/TrailGraph';
 import { findNearestNode, findShortestPath } from '@shared/domain/route/TrailGraph';
+import {
+  appendStayMinutes,
+  removeStayMinutesAt,
+  reverseStayMinutes,
+} from '@shared/domain/route/TimetableSettingsRules';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { LoadState } from '@renderer/model/LoadState';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
@@ -149,15 +154,27 @@ export const analyzeRoute = async (): Promise<void> => {
   );
 };
 
+/** 지금 경유점 수를 기준으로 머묾 배열(F27)을 바꾼 새 배열 — 형상을 바꾸기 전에 부른다 */
+const deriveStayMinutes = (transform: (stayMinutes: readonly number[], length: number) => number[]): number[] => {
+  const { timetable, waypoints } = useRouteStore.getState();
+
+  return transform(timetable.stayMinutes, waypoints.length);
+};
+
+/** 경유점 addedCount개를 끝에 붙일 때의 머묾 배열 (추가된 자리는 0) */
+const appendedStayMinutes = (addedCount: number): number[] =>
+  deriveStayMinutes((stayMinutes, length) => appendStayMinutes(stayMinutes, length, addedCount));
+
 /**
- * 편집된 경로 형상을 반영하고 다시 분석한다.
+ * 편집된 경로 형상과 그에 맞춘 머묾 배열(F27)을 반영하고 다시 분석한다.
  * 경유점 선택은 인덱스로 가리키므로, 목록이 바뀌면 다른 경유점을 가리키지 않게 선택을 해제한다.
  */
-const applyGeometry = (geometry: RouteGeometry): void => {
+const applyGeometry = (geometry: RouteGeometry, stayMinutes: number[]): void => {
   const { selected, select } = useSelectionStore.getState();
+  const { timetable, setGeometry } = useRouteStore.getState();
 
   useFlythroughStore.getState().exit();
-  useRouteStore.getState().setGeometry(geometry);
+  setGeometry(geometry, { ...timetable, stayMinutes });
 
   if (selected?.type === ObjectType.WAYPOINT) {
     select(null);
@@ -166,8 +183,8 @@ const applyGeometry = (geometry: RouteGeometry): void => {
   void analyzeRoute();
 };
 
-const commitGeometry = (waypoints: SnappedWaypoint[], legs: GeoPoint[][]): void => {
-  applyGeometry({ waypoints, legs, sourcePath: null });
+const commitGeometry = (waypoints: SnappedWaypoint[], legs: GeoPoint[][], stayMinutes: number[]): void => {
+  applyGeometry({ waypoints, legs, sourcePath: null }, stayMinutes);
 };
 
 /** 모든 연속 경유점을 최단 경로로 다시 잇는다. 연결이 끊기면 null */
@@ -277,7 +294,7 @@ export const addWaypointAt = (point: GeoPoint): void => {
   const next: SnappedWaypoint = { nodeId: nearest.nodeId, point: nearest.point };
 
   if (!last) {
-    commitGeometry([next], []);
+    commitGeometry([next], [], appendedStayMinutes(1));
 
     return;
   }
@@ -300,7 +317,7 @@ export const addWaypointAt = (point: GeoPoint): void => {
     return;
   }
 
-  commitGeometry([...waypoints, next], [...legs, leg]);
+  commitGeometry([...waypoints, next], [...legs, leg], appendedStayMinutes(1));
 };
 
 const toTrailLeg = (points: GeoPoint[]): GeoPoint[] => points.map((point) => ({ lng: point.lng, lat: point.lat }));
@@ -378,7 +395,7 @@ const appendTrail = (trail: Trail, start: NodeWaypoint, end: NodeWaypoint): void
 
   nextWaypoints.push(exit);
   nextLegs.push(trailLeg);
-  commitGeometry(nextWaypoints, nextLegs);
+  commitGeometry(nextWaypoints, nextLegs, appendedStayMinutes(nextWaypoints.length - waypoints.length));
 };
 
 /**
@@ -415,7 +432,7 @@ export const createRouteFromTrail = (trailId: string): void => {
   const { trail, start, end } = ends;
 
   if (useRouteStore.getState().waypoints.length === 0) {
-    commitGeometry([start, end], [toTrailLeg(trail.points)]);
+    commitGeometry([start, end], [toTrailLeg(trail.points)], appendedStayMinutes(2));
   } else {
     appendTrail(trail, start, end);
   }
@@ -430,14 +447,16 @@ export const removeWaypoint = (index: number): void => {
     return;
   }
 
+  const stayMinutes = deriveStayMinutes((stay, length) => removeStayMinutesAt(stay, length, index));
+
   if (index === waypoints.length - 1) {
-    commitGeometry(waypoints.slice(0, -1), legs.slice(0, -1));
+    commitGeometry(waypoints.slice(0, -1), legs.slice(0, -1), stayMinutes);
 
     return;
   }
 
   if (index === 0) {
-    commitGeometry(waypoints.slice(1), legs.slice(1));
+    commitGeometry(waypoints.slice(1), legs.slice(1), stayMinutes);
 
     return;
   }
@@ -454,15 +473,16 @@ export const removeWaypoint = (index: number): void => {
     return;
   }
 
-  commitGeometry(nextWaypoints, [...legs.slice(0, index - 1), bridge, ...legs.slice(index + 1)]);
+  commitGeometry(nextWaypoints, [...legs.slice(0, index - 1), bridge, ...legs.slice(index + 1)], stayMinutes);
 };
 
 export const undoWaypoint = (): void => {
   removeWaypoint(useRouteStore.getState().waypoints.length - 1);
 };
 
+/** 전체 초기화: 머묾 배열은 비우고 페이스·짐·휴식 설정은 그대로 둔다 (F27) */
 export const clearRoute = (): void => {
-  commitGeometry([], []);
+  commitGeometry([], [], []);
 };
 
 export const reverseRoute = (): void => {
@@ -472,11 +492,14 @@ export const reverseRoute = (): void => {
     return;
   }
 
-  applyGeometry({
-    waypoints: [...waypoints].reverse(),
-    legs: [...legs].reverse().map((leg) => [...leg].reverse()),
-    sourcePath: sourcePath ? [...sourcePath].reverse() : null,
-  });
+  applyGeometry(
+    {
+      waypoints: [...waypoints].reverse(),
+      legs: [...legs].reverse().map((leg) => [...leg].reverse()),
+      sourcePath: sourcePath ? [...sourcePath].reverse() : null,
+    },
+    deriveStayMinutes(reverseStayMinutes),
+  );
 };
 
 /** 저장된·가져온 경로의 경유점을 그래프 노드에 다시 붙여 이어서 편집할 수 있게 한다 */

@@ -2,13 +2,13 @@ import type { ChangeEvent } from 'react';
 import { useMemo } from 'react';
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import { rateDifficulty } from '@shared/domain/route/DifficultyRater';
-import { planDaylightSafely } from '@shared/domain/sun/DaylightPlanner';
 import { startFlythrough } from '@renderer/service/FlythroughLauncher';
 import { setEditing } from '@renderer/service/RouteService';
 import { selectCanStartRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { fromLocalInputValue, toLocalInputValue } from '@renderer/util/DateInput';
+import { useRouteScheduleState } from '@renderer/ui/route/useRouteScheduleState';
 
 export const useRouteTabState = () => {
   const mountain = useExploreStore((state) => state.mountain);
@@ -17,23 +17,15 @@ export const useRouteTabState = () => {
   const route = useRouteStore();
   const { isAvailable: canUseFlythrough } = usePaidFeature(PaidFeature.FLYTHROUGH);
   const { isAvailable: canUseWeather } = usePaidFeature(PaidFeature.WEATHER);
+  // 경로 탭 안에서는 일정을 한 번만 계산해 시간표 섹션·일조 카드에 내린다.
+  // 일조 카드는 시간표를 쓸 수 있으면 시간표의 전체 소요 시간(휴식·머묾 포함)을 쓴다 (F27-C)
+  const { isTimetableAvailable, schedule } = useRouteScheduleState();
   const { stats, maxSacScale, departure } = route;
 
   const difficulty = useMemo(
     () => (stats && stats.distance > 0 ? rateDifficulty({ distance: stats.distance, ascent: stats.ascent, maxSacScale }) : null),
     [stats, maxSacScale],
   );
-
-  const daylight = useMemo(() => {
-    const departureDate = new Date(departure);
-
-    if (!mountain || !stats || stats.distance <= 0) {
-      return null;
-    }
-
-    // 출발 시각이 잘못됐거나 예상 도착 시각이 날짜 범위를 벗어나면 도메인이 null을 돌려준다
-    return planDaylightSafely({ summit: mountain.summit, departure: departureDate, durationSeconds: stats.durationSeconds });
-  }, [mountain, stats, departure]);
 
   const handleNameChange = (event: ChangeEvent<HTMLInputElement>) => {
     route.setPlanMeta({ name: event.target.value });
@@ -64,7 +56,10 @@ export const useRouteTabState = () => {
     canStartRoute,
     route,
     difficulty,
-    daylight,
+    schedule,
+    isTimetableAvailable,
+    daylight: schedule.daylight,
+    daylightIncludesBreaks: schedule.timetable !== null,
     canUseFlythrough,
     canUseWeather,
     departureInput: toLocalInputValue(departure),

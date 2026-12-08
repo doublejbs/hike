@@ -4,10 +4,12 @@ import { CalloutView } from '@renderer/ui/common/CalloutView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { formatClock, formatDuration, formatSignedMinutes } from '@renderer/util/Format';
-import { HOURS_PER_DAY, MARGIN_WARNING_MINUTES, useDaylightCardState } from './useDaylightCardState';
+import { HOURS_PER_DAY, useDaylightCardState } from './useDaylightCardState';
 
 interface Props {
   daylight: DaylightPlan;
+  /** 소요 시간이 시간표 기준(휴식·머묾 포함)인지 (F27-C) */
+  includesBreaks: boolean;
 }
 
 const TIMELINE_TICKS = [0, 6, 12, 18, 24];
@@ -22,7 +24,7 @@ const NIGHT_HIKE_MARGIN_TEXT = '야간';
 
 const toPercent = (fraction: number): string => `${(fraction * 100).toFixed(2)}%`;
 
-export const DaylightCardView = ({ daylight }: Props) => {
+export const DaylightCardView = ({ daylight, includesBreaks }: Props) => {
   const {
     departure,
     arrival,
@@ -39,7 +41,9 @@ export const DaylightCardView = ({ daylight }: Props) => {
     isTight,
     hasDarkStretch,
     showsPreDawnNotice,
-  } = useDaylightCardState(daylight);
+    tightNotice,
+    durationNote,
+  } = useDaylightCardState(daylight, includesBreaks);
   const darkDuration = formatDuration(daylight.darkMinutes * SECONDS_PER_MINUTE);
 
   return (
@@ -93,6 +97,7 @@ export const DaylightCardView = ({ daylight }: Props) => {
       </div>
       <div className="daylight__legend faint">
         산행 {formatClock(departure)}–{formatClock(arrival)} · {formatDuration(durationSeconds)}
+        {durationNote ? ` (${durationNote})` : null}
       </div>
       {daylight.arrivesAfterSunset ? (
         <CalloutView level={ToastLevel.DANGER} title="일몰 이후 하산">
@@ -102,7 +107,7 @@ export const DaylightCardView = ({ daylight }: Props) => {
       ) : null}
       {isTight ? (
         <CalloutView level={ToastLevel.WARNING} title="일몰 여유 부족">
-          일몰까지 여유가 {MARGIN_WARNING_MINUTES}분 미만입니다. 휴식 시간을 고려하면 해가 진 뒤 하산할 수 있습니다.
+          {tightNotice}
         </CalloutView>
       ) : null}
       {daylight.isNightHike ? (
