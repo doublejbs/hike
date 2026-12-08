@@ -39,7 +39,7 @@ export const useLoginDialogState = () => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstProviderRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
-  // 플랫폼이 주입한 주소 (웹: ./Privacy.html, 데스크탑: VITE_PUBLIC_SITE_URL 기반). null이면 링크를 숨긴다
+  // 플랫폼이 주입한 주소 (웹: 사이트 루트의 Privacy.html — 앱은 /app/, 데스크탑: VITE_PUBLIC_SITE_URL 기반). null이면 링크를 숨긴다
   const privacyPolicyUrl = window.hike.getPrivacyPolicyUrl();
 
   const handleClose = useCallback(() => {

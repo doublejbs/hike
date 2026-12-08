@@ -9,7 +9,9 @@ import { resolveCloudOrigin } from './src/shared/cloud/CloudEnvOrigin';
 import { buildWebContentSecurityPolicy } from './src/shared/security/ContentSecurityPolicy';
 import { insertAfterCharsetMeta, insertBeforeHeadClose, renderHtmlTags } from './src/shared/web/HtmlHead';
 import { HtmlTagName } from './src/shared/web/HtmlTagName';
-import { buildOpenGraphTags } from './src/shared/web/OpenGraphTags';
+import { buildOpenGraphTags, toSitePagePath } from './src/shared/web/OpenGraphTags';
+import { resolvePublicSiteBase } from './src/shared/validation/PublicSiteUrl';
+import { resolveAppTrailingSlashPath } from './src/shared/web/WebAppPath';
 
 const CERT_KEY_PATH = resolve('.cert/key.pem');
 const CERT_PATH = resolve('.cert/cert.pem');
@@ -29,7 +31,7 @@ const readHttpsOptions = () => {
 };
 
 /**
- * 웹 빌드의 index.html에 웹용 CSP meta 태그를 `<meta charset>` 바로 뒤에 넣는다(charset 선언을 문서 앞쪽에 둔다).
+ * 웹 빌드의 HTML(소개·앱 페이지 모두)에 웹용 CSP meta 태그를 `<meta charset>` 바로 뒤에 넣는다(charset 선언을 문서 앞쪽에 둔다).
  * cloudOrigin(검증된 Supabase origin)이 있으면 connect-src에 더한다.
  * dev 서버에는 넣지 않는다(HMR 인라인 스크립트·소켓)
  */
@@ -51,11 +53,51 @@ const injectWebCsp = (cloudOrigin: string | undefined): Plugin => ({
     ),
 });
 
-/** 웹 index.html head 끝에 공유 미리보기 태그(F20)를 넣는다. build·serve 모두 */
-const injectOpenGraphTags = (tagsHtml: string): Plugin => ({
+/**
+ * 웹 HTML(소개 `index.html`·앱 `app/index.html` — F21) head 끝에 공유 미리보기 태그(F20)를 넣는다. build·serve 모두.
+ * 페이지 경로에 맞춰 canonical·og:url과 아이콘 상대 주소를 정한다
+ */
+const injectOpenGraphTags = (siteUrl: string | undefined): Plugin => ({
   name: 'ridgeline-web-open-graph',
-  transformIndexHtml: (html) => insertBeforeHeadClose(html, tagsHtml),
+  transformIndexHtml: (html, context) =>
+    insertBeforeHeadClose(html, renderHtmlTags(buildOpenGraphTags(siteUrl, toSitePagePath(context.path)).tags)),
 });
+
+const HTTP_FOUND = 302;
+
+/** 미들웨어가 쓰는 응답 부분 (node:http ServerResponse) */
+interface ServerResponseLike {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  end: () => void;
+}
+
+/** dev·preview 서버: 끝 슬래시 없는 `/app`을 쿼리를 유지한 `/app/`으로 넘긴다 (배포는 vercel.json trailingSlash — F21) */
+const redirectAppWithoutSlash = (): Plugin => {
+  const middleware = (request: { url?: string }, response: ServerResponseLike, next: () => void): void => {
+    const location = request.url === undefined ? null : resolveAppTrailingSlashPath(request.url);
+
+    if (location === null) {
+      next();
+
+      return;
+    }
+
+    response.statusCode = HTTP_FOUND;
+    response.setHeader('Location', location);
+    response.end();
+  };
+
+  return {
+    name: 'ridgeline-web-app-trailing-slash',
+    configureServer: (server) => {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer: (server) => {
+      server.middlewares.use(middleware);
+    },
+  };
+};
 
 const OPEN_GRAPH_URL_WARNING =
   '[RIDGELINE] VITE_PUBLIC_SITE_URL이 없거나 올바른 https 주소가 아니어서 공유 미리보기의 절대 주소 태그(og:url·og:image·canonical 등)를 넣지 않았습니다.';
@@ -74,9 +116,7 @@ export default defineConfig(({ command, mode }) => {
   const cloudOrigin = resolveCloudOrigin(env);
 
   // 기준 주소가 없거나 잘못되면 절대 주소 태그만 빼고 빌드는 계속한다 (값은 출력하지 않는다)
-  const openGraph = buildOpenGraphTags(env.VITE_PUBLIC_SITE_URL);
-
-  if (command === 'build' && !openGraph.hasSiteUrl) {
+  if (command === 'build' && resolvePublicSiteBase(env.VITE_PUBLIC_SITE_URL) === null) {
     console.warn(OPEN_GRAPH_URL_WARNING);
   }
 
@@ -100,14 +140,22 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       react(),
       injectWebCsp(cloudOrigin),
-      injectOpenGraphTags(renderHtmlTags(openGraph.tags)),
+      injectOpenGraphTags(env.VITE_PUBLIC_SITE_URL),
       createTrailTilesPlugin(),
+      redirectAppWithoutSlash(),
     ],
     server: { https, port: WEB_PORT, strictPort: true },
     preview: { https, port: WEB_PORT, strictPort: true },
     build: {
       outDir: resolve('dist-web'),
       emptyOutDir: true,
+      // 멀티 페이지 (F21): 사이트 루트는 소개 페이지(React·지도 번들 없음), 앱은 /app/
+      rolldownOptions: {
+        input: {
+          landing: resolve('src/web/index.html'),
+          app: resolve('src/web/app/index.html'),
+        },
+      },
       // MapLibre·three.js를 포함한 렌더러 청크가 크다 (정적 호스팅·데스크탑과 같은 단일 청크)
       chunkSizeWarningLimit: 3_000,
     },
