@@ -171,6 +171,18 @@ npm run dist:mac   # = electron-vite build && electron-builder --mac
 
 한 번 허용하면 이후에는 그냥 열린다.
 
+### 데스크탑 (Windows 설치 파일)
+
+```bash
+npm run dist:win   # = electron-vite build && electron-builder --win
+```
+
+- 결과: `release/Ridgeline-Setup-<버전>-x64.exe`(NSIS 설치 마법사, 64비트). macOS에서도 Wine 없이 만들 수 있다. 설정은 `electron-builder.yml`의 `win`·`nsis`.
+- 사용자 단위 설치라 관리자 권한이 필요 없고, 설치 폴더를 고를 수 있으며 바탕화면·시작 메뉴 바로가기를 만든다. 제거는 Windows 설정 → 앱에서 한다.
+- 아이콘은 `build/Icon.png`(1024px)에서 만든다.
+
+**서명 없는 설치 파일 처음 실행하기** — 코드 서명 인증서가 없으므로 Windows SmartScreen이 "Windows의 PC 보호" 창으로 막는다. **추가 정보 → 실행**을 누르면 설치가 진행된다.
+
 ## 9. 구독 결제 (토스페이먼츠 자동결제)
 
 Ridgeline Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 해 주지 않으므로, 갱신 청구는 Supabase Edge Function(`billing-renew`)을 pg_cron이 한 시간마다 불러서 한다. 서버 쪽 구성은 다음과 같다.

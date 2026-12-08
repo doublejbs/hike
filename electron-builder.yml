@@ -1,5 +1,6 @@
-# Ridgeline 데스크탑 패키징 설정 (electron-builder). 사용: npm run dist:mac
-# 코드 서명·공증 없이 macOS DMG(arm64·x64 각각)를 release/ 에 만든다. 절차는 docs/ServerSetup.md "프로덕션 배포" 참고.
+# Ridgeline 데스크탑 패키징 설정 (electron-builder). 사용: npm run dist:mac / npm run dist:win
+# 코드 서명·공증 없이 macOS DMG(arm64·x64 각각)와 Windows 설치 파일(NSIS, x64)을 release/ 에 만든다.
+# 절차는 docs/ServerSetup.md "프로덕션 배포" 참고.
 appId: app.ridgeline.desktop
 productName: Ridgeline
 copyright: Copyright © 2026 Ridgeline
@@ -43,3 +44,23 @@ dmg:
   # 아키텍처별 파일 이름 (Ridgeline-0.1.0-arm64.dmg, Ridgeline-0.1.0-x64.dmg)
   artifactName: ${productName}-${version}-${arch}.${ext}
   sign: false
+
+win:
+  # 1024px PNG에서 .ico를 만든다
+  icon: build/Icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+  # 코드 서명 인증서가 없으므로 서명하지 않는다(처음 실행 때 SmartScreen 경고가 뜬다)
+  signAndEditExecutable: true
+
+nsis:
+  # 설치 폴더를 고를 수 있는 일반 설치 마법사 (사용자 단위 설치, 관리자 권한 불필요)
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ridgeline
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
