@@ -2,7 +2,7 @@ import { PaidFeature } from '@shared/billing/PaidFeature';
 import { PaidFeatureLockVariant } from '@renderer/model/PaidFeatureLockVariant';
 import { startFlythrough } from '@renderer/service/FlythroughLauncher';
 import { clearRoute, reverseRoute, setEditing, undoWaypoint, SNAP_RADIUS_METERS } from '@renderer/service/RouteService';
-import { useExploreStore } from '@renderer/state/ExploreStore';
+import { selectCanEditRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { PaidFeatureLockView } from '@renderer/ui/billing/PaidFeatureLockView';
 import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
@@ -14,7 +14,7 @@ export const RouteToolbarView = () => {
   const isEditing = useRouteStore((state) => state.isEditing);
   const waypointCount = useRouteStore((state) => state.waypoints.length);
   const canFly = useRouteStore((state) => state.profile.length >= 2);
-  const hasGraph = useExploreStore((state) => (state.graph?.nodes.size ?? 0) > 0);
+  const canEditRoute = useExploreStore(selectCanEditRoute);
   const { isAvailable: canUseFlythrough } = usePaidFeature(PaidFeature.FLYTHROUGH);
 
   const handleToggleEditing = () => {
@@ -32,9 +32,9 @@ export const RouteToolbarView = () => {
           type="button"
           className={`btn btn--sm${isEditing ? ' btn--active' : ''}`}
           aria-pressed={isEditing}
-          disabled={!hasGraph}
+          disabled={!canEditRoute}
           onClick={handleToggleEditing}
-          title={hasGraph ? '지도를 클릭해 경유점을 추가합니다' : '산을 선택해 등산로를 먼저 불러오세요'}
+          title={canEditRoute ? '지도를 클릭해 경유점을 추가합니다' : '산을 선택해 등산로를 먼저 불러오세요'}
         >
           <IconView name={IconName.PENCIL} size={12} />
           경로 작성

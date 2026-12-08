@@ -9,7 +9,7 @@ import { LoadState } from '@renderer/model/LoadState';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
-import { useExploreStore } from '@renderer/state/ExploreStore';
+import { selectCanEditRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import type { RouteAnalysis, RouteGeometry } from '@renderer/state/RouteStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
@@ -129,7 +129,8 @@ export const analyzeRoute = async (): Promise<void> => {
   const legStats = geometry.legs.map((_, index) =>
     computeRouteStats(sliceProfile(profile, waypointDistances[index] ?? 0, waypointDistances[index + 1] ?? 0)),
   );
-  const network = useExploreStore.getState().network;
+  // 산 영역 네트워크가 준비됐을 때만 믿는다 — 받는 중·실패면 화면 영역(F24)의 무관한 등산로가 섞여 있을 수 있다
+  const { network, networkState } = useExploreStore.getState();
 
   useRouteStore.getState().setAnalysis(
     {
@@ -138,7 +139,8 @@ export const analyzeRoute = async (): Promise<void> => {
       waypointDistances,
       stats: computeRouteStats(profile),
       legStats,
-      maxSacScale: network ? findRouteMaxSacScale(fullPath, network.trails) : undefined,
+      maxSacScale:
+        network && networkState === LoadState.READY ? findRouteMaxSacScale(fullPath, network.trails) : undefined,
       path: profile.map((sample) => ({ ...sample.point, elevation: roundTenth(sample.elevation) })),
     },
     LoadState.READY,
@@ -190,7 +192,17 @@ const connectWaypoints = (graph: TrailGraph, waypoints: SnappedWaypoint[]): GeoP
   return legs;
 };
 
+/** 경로 작성 진입 안내 (산을 고르지 않았거나 등산로 그래프가 없을 때) */
+export const ROUTE_NEEDS_MOUNTAIN_MESSAGE = '등산로 데이터가 아직 없습니다. 산을 먼저 선택하세요.';
+
+/** 경로 작성은 산을 골랐고 그래프가 있을 때만 켠다 (끄기는 언제나). 화면 영역 등산로(F24)만으로는 켜지 않는다 */
 export const setEditing = (isEditing: boolean): void => {
+  if (isEditing && !selectCanEditRoute(useExploreStore.getState())) {
+    showToast(ROUTE_NEEDS_MOUNTAIN_MESSAGE, ToastLevel.WARNING);
+
+    return;
+  }
+
   useRouteStore.getState().setEditing(isEditing);
 
   if (isEditing) {
@@ -200,10 +212,11 @@ export const setEditing = (isEditing: boolean): void => {
 
 /** 지도 클릭 지점을 가장 가까운 등산로 노드로 스냅해 경유점을 추가한다 */
 export const addWaypointAt = (point: GeoPoint): void => {
-  const { graph } = useExploreStore.getState();
+  const explore = useExploreStore.getState();
+  const { graph } = explore;
 
-  if (!graph || graph.nodes.size === 0) {
-    showToast('등산로 데이터가 아직 없습니다. 산을 먼저 선택하세요.', ToastLevel.WARNING);
+  if (!graph || !selectCanEditRoute(explore)) {
+    showToast(ROUTE_NEEDS_MOUNTAIN_MESSAGE, ToastLevel.WARNING);
 
     return;
   }

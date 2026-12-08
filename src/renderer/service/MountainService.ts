@@ -2,7 +2,6 @@ import { PaidFeature } from '@shared/billing/PaidFeature';
 import type { GeocodeResult } from '@shared/model/GeocodeResult';
 import type { Mountain } from '@shared/model/Mountain';
 import { isSupersededRequestError } from '@shared/service/SupersededRequestError';
-import { buildTrailGraph } from '@shared/domain/route/TrailGraph';
 import { recordRecentMountain } from '@renderer/cloud/RecentService';
 import { isFeatureAvailable } from '@renderer/cloud/SubscriptionService';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
@@ -19,6 +18,7 @@ import { showToast } from '@renderer/state/ToastStore';
 import { boundsAround } from '@renderer/util/GeoExtra';
 import { toErrorMessage } from '@renderer/util/ErrorMessage';
 import { elevationSampler } from './ElevationSampler';
+import { viewportTrailService } from './ViewportTrailService';
 
 /** 정상 기준 등산로 조회 범위 (±위도, ±경도) */
 const NETWORK_LAT_SPAN = 0.04;
@@ -44,19 +44,23 @@ onUserDataReset(() => {
   searchToken += 1;
 });
 
+/**
+ * 산 영역 등산로: 네트워크를 그 산 영역으로 새로 시작하고(현재 화면 안의 화면 영역 칸은 남긴다 — F24),
+ * 도착하면 화면 영역 칸과 합쳐 그래프를 다시 만든다
+ */
 const loadTrailNetwork = async (mountain: Mountain, token: number): Promise<void> => {
-  const explore = useExploreStore.getState();
+  const bounds = boundsAround(mountain.summit, NETWORK_LAT_SPAN, NETWORK_LNG_SPAN);
 
-  explore.setNetwork(null, null, LoadState.LOADING);
+  viewportTrailService.beginMountainSeed(bounds);
 
   try {
-    const network = await window.hike.fetchTrailNetwork(boundsAround(mountain.summit, NETWORK_LAT_SPAN, NETWORK_LNG_SPAN));
+    const network = await window.hike.fetchTrailNetwork(bounds);
 
     if (token !== selectionToken) {
       return;
     }
 
-    useExploreStore.getState().setNetwork(network, buildTrailGraph(network.trails), LoadState.READY);
+    viewportTrailService.applyMountainSeed(network);
 
     if (network.trails.length === 0) {
       showToast('이 지역에서 등산로 데이터를 찾지 못했습니다.', ToastLevel.WARNING);

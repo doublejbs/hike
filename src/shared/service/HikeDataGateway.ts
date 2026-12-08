@@ -45,6 +45,8 @@ export interface HikeDataPorts {
  */
 export interface HikeDataGateway {
   fetchTrailNetwork: (bounds: unknown) => Promise<TrailNetwork>;
+  /** 국내 등산로 타일 기준 주소가 있는지 (없으면 등산로는 모두 Overpass) */
+  hasTrailTiles: () => boolean;
   fetchWeather: (point: unknown, elevation?: unknown) => Promise<WeatherForecast>;
   searchPlace: (query: unknown) => Promise<GeocodeResult[]>;
   fetchPhotos: (bounds: unknown) => Promise<Photo[]>;
@@ -82,6 +84,7 @@ export const createHikeDataGateway = (ports: HikeDataPorts): HikeDataGateway => 
 
   return {
     fetchTrailNetwork: async (bounds) => trailNetworkService.fetchTrailNetwork(validateBoundingBox(bounds)),
+    hasTrailTiles: () => trailTileBaseUrl !== '',
     fetchWeather: async (point, elevation) =>
       weatherService.fetchWeather(validateGeoPoint(point), validateOptionalElevation(elevation)),
     searchPlace: async (query) => geocodeService.searchPlace(validateQuery(query)),

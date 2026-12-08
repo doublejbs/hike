@@ -17,6 +17,7 @@ import { useSceneLightingSync } from '@renderer/map/useSceneLightingSync';
 import { useSelectionHighlight } from '@renderer/map/useSelectionHighlight';
 import { useSummitMarker } from '@renderer/map/useSummitMarker';
 import { useTreeLayerSync } from '@renderer/map/useTreeLayerSync';
+import { useViewportTrailSync } from '@renderer/map/useViewportTrailSync';
 import { LayerId } from '@renderer/model/LayerId';
 import { useLayerStore } from '@renderer/state/LayerStore';
 import { MapOverlaysView } from './MapOverlaysView';
@@ -29,6 +30,7 @@ export const MapStageView = () => {
 
   useLayerControlSync(map);
   useNetworkLayerSync(map);
+  useViewportTrailSync(map);
   useEastWestTrailLayerSync(map);
   usePhotoLayerSync(map);
   useFieldReportLayerSync(map, isFieldReportLayerOn);

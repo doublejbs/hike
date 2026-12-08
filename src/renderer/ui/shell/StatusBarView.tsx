@@ -1,5 +1,5 @@
 import { LoadState } from '@renderer/model/LoadState';
-import { useExploreStore } from '@renderer/state/ExploreStore';
+import { selectTrailSourceState, useExploreStore } from '@renderer/state/ExploreStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
 import { formatElevation, formatLatitude, formatLongitude } from '@renderer/util/Format';
@@ -31,7 +31,7 @@ export const StatusBarView = () => {
   const camera = useMapStatusStore((state) => state.camera);
   const baseMapState = useMapStatusStore((state) => state.baseMapState);
   const demState = useMapStatusStore((state) => state.demState);
-  const networkState = useExploreStore((state) => state.networkState);
+  const trailSourceState = useExploreStore(selectTrailSourceState);
   const weatherState = useExploreStore((state) => state.weatherState);
   const photosState = usePhotoStore((state) => state.photosState);
 
@@ -60,7 +60,7 @@ export const StatusBarView = () => {
       <div className="statusbar__group statusbar__sources">
         <SourceDotView label="배경" state={baseMapState} />
         <SourceDotView label="DEM" state={demState} />
-        <SourceDotView label="OSM" state={networkState} />
+        <SourceDotView label="OSM" state={trailSourceState} />
         <SourceDotView label="기상" state={weatherState} />
         <SourceDotView label="사진" state={photosState} />
       </div>

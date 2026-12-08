@@ -15,6 +15,11 @@ import type { WeatherForecast } from '../model/WeatherForecast';
 export interface HikeApi {
   /** 영역 내 등산로·POI 조회 (국내: 자체 정적 타일 F17, 칸 캐시 7일 / 범위 밖·타일 주소 없음: Overpass, 캐시 7일) */
   fetchTrailNetwork: (bounds: BoundingBox) => Promise<TrailNetwork>;
+  /**
+   * 국내 등산로 타일 기준 주소가 설정됐는지 (IPC 없이 바로 돌려준다). false면 fetchTrailNetwork가 모두 공용 Overpass로 가므로
+   * 화면 영역 등산로 자동 조회(F24)를 하지 않는다
+   */
+  hasTrailTiles: () => boolean;
   /** 지점의 48시간 시간별 예보 (Open-Meteo, 캐시 30분). elevation(m)을 주면 해당 고도로 보정 */
   fetchWeather: (point: GeoPoint, elevation?: number) => Promise<WeatherForecast>;
   /** 지명 검색 (Nominatim) */

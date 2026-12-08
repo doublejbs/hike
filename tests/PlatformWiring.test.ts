@@ -216,6 +216,22 @@ describe('로그인(OAuth) 통로 배선', () => {
     }
   });
 
+  it('preload의 hasTrailTiles는 등산로 타일 기준 주소를 만들 수 있을 때만 true (F24)', async () => {
+    await import('../src/preload/Preload');
+
+    const api = exposedApis[0] as unknown as HikeApi;
+
+    try {
+      vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://ridgeline.example.app/');
+      expect(api.hasTrailTiles()).toBe(true);
+
+      vi.stubEnv('VITE_PUBLIC_SITE_URL', '');
+      expect(api.hasTrailTiles()).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('웹의 개인정보처리방침 주소는 현재 페이지 기준 ./Privacy.html', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { createWebHikeApi } = await import('@web/WebHikeApi');
