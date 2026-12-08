@@ -1,3 +1,4 @@
+import { parseNominatimBoundingBox } from '../domain/geo/NominatimBounds';
 import type { GeocodeResult } from '../model/GeocodeResult';
 import type { ClockPort } from '../port/ClockPort';
 import type { HttpPort } from '../port/HttpPort';
@@ -27,13 +28,16 @@ const toResult = (item: unknown): GeocodeResult | null => {
     return null;
   }
 
-  return {
+  const result: GeocodeResult = {
     id: `${String(item.osm_type)}/${String(item.osm_id)}`,
     name,
     label,
     category: typeof item.type === 'string' ? item.type : '',
     point: { lng, lat },
   };
+  const bounds = parseNominatimBoundingBox(item.boundingbox);
+
+  return bounds ? { ...result, bounds } : result;
 };
 
 interface GeocodeServiceOptions {

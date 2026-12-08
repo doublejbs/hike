@@ -9,6 +9,7 @@ import { FlythroughBarView } from './FlythroughBarView';
 import { FlythroughHudView } from './FlythroughHudView';
 import { FlythroughPhotoCardView } from './FlythroughPhotoCardView';
 import { MapControlsView } from './MapControlsView';
+import { MapPlaceSearchView } from './MapPlaceSearchView';
 import { RouteToolbarView } from './RouteToolbarView';
 import { ScaleBarView } from './ScaleBarView';
 import { TrailLegendView } from './TrailLegendView';
@@ -38,7 +39,11 @@ export const MapOverlaysView = ({ map }: Props) => {
         </>
       ) : (
         <>
-          <RouteToolbarView />
+          {/* 좌상단 한 줄: 지명 검색창을 맨 앞에, 이어서 경로 작성 툴바 (가상 등산 중에는 둘 다 숨긴다) */}
+          <div className="map-toolbar">
+            <MapPlaceSearchView />
+            <RouteToolbarView />
+          </div>
           <MapControlsView map={map} />
           <TrailLegendView />
         </>

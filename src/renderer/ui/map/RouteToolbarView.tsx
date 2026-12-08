@@ -9,7 +9,7 @@ import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 
-/** 좌상단 경로 작성 툴바 */
+/** 좌상단 경로 작성 툴바 (바깥 .map-toolbar 줄은 MapOverlaysView가 지명 검색창과 함께 감싼다) */
 export const RouteToolbarView = () => {
   const isEditing = useRouteStore((state) => state.isEditing);
   const waypointCount = useRouteStore((state) => state.waypoints.length);
@@ -26,7 +26,7 @@ export const RouteToolbarView = () => {
   };
 
   return (
-    <div className="map-toolbar">
+    <>
       <div className="map-toolbar__group" role="toolbar" aria-label="경로 작성">
         <button
           type="button"
@@ -86,6 +86,6 @@ export const RouteToolbarView = () => {
           등산로를 클릭해 경유점 추가 · <span className="num">{SNAP_RADIUS_METERS} m</span> 이내 노드로 스냅
         </div>
       ) : null}
-    </div>
+    </>
   );
 };

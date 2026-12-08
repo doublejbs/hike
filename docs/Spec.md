@@ -46,6 +46,20 @@
 - 검색창: 목록 필터 + Enter 시 Nominatim 검색 결과 표시.
 - 산 선택 → 지도가 해당 산으로 flyTo, 반경 내 등산로/POI 로드.
 
+#### F1-B. 지도 위 지명 검색 (2026-12-08)
+
+산 목록과 별개로, 지도 위 검색창에서 지명(도시·동네·역·산·명소 등)을 찾아 그 위치로 지도만 옮긴다. 데스크탑·웹 공통(`src/renderer`), 모바일 앱은 범위 밖.
+
+- **위치·표시**: 지도 왼쪽 위(경로 도구 막대와 겹치지 않게 같은 줄 맨 앞 또는 바로 아래)에 검색창 하나. 가상 등산(플라이스루) 중에는 숨긴다. 자리표시 문구 "지명 검색", 지우기 버튼(입력이 있을 때).
+- **검색**: Enter로만 검색한다(입력할 때마다 자동 검색하지 않는다 — Nominatim 이용 정책: 자동완성 금지, 초당 1회). 기존 `window.hike.searchPlace`(같은 `GeocodeService` 간격 제한 공유)를 쓴다. 더 새 검색에 밀린 요청(`SupersededRequestError`)은 조용히 무시한다. 실패하면 토스트("지명 검색에 실패했습니다…").
+- **결과 목록**: 검색창 아래 드롭다운, 최대 8개, 이름(굵게) + 주소 표기(한 줄 말줄임). 결과가 없으면 "검색 결과가 없습니다". 위·아래 화살표로 이동, Enter로 선택, Esc는 목록 닫기(목록이 없으면 입력 지우기), 바깥 클릭 시 닫기. 접근성: `role="combobox"`/`listbox`/`option`, `aria-expanded`, `aria-activedescendant`.
+- **이동**: 결과를 고르면 지도만 옮긴다 — 산 선택·등산로 불러오기·계획은 바꾸지 않는다.
+  - Nominatim `boundingbox`(남·북·서·동)가 있으면 그 범위로 `fitBounds`(여백 80px, 최대 줌 15, 지금 기울기·방위 유지). 범위가 아주 작거나 없으면 그 점으로 줌 15 `flyTo`.
+  - 고른 위치에 임시 표시(핀/점 + 이름 라벨)를 하나 둔다. 다른 결과를 고르거나 검색창을 지우면 바뀌거나 사라진다. 지도 스타일이 다시 로드돼도 표시가 유지되거나 다시 그려진다.
+- **모델**: `GeocodeResult`에 선택 필드 `bounds?: { south, north, west, east }`를 더한다(Nominatim `boundingbox` 문자열 4개를 숫자로 해석, 하나라도 잘못되면 생략). 기존 산 탐색 검색은 그대로 동작한다.
+- **상태**: 산 탐색 검색(`ExploreStore.query`)과 별도의 스토어(예: `MapSearchStore`)에 입력·결과·상태·선택 위치를 둔다. 로그아웃·사용자 데이터 초기화와는 무관(개인 데이터 아님).
+- **테스트**: `boundingbox` 해석(정상·잘못된 값), 이동 방식 결정 순수 함수(범위 fitBounds vs 점 flyTo, 아주 작은 범위 기준), 검색 상태 흐름(Enter 검색 → 결과, 밀린 요청 무시, 실패 → 오류 상태), 키보드 탐색 인덱스 계산.
+
 ### F2. 3D 지형 뷰
 
 - 위성영상을 DEM 지형 위에 드레이프. 지형 과장(1.0–2.0) 조절.
@@ -669,7 +683,7 @@ src/
     ipc/IpcChannel.ts         # IPC 채널 enum
     ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현)
     domain/                   # 순수 로직 (테스트 대상, DOM·Node API 미사용)
-      geo/GeoMath.ts, PathSimplifier.ts
+      geo/GeoMath.ts, PathSimplifier.ts, NominatimBounds.ts(Nominatim boundingbox 해석, F1-B)
       elevation/TerrariumCodec.ts, ElevationSpikeFilter.ts
       overpass/OverpassParser.ts, BuildingParser.ts, BuildingQuery.ts
       photo/CommonsParser.ts
@@ -685,7 +699,7 @@ src/
     port/                     # HttpPort, HttpMethod, CachePort, PlanRepository, ClockPort, SystemClock
     service/                  # 공용 데이터 서비스: HikeDataGateway(입력 검증 + 서비스 조립), OverpassService(미러 헤징),
                               #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,
-                              #   DataEndpoints(API·미러 주소), FetchJsonRequest(fetch + 타임아웃), SupersededRequestError
+                              #   DataEndpoints(API·미러 주소), FetchJsonRequest(fetch + 타임아웃), SupersededRequestError(+ isSupersededRequestError — IPC를 건넌 메시지도 판정)
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
     security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 토스 결제 허용 없음)
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
@@ -721,9 +735,11 @@ src/
                               #   PaidWeatherSync(기상 기능이 풀릴 때만 예보 요청 — ui/shell/usePaidWeatherSync가 시작·정리)
                               #   동서트레일 (F19): EastWestTrailLoader(JSON 지연 로드·형식 검사), EastWestTrailPlan(구간 → 임시 산·경로),
                               #   PlanService.openEastWestTrailSection(구간을 고정 경로로 열기)
+                              #   MapSearchService(지도 위 지명 검색·선택·지우기, F1-B)
     state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore,
-                              #   동서트레일: EastWestTrailStore — 구간·불러오기 상태)
+                              #   동서트레일: EastWestTrailStore — 구간·불러오기 상태, 지도 위 지명 검색: MapSearchStore — F1-B)
     map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러 (useEastWestTrailLayerSync — 동서트레일 소스 반영·지연 로드, F19)
+                              #   CameraMoves.moveCameraToPlace·usePlaceMarker(지명 검색 위치 이동·임시 표시, F1-B)
     ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
                               #   billing/ (F14): SubscriptionView(구독 대화상자 조립)·SubscriptionStatusView·SubscriptionPlanPickerView·
                               #   SubscriptionManageView(웹: 해지·재개, 데스크탑: 웹에서 관리)·SubscriptionFooterView(약관 링크),
@@ -732,7 +748,9 @@ src/
                               #   SubscriptionDisplay(표시 문구)
                               #   explore/ 동서트레일 (F19): EastWestTrailSectionsView(불러오는 중·실패·목록), EastWestTrailRowView,
                               #   useEastWestTrailSectionsState(섹션을 처음 열 때 지연 로드)
-    util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구)
+                              #   map/ 지명 검색 (F1-B): MapPlaceSearchView(검색창)·MapPlaceResultsView(결과 드롭다운)·useMapPlaceSearchState
+    util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
+                              #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터
     index.html, WebRenderer.tsx, style/WebPlatform.css
