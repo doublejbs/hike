@@ -5,7 +5,7 @@ import { createWebHikeApi } from './WebHikeApi';
 const STARTUP_FAILED_MESSAGE =
   '앱을 시작하지 못했습니다. 페이지를 새로 고치거나 다른 브라우저에서 열어 주세요.';
 const INSECURE_CONTEXT_MESSAGE =
-  'Ridgeline 웹 버전은 https 주소 또는 localhost에서만 실행할 수 있습니다. https 주소로 다시 열어 주세요.';
+  'Trail Studio 웹 버전은 https 주소 또는 localhost에서만 실행할 수 있습니다. https 주소로 다시 열어 주세요.';
 
 /** 사이트 데이터(계획)를 브라우저가 임의로 지우지 않도록 영구 저장을 요청한다. 거절·미지원·실패는 무시한다 */
 const requestPersistentStorage = async (): Promise<void> => {

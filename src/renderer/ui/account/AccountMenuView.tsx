@@ -41,7 +41,7 @@ export const AccountMenuView = () => {
         </span>
         <span className="account-menu__label">{label}</span>
         {isSubscriber ? (
-          <span className="plus-badge" title="Ridgeline Plus 구독 중">
+          <span className="plus-badge" title="Trail Studio Plus 구독 중">
             Plus
           </span>
         ) : null}

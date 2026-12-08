@@ -16,7 +16,7 @@ const STORAGE_FALLBACK_WARNING =
 
 /**
  * 모바일(Capacitor)용 HikeApi: 웹과 같은 공용 게이트웨이(fetch·IndexedDB)에
- * 딥링크 로그인(로그인 시트 + ridgeline://auth/callback), 읽기 전용 결제, 공유 시트 GPX 내보내기(가져오기는 미지원), 앱 안 브라우저 시트(Browser.open) 외부 링크를 더한다.
+ * 딥링크 로그인(로그인 시트 + trailstudio://auth/callback), 읽기 전용 결제, 공유 시트 GPX 내보내기(가져오기는 미지원), 앱 안 브라우저 시트(Browser.open) 외부 링크를 더한다.
  * 국내 등산로 타일·개인정보처리방침·이용약관 주소는 VITE_PUBLIC_SITE_URL로 만든다 (docs/MobileSpec.md 11.3).
  */
 export const createMobileHikeApi = async (): Promise<HikeApi> => {

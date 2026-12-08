@@ -1,4 +1,4 @@
-/** RIDGELINE 로고 마크: 능선 실루엣 + 등고선 */
+/** Trail Studio 로고 마크: 능선 실루엣 + 등고선 */
 export const BrandMarkView = () => (
   <svg className="brand-mark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
     <rect x="0.5" y="0.5" width="17" height="17" rx="2" fill="#1C2127" stroke="#404854" />

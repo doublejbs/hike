@@ -335,12 +335,25 @@ describe.skipIf(!hasWebBuild)('웹 빌드 산출물 (dist-web)', () => {
   });
 });
 
+interface VercelHasCondition {
+  type: string;
+  value?: string;
+}
+
 interface VercelRedirect {
   source: string;
   destination: string;
   permanent?: boolean;
-  has?: unknown[];
+  has?: VercelHasCondition[];
 }
+
+/** 새 기본 주소의 host (F23) */
+const NEW_SITE_HOST = 'trail-studio.vercel.app';
+const NEW_SITE_ORIGIN = `https://${NEW_SITE_HOST}`;
+/** 옛 기본 주소의 host — 새 주소로 308 넘긴다 (F23) */
+const OLD_SITE_HOST = 'ridgeline-beige-chi.vercel.app';
+/** vercel.json `has[].value`에 적는 옛 host — Vercel은 정규식으로 보므로 점을 이스케이프한다 */
+const OLD_SITE_HOST_PATTERN = 'ridgeline-beige-chi\\.vercel\\.app';
 
 /** 매개변수 이름과 사용자 정규식 `:name(regex)` 또는 기본 세그먼트 `:name` */
 const PARAM_PATTERN = /:(\w+)(?:\(([^)]*)\))?/g;
@@ -385,54 +398,99 @@ const applyTrailingSlash = (pathname: string): string | null => {
   return null;
 };
 
-/** 한 번의 요청에 대한 Vercel 리디렉트 목적지 경로 (trailingSlash → redirects 순), 없으면 null */
+/** 요청 위치 (host + 경로) */
+interface RequestLocation {
+  host: string;
+  pathname: string;
+}
+
+/**
+ * `has` 조건이 모두 맞는지. 이 설정에서 쓰는 `host`만 다루고, 다른 종류는 시뮬레이션이 모르므로 실패시킨다.
+ * Vercel처럼 `value`를 정규식으로 보고 host 전체에 맞춘다 (`^(?:value)$`)
+ */
+const matchesHasConditions = (rule: VercelRedirect, host: string): boolean =>
+  (rule.has ?? []).every((condition) => {
+    if (condition.type !== 'host') {
+      throw new Error(`시뮬레이션이 모르는 has 조건: ${condition.type}`);
+    }
+
+    return new RegExp(`^(?:${condition.value ?? ''})$`).test(host);
+  });
+
+/** 목적지(상대 경로 또는 https 절대 주소)를 요청 위치로 바꾼다. 상대 경로면 같은 host다 */
+const toRequestLocation = (destination: string, currentHost: string): RequestLocation => {
+  if (destination.startsWith('/')) {
+    return { host: currentHost, pathname: destination };
+  }
+
+  const url = new URL(destination);
+
+  expect(url.protocol).toBe('https:');
+  expect(url.search).toBe('');
+
+  return { host: url.host, pathname: url.pathname };
+};
+
+/** 한 번의 요청에 대한 Vercel 리디렉트 목적지 (trailingSlash → redirects 순, has 조건 확인), 없으면 null */
 const resolveVercelHop = (
   redirects: VercelRedirect[],
-  pathname: string,
+  location: RequestLocation,
   hasTrailingSlash: boolean,
-): string | null => {
+): RequestLocation | null => {
   if (hasTrailingSlash) {
-    const slashed = applyTrailingSlash(pathname);
+    const slashed = applyTrailingSlash(location.pathname);
 
     if (slashed !== null) {
-      return slashed;
+      return { host: location.host, pathname: slashed };
     }
   }
 
   for (const rule of redirects) {
     const { regex, names } = compileVercelSource(rule.source);
-    const match = regex.exec(pathname);
+    const match = regex.exec(location.pathname);
 
-    if (match !== null) {
-      return names.reduce(
-        (destination, name, index) => destination.replace(`:${name}`, match[index + 1] ?? ''),
+    if (match !== null && matchesHasConditions(rule, location.host)) {
+      const destination = names.reduce(
+        (result, name, index) => result.replace(`:${name}`, match[index + 1] ?? ''),
         rule.destination,
       );
+
+      return toRequestLocation(destination, location.host);
     }
   }
 
   return null;
 };
 
-/** 요청(경로 + 쿼리)이 거치는 리디렉트 목적지 목록. 쿼리는 Vercel이 유지한다 */
+/**
+ * 요청(경로 + 쿼리)이 거치는 리디렉트 목적지 목록. 쿼리는 Vercel이 유지한다.
+ * 요청 host와 같은 host면 경로(`/x/?q`)로, 다른 host면 절대 주소(`https://host/x/?q`)로 적는다
+ */
 const followVercelRedirects = (
   config: { redirects?: VercelRedirect[]; trailingSlash?: boolean },
   requestUrl: string,
+  requestHost: string = NEW_SITE_HOST,
 ): string[] => {
   const queryIndex = requestUrl.indexOf('?');
   const search = queryIndex === -1 ? '' : requestUrl.slice(queryIndex);
-  let pathname = queryIndex === -1 ? requestUrl : requestUrl.slice(0, queryIndex);
+  let location: RequestLocation = {
+    host: requestHost,
+    pathname: queryIndex === -1 ? requestUrl : requestUrl.slice(0, queryIndex),
+  };
   const hops: string[] = [];
 
   for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop += 1) {
-    const next = resolveVercelHop(config.redirects ?? [], pathname, config.trailingSlash === true);
+    const next = resolveVercelHop(config.redirects ?? [], location, config.trailingSlash === true);
 
     if (next === null) {
       return hops;
     }
 
-    pathname = next;
-    hops.push(`${pathname}${search}`);
+    location = next;
+
+    const prefix = location.host === requestHost ? '' : `https://${location.host}`;
+
+    hops.push(`${prefix}${location.pathname}${search}`);
   }
 
   throw new Error(`리디렉트 반복: ${requestUrl} → ${hops.join(' → ')}`);
@@ -449,9 +507,29 @@ describe('vercel.json redirects (F21)', () => {
     expect(config.trailingSlash).toBe(true);
   });
 
-  it('/app/… 규칙 하나만 영구(308)로 루트에 넘기고, 쿼리 조건 규칙(이전 주소 호환)은 없다', () => {
-    expect(redirects).toEqual([{ source: '/app/:path(.*)', destination: '/:path', permanent: true }]);
-    expect(redirects.some((rule) => rule.has !== undefined)).toBe(false);
+  it('host 조건 없는 규칙은 /app/… 하나뿐이고 영구(308)로 루트에 넘긴다 (쿼리 조건 규칙은 없다)', () => {
+    expect(redirects.filter((rule) => rule.has === undefined)).toEqual([
+      { source: '/app/:path(.*)', destination: '/:path', permanent: true },
+    ]);
+  });
+
+  it('조건 규칙은 옛 host 조건뿐이고, 모두 새 주소로 영구(308) 넘긴다 (F23)', () => {
+    const conditional = redirects.filter((rule) => rule.has !== undefined);
+
+    expect(conditional.length).toBeGreaterThan(0);
+
+    for (const rule of conditional) {
+      expect(rule.has).toEqual([{ type: 'host', value: OLD_SITE_HOST_PATTERN }]);
+      expect(rule.permanent).toBe(true);
+      expect(rule.destination.startsWith(`${NEW_SITE_ORIGIN}/`)).toBe(true);
+    }
+  });
+
+  it('옛 host 규칙이 host 조건 없는 /app 규칙보다 먼저 온다 (옛 주소의 /app/은 새 주소 /로 바로 간다)', () => {
+    const lastConditional = redirects.findLastIndex((rule) => rule.has !== undefined);
+    const firstPlain = redirects.findIndex((rule) => rule.has === undefined);
+
+    expect(lastConditional).toBeLessThan(firstPlain);
   });
 
   it.each(REDIRECT_CASES)('%s → 최종 %s (쿼리 유지)', (requestUrl, expected) => {
@@ -470,6 +548,45 @@ describe('vercel.json redirects (F21)', () => {
 
   it.each(UNREDIRECTED_PATHS)('%s 는 넘기지 않는다', (requestUrl) => {
     expect(followVercelRedirects(config, requestUrl)).toEqual([]);
+  });
+
+  it.each([
+    ['/', [`${NEW_SITE_ORIGIN}/`]],
+    ['/?code=x', [`${NEW_SITE_ORIGIN}/?code=x`]],
+    ['/?code=abc&state=s', [`${NEW_SITE_ORIGIN}/?code=abc&state=s`]],
+    ['/?billing=success&interval=MONTH', [`${NEW_SITE_ORIGIN}/?billing=success&interval=MONTH`]],
+    ['/index.html', [`${NEW_SITE_ORIGIN}/index.html`]],
+    ['/about/', [`${NEW_SITE_ORIGIN}/about/`]],
+    ['/about', ['/about/', `${NEW_SITE_ORIGIN}/about/`]],
+    ['/about/index.html', [`${NEW_SITE_ORIGIN}/about/index.html`]],
+    ['/Privacy.html', [`${NEW_SITE_ORIGIN}/Privacy.html`]],
+    ['/assets/app-abc.js', [`${NEW_SITE_ORIGIN}/assets/app-abc.js`]],
+    ['/app/', [`${NEW_SITE_ORIGIN}/`]],
+    ['/app/?subscribe=1', [`${NEW_SITE_ORIGIN}/?subscribe=1`]],
+    ['/app/?code=abc&state=s', [`${NEW_SITE_ORIGIN}/?code=abc&state=s`]],
+    ['/app', ['/app/', `${NEW_SITE_ORIGIN}/`]],
+    ['/app?subscribe=1', ['/app/?subscribe=1', `${NEW_SITE_ORIGIN}/?subscribe=1`]],
+    ['/app/x/y/', [`${NEW_SITE_ORIGIN}/x/y/`]],
+  ])('옛 host의 %s → 새 주소의 같은 경로·쿼리 (F23)', (requestUrl, expected) => {
+    expect(followVercelRedirects(config, requestUrl, OLD_SITE_HOST)).toEqual(expected);
+  });
+
+  it.each(['/', '/?code=x', '/about/', '/index.html', '/Privacy.html'])(
+    '새 host의 %s 는 넘기지 않는다 (F23)',
+    (requestUrl) => {
+      expect(followVercelRedirects(config, requestUrl, NEW_SITE_HOST)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['미리보기 배포 host', 'trail-studio-git-main-team.vercel.app'],
+    ['옛 host와 접두사만 같은 host', 'ridgeline-beige-chi.vercel.app.evil.test'],
+    ['옛 host 앞에 다른 이름이 붙은 host', 'evil-ridgeline-beige-chi.vercel.app'],
+    ['점 자리에 다른 글자가 들어간 host', 'ridgeline-beige-chiXvercel.app'],
+    ['점 자리에 다른 글자가 들어간 host (둘째 점)', 'ridgeline-beige-chi.vercelXapp'],
+  ])('%s 는 옛 host 규칙에 걸리지 않는다', (_name, host) => {
+    expect(followVercelRedirects(config, '/?code=x', host)).toEqual([]);
+    expect(followVercelRedirects(config, '/app/?subscribe=1', host)).toEqual(['/?subscribe=1']);
   });
 
   it('넘기는 곳에 쿼리를 새로 붙이지 않는다 (원래 쿼리는 Vercel이 유지)', () => {

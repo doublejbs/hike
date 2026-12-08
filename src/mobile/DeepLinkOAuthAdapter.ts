@@ -55,7 +55,7 @@ const ignoreFailure = async (task: () => Promise<void>): Promise<void> => {
 };
 
 /**
- * 모바일 로그인: 인가 URL을 로그인 시트로 열고, `ridgeline://auth/callback` 딥링크로 돌아온 URL을 돌려준다.
+ * 모바일 로그인: 인가 URL을 로그인 시트로 열고, `trailstudio://auth/callback` 딥링크로 돌아온 URL을 돌려준다.
  * 사용자가 시트를 닫거나(유예 BROWSER_FINISHED_GRACE_MS 뒤) 시간 상한을 넘기거나 새 시도가 시작되면 null. 끝나면 리스너·타이머를 모두 정리한다.
  */
 export const createDeepLinkOAuthAdapter = ({

@@ -143,7 +143,7 @@ describe('OAuthLoopbackServer (데스크탑 로그인 루프백 수신)', () => 
     const response = await send(port, `${OAUTH_CALLBACK_PATH}?code=${SECRET_CODE}&state=${SECRET_STATE}`);
 
     await result;
-    expect(response.body).toContain('로그인이 완료되었습니다. Ridgeline 앱으로 돌아가세요.');
+    expect(response.body).toContain('로그인이 완료되었습니다. Trail Studio 앱으로 돌아가세요.');
     expect(response.body).not.toContain(SECRET_CODE);
     expect(response.body).not.toContain(SECRET_STATE);
     expect(response.body.toLowerCase()).not.toContain('<script');
@@ -161,7 +161,7 @@ describe('OAuthLoopbackServer (데스크탑 로그인 루프백 수신)', () => 
     const response = await send(port, path);
 
     expect(response.status).toBe(200);
-    expect(response.body).toContain('로그인을 완료하지 못했습니다. Ridgeline 앱으로 돌아가 다시 시도해 주세요.');
+    expect(response.body).toContain('로그인을 완료하지 못했습니다. Trail Studio 앱으로 돌아가 다시 시도해 주세요.');
     expect(response.body).not.toContain('로그인이 완료되었습니다');
     expect(response.body).not.toContain(SECRET_STATE);
     expect(response.body).not.toContain('access_denied');
@@ -175,7 +175,7 @@ describe('OAuthLoopbackServer (데스크탑 로그인 루프백 수신)', () => 
     const response = await send(port, path);
 
     expect(response.status).toBe(200);
-    expect(response.body).toContain('로그인을 완료하지 못했습니다. Ridgeline 앱으로 돌아가 다시 시도해 주세요.');
+    expect(response.body).toContain('로그인을 완료하지 못했습니다. Trail Studio 앱으로 돌아가 다시 시도해 주세요.');
     expect(response.body).not.toContain('로그인이 완료되었습니다');
     expect(response.body).not.toContain(SECRET_STATE);
     expect(await result).toBe(`http://${OAUTH_LOOPBACK_HOST}:${port}${path}`);

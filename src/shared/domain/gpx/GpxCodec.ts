@@ -7,7 +7,7 @@ interface ParsedGpx {
   path: ElevatedPoint[];
 }
 
-const GPX_CREATOR = 'RIDGELINE';
+const GPX_CREATOR = 'Trail Studio';
 
 const GPX_NAMESPACE = 'http://www.topografix.com/GPX/1/1';
 

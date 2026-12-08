@@ -56,8 +56,8 @@ describe('describeSubscriptionLabel (설정 탭 구독 상태)', () => {
   });
 
   it('구독 중이면 Plus, 아니면 무료', () => {
-    expect(describeSubscriptionLabel(LoadState.READY, true)).toBe('Ridgeline Plus 이용 중');
-    expect(SUBSCRIPTION_PLUS_LABEL).toBe('Ridgeline Plus 이용 중');
+    expect(describeSubscriptionLabel(LoadState.READY, true)).toBe('Trail Studio Plus 이용 중');
+    expect(SUBSCRIPTION_PLUS_LABEL).toBe('Trail Studio Plus 이용 중');
     expect(describeSubscriptionLabel(LoadState.READY, false)).toBe('무료');
   });
 

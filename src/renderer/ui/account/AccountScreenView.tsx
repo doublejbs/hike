@@ -16,7 +16,7 @@ export const AccountScreenView = ({ title, subtitle, isWide = false, children }:
     <main className={`account-card${isWide ? ' account-card--wide' : ''}`}>
       <div className="account-card__brand">
         <BrandMarkView />
-        <span className="account-card__name">RIDGELINE</span>
+        <span className="account-card__name">TRAIL STUDIO</span>
       </div>
       <h1 className="account-card__title">{title}</h1>
       {subtitle ? <p className="account-card__subtitle">{subtitle}</p> : null}

@@ -1,4 +1,4 @@
-# RIDGELINE — 등산 계획 데스크탑 앱 설계 스펙
+# TRAIL STUDIO — 등산 계획 데스크탑 앱 설계 스펙 (구 Ridgeline, F23)
 
 ## 1. 목표
 
@@ -167,11 +167,11 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 - **웹**: 현재 페이지(origin + pathname)를 redirect URL로 삼아 페이지 이동으로 로그인한다. 돌아오면 `code`를 세션으로 교환하고 주소에서 `code`·`error` 계열 쿼리를 지운다(history.replaceState). 두 탭이 동시에 로그인해도 각자의 PKCE verifier로 교환하도록, 이동 전에 흐름 id(`flowId`)를 sessionStorage(`ridgeline.oauth-flow-id.v1`)에 남겼다가 교환할 때 넘기고 지운다.
 - **데스크탑**: 시스템 브라우저로 인가 URL을 열고, 루프백 `http://127.0.0.1:47821/auth/callback`으로 돌아온다.
   - main 프로세스는 로그인 시도 동안만 `127.0.0.1`에 바인드해 듣는다. 다음 요청은 400: 요청 URL(경로 + 쿼리)이 8192자를 넘음, absolute-form 요청 대상(`/`로 시작하지 않음), `Host` 헤더가 정확히 `127.0.0.1:<듣는 포트>`가 아님(DNS rebinding 방어), Sec-Fetch 위반(아래). 그 밖에 `GET /auth/callback`이 아니거나 대기 중이 아닌 요청은 404. 콜백을 한 번 받으면 닫는다. 3분 안에 오지 않으면 닫고 null. 새 로그인 시도는 이전 대기를 취소한다. 포트를 쓸 수 없으면 한글 오류로 reject.
-  - 응답은 "앱으로 돌아가세요" 정적 HTML(스크립트 없음, `Cache-Control: no-store`). 완료 문구는 교환할 `code`가 있을 때만 보여 주고, 콜백에 `error`가 있거나 `code`·`error`가 모두 없으면 "로그인을 완료하지 못했습니다. Ridgeline 앱으로 돌아가 다시 시도해 주세요."로 바꾼다(어느 경우든 대기는 콜백 URL로 끝나고 서버를 닫는다). 콜백의 쿼리 값을 응답 HTML에 넣지 않는다.
+  - 응답은 "앱으로 돌아가세요" 정적 HTML(스크립트 없음, `Cache-Control: no-store`). 완료 문구는 교환할 `code`가 있을 때만 보여 주고, 콜백에 `error`가 있거나 `code`·`error`가 모두 없으면 "로그인을 완료하지 못했습니다. Trail Studio 앱으로 돌아가 다시 시도해 주세요."로 바꾼다(어느 경우든 대기는 콜백 URL로 끝나고 서버를 닫는다). 콜백의 쿼리 값을 응답 HTML에 넣지 않는다.
   - 웹페이지의 img·fetch 등 하위 요청으로 수신을 소모시키지 못하도록 `Sec-Fetch-Dest`가 있으면서 `document`가 아니거나, `Sec-Fetch-Mode`가 있으면서 `navigate`가 아니면 400(헤더가 없으면 허용).
   - 인가 URL은 설정된 Supabase origin의 `/auth/v1/authorize`로 시작하는 https(또는 로컬 예외) URL만 연다. 그 밖은 거부.
   - renderer는 받은 `code`(1–2048자, 제어문자 없음)를 세션으로 교환한다. 콜백에 `error`가 있으면 한글 안내, `code`·`error`가 모두 없으면 교환하지 않고 "로그인하지 못했습니다. 다시 시도해 주세요."로 실패 처리한다.
-- **모바일**(Capacitor 앱, `docs/MobileSpec.md` 11.4): 인가 URL을 앱 안 로그인 시트(iOS SFSafariViewController, Android Custom Tabs)로 열고, 딥링크 `ridgeline://auth/callback`으로 돌아온다. 시트를 닫거나 5분 시간 초과면 안내 없이 취소로 끝난다.
+- **모바일**(Capacitor 앱, `docs/MobileSpec.md` 11.4): 인가 URL을 앱 안 로그인 시트(iOS SFSafariViewController, Android Custom Tabs)로 열고, 딥링크 `trailstudio://auth/callback`으로 돌아온다. 시트를 닫거나 5분 시간 초과면 안내 없이 취소로 끝난다.
 - `HikeApi` 추가: `getOAuthRedirectUrl(): Promise<string>`, `beginOAuth(authorizeUrl: string): Promise<string | null>`(데스크탑·모바일: 콜백 URL 전체 반환·시간 초과(모바일은 시트 닫기 포함) 시 null, 웹: 페이지를 이동시키고 resolve하지 않는다).
 - 로그인 창(F12-A): 공급자 버튼은 텍스트 버튼(외부 로고 이미지 없음). 진행 중에는 버튼을 막고 진행 표시와 취소 버튼을 보여 주며 포커스를 취소 버튼으로 옮긴다. redirect URL이 앱으로 돌아오는 주소(데스크탑 루프백 또는 모바일 딥링크)면 "브라우저에서 로그인을 마치면 자동으로 돌아옵니다"를 안내한다. 취소는 이 시도의 결과를 버리는 것이며(늦게 온 콜백은 교환하지 않음) 루프백 수신은 3분 시간 초과나 다음 로그인 시도 때 닫힌다. 시간 초과(null — 모바일 딥링크의 null은 안내 없이 취소)·콜백 오류·교환 실패는 한글 안내로 바꾼다(콜백의 `error_description`·Supabase 원문은 쓰지 않는다).
 - 세션 확인 중에는 대기 화면을 보여 준다. 본 화면(`AppShellView`, 지도·three.js 포함)은 세션 확인이 끝나면 로그인 여부와 상관없이 지연 로드·마운트한다(F12-A의 마운트 규칙). supabase-js도 설정이 유효할 때 처음 필요한 순간 별도 청크로 불러와 클라이언트를 한 번만 만든다.
@@ -275,7 +275,8 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 **데스크탑 (DMG)**
 
-- `electron-builder`(설정: `electron-builder.yml`). appId `app.ridgeline.desktop`, productName `Ridgeline`, 산출물 `release/`(git 무시), 대상 mac `dmg` — arm64·x64 각각.
+- `electron-builder`(설정: `electron-builder.yml`). appId `app.trailstudio.desktop`, productName `Trail Studio`, 산출물 `release/`(git 무시), 대상 mac `dmg` — arm64·x64 각각.
+- userData(계획 파일·조회 캐시) 폴더는 이름 변경(F23) 전과 같은 `appData/RIDGELINE`으로 고정한다(`src/main/UserDataPath.ts`, `app.whenReady()` 전에 `app.setPath('userData', …)`).
 - Developer ID 서명·공증 없음. ad-hoc 서명만 한다(`identity: '-'` — 서명을 아예 빼면 Apple Silicon에서 번들 서명이 깨져 내려받은 앱이 "손상됨"으로 막힌다). 처음 열 때 Gatekeeper 경고는 우클릭 → 열기(또는 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기)로 허용한다.
 - 패키지에는 `out/**`와 `package.json`만 넣는다(소스·tests·docs·dist-web·scripts·supabase·`.env*` 제외). main·preload·renderer는 electron-vite가 번들하므로 런타임 `node_modules`가 필요 없다.
 - 앱 아이콘 원본은 `build/Icon.svg`(512 viewBox 능선 아이콘). `scripts/RenderAppIcon.mjs`가 `sips`·`iconutil`로 `build/Icon.png`(1024px)와 `build/Icon.icns`를 만든다(`npm run icon`).
@@ -284,7 +285,7 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 **웹 (Vercel)**
 
-- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/`·`/index.html`·`/about/`·`/about/index.html`은 `no-cache`. `trailingSlash: true`로 `/about` → `/about/`(308 — 확장자 있는 파일 경로는 그대로), `redirects`: 잠깐 앱을 두었던 `/app/:path(.*)` → `/:path`(308 영구, 쿼리 유지 — F21). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 strict·대소문자 구분으로 해석하므로, `/app`은 `/app/`을 거쳐 `/`로 두 번 넘어간다.
+- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/`·`/index.html`·`/about/`·`/about/index.html`은 `no-cache`. `trailingSlash: true`로 `/about` → `/about/`(308 — 확장자 있는 파일 경로는 그대로), `redirects`: 맨 앞에 옛 기본 주소 host(`ridgeline-beige-chi.vercel.app` — `has[].value`는 정규식이라 `ridgeline-beige-chi\\.vercel\\.app`으로 적는다) 조건 규칙 두 개 — `/app/:path(.*)`·`/:path(.*)` → `https://trail-studio.vercel.app/:path`(308, 쿼리 유지 — F23), 그다음 잠깐 앱을 두었던 `/app/:path(.*)` → `/:path`(308 영구, 쿼리 유지 — F21). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 strict·대소문자 구분으로 해석하므로, `/app`은 `/app/`을 거쳐 `/`로 두 번 넘어간다.
 - SPA 라우팅이 없으므로 rewrite는 두지 않는다. 사이트 루트는 앱, 소개 페이지는 `/about/`이며(F21) OAuth 복귀 주소는 앱 페이지(origin + pathname = `<사이트>/`)다. `base: './'`이므로 `/about/index.html`은 `../assets/...`를 쓴다.
 - 명령: `npm run deploy:web` = `npm run build:web` + `vercel deploy dist-web --prod`.
 
@@ -298,14 +299,14 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 ### F14. 구독 결제 (토스페이먼츠 자동결제)
 
-무료로 쓰되 일부 기능은 구독자(Ridgeline Plus)에게만 연다. 결제는 토스페이먼츠 자동결제(빌링, API 개별 연동 키)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 돌려 주지 않으므로 갱신 청구는 서버(Supabase Edge Function + pg_cron)가 한다.
+무료로 쓰되 일부 기능은 구독자(Trail Studio Plus)에게만 연다. 결제는 토스페이먼츠 자동결제(빌링, API 개별 연동 키)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 돌려 주지 않으므로 갱신 청구는 서버(Supabase Edge Function + pg_cron)가 한다.
 
 **요금제**
 
 | 주기 | 금액(부가세 포함) | 주문명 |
 |---|---|---|
-| 월(`MONTH`) | 4,900원 | `Ridgeline Plus 월 구독` |
-| 연(`YEAR`) | 49,000원 | `Ridgeline Plus 연 구독` |
+| 월(`MONTH`) | 4,900원 | `Trail Studio Plus 월 구독` |
+| 연(`YEAR`) | 49,000원 | `Trail Studio Plus 연 구독` |
 
 금액의 기준은 서버다. 클라이언트는 표시용으로 같은 값을 갖고, 두 값이 같은지 테스트로 묶는다. 클라이언트가 보낸 금액은 쓰지 않는다(주기만 받는다).
 
@@ -717,12 +718,12 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 - **태그** (모두 정적 HTML에 넣는다 — 카카오톡 등 스크래퍼는 JS를 실행하지 않는다)
   - 기본: `<meta name="description">`, `<link rel="canonical">`
-  - Open Graph: `og:type`(`website`), `og:site_name`(`Ridgeline`), `og:title`, `og:description`, `og:url`, `og:locale`(`ko_KR`), `og:image`, `og:image:secure_url`, `og:image:type`(`image/png`), `og:image:width`(1200), `og:image:height`(630), `og:image:alt`
+  - Open Graph: `og:type`(`website`), `og:site_name`(`Trail Studio`), `og:title`, `og:description`, `og:url`, `og:locale`(`ko_KR`), `og:image`, `og:image:secure_url`, `og:image:type`(`image/png`), `og:image:width`(1200), `og:image:height`(630), `og:image:alt`
   - Twitter: `twitter:card`(`summary_large_image`), `twitter:title`, `twitter:description`, `twitter:image`, `twitter:image:alt`
   - 아이콘: `<link rel="icon">`(PNG), `<link rel="apple-touch-icon">`(180px)
-- **문구**: 제목 "Ridgeline — 3D 등산 계획", 설명 "실제 위성영상과 지형 위에서 산을 미리 오르고, 경로·고도·기상·일몰까지 한 번에 계획하세요." (한 곳의 상수로 두고 태그들이 함께 쓴다)
+- **문구**: 제목 "Trail Studio — 3D 등산 계획", 설명 "실제 위성영상과 지형 위에서 산을 미리 오르고, 경로·고도·기상·일몰까지 한 번에 계획하세요." (한 곳의 상수로 두고 태그들이 함께 쓴다)
 - **절대 주소**: 카카오톡은 `og:image`·`og:url`이 절대 https 주소여야 한다. 빌드 시 `VITE_PUBLIC_SITE_URL`을 기존 `resolvePublicSiteBase` 규칙(https만, 사용자 정보·쿼리·해시 없음)으로 검증해 기준 주소로 쓴다. 값이 없거나 잘못되면 OG·Twitter·canonical 태그 중 절대 주소가 필요한 것(`og:url`, `og:image`, `og:image:secure_url`, `twitter:image`, `canonical`)과 이미지 없이는 뜻이 없는 이미지 하위 태그(`og:image:type`·`width`·`height`·`alt`, `twitter:image:alt`)는 넣지 않고 빌드 경고를 출력한다(빌드는 계속). 제목·설명·아이콘 등 나머지 태그는 항상 넣는다. 태그는 dev 서버에도 넣어도 되지만 절대 주소 규칙은 같다.
-- **이미지**: `src/web/public/OgImage.png`(1200×630, 1MB 미만 — 카카오톡 권장: 800×400 이상, 5MB 이하, 가로형). 다크 배경(#111418 계열)에 앱 아이콘·"Ridgeline"·한 줄 소개를 넣는다. 원본은 `build/OgImage.html`로 두고 `npm run og-image`(macOS 개발용 스크립트, `scripts/RenderOgImage.mjs`)로 PNG를 만든다. 결과 PNG는 커밋한다. 아이콘 PNG(`src/web/public/Icon-180.png`, `Icon-32.png` 등)도 `build/Icon.png`에서 만들어 커밋한다.
+- **이미지**: `src/web/public/OgImage.png`(1200×630, 1MB 미만 — 카카오톡 권장: 800×400 이상, 5MB 이하, 가로형). 다크 배경(#111418 계열)에 앱 아이콘·"Trail Studio"·한 줄 소개를 넣는다. 원본은 `build/OgImage.html`로 두고 `npm run og-image`(macOS 개발용 스크립트, `scripts/RenderOgImage.mjs`)로 PNG를 만든다. 결과 PNG는 커밋한다. 아이콘 PNG(`src/web/public/Icon-180.png`, `Icon-32.png` 등)도 `build/Icon.png`에서 만들어 커밋한다.
 - **CSP·보안 헤더**: 이미지는 같은 출처 정적 파일이라 CSP 변경이 없어야 한다. `vercel.json` 캐시 규칙과 충돌이 없는지 확인한다(이미지 파일명은 해시가 없으므로 캐시를 길게 두지 않는다).
 - **카카오톡 캐시**: 카카오톡은 스크랩 결과를 캐시하므로, 배포 후 미리보기가 갱신되지 않으면 카카오 개발자 도구 "공유 디버거"(developers.kakao.com/tool/debugger/sharing)에서 URL 캐시를 초기화한다. 이 절차를 `docs/ServerSetup.md` 웹 배포 절에 적는다.
 - **테스트**: 태그 생성 함수(순수 함수, 예: `src/shared/web/OpenGraphTags.ts`)에 대해 — 올바른 기준 주소일 때 모든 태그와 절대 주소(경로가 있는 기준 주소 포함), 잘못된/빈 기준 주소일 때 절대 주소 태그가 빠지고 나머지는 남는지, 문구·이미지 크기 값, 속성 값 HTML 이스케이프. 빌드 결과 `dist-web/index.html`에 대한 검사는 선택.
@@ -737,12 +738,12 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 - OG: `/`(앱)와 `/about/` 모두 같은 공유 이미지·문구, 각자 `canonical`·`og:url`.
 - Supabase Redirect URLs의 `<사이트>/app/` 항목은 남겨 두어도 무해하다(웹은 다시 `<사이트>/`로 돌아온다).
 
-스타일은 제품 소개 페이지(드론 제조사 제품 페이지 류)의 시네마틱한 구성을 참고하되, 다른 회사의 로고·문구·이미지·폰트 파일은 쓰지 않는다 — 이미지는 Ridgeline 앱 화면 캡처만 쓴다.
+스타일은 제품 소개 페이지(드론 제조사 제품 페이지 류)의 시네마틱한 구성을 참고하되, 다른 회사의 로고·문구·이미지·폰트 파일은 쓰지 않는다 — 이미지는 Trail Studio 앱 화면 캡처만 쓴다.
 
 **구성 (위에서 아래로)**
 
-1. 상단 고정 내비게이션: 왼쪽 브랜드 마크 + "Ridgeline"(소개 페이지 `/about/`로), 오른쪽 섹션 앵커(3D 지형·경로 분석·가상 등산·기상·모바일)와 "웹에서 시작하기" 버튼. 스크롤하면 반투명 검정 배경 + 블러. 모바일 폭에서는 앵커를 숨기고 버튼만.
-2. 히어로: 화면 전체(100svh)를 채우는 3D 지형 캡처 위에 아주 큰 제목 "Ridgeline", 한 줄 부제 "산을 오르기 전에, 먼저 걸어 보세요.", CTA 두 개("웹에서 시작하기 ›" → `/`(앱), "더 알아보기 ›" → 첫 기능 섹션). 하단 그라데이션으로 검정에 녹아든다.
+1. 상단 고정 내비게이션: 왼쪽 브랜드 마크 + "Trail Studio"(소개 페이지 `/about/`로), 오른쪽 섹션 앵커(3D 지형·경로 분석·가상 등산·기상·모바일)와 "웹에서 시작하기" 버튼. 스크롤하면 반투명 검정 배경 + 블러. 모바일 폭에서는 앵커를 숨기고 버튼만.
+2. 히어로: 화면 전체(100svh)를 채우는 3D 지형 캡처 위에 아주 큰 제목 "Trail Studio", 한 줄 부제 "산을 오르기 전에, 먼저 걸어 보세요.", CTA 두 개("웹에서 시작하기 ›" → `/`(앱), "더 알아보기 ›" → 첫 기능 섹션). 하단 그라데이션으로 검정에 녹아든다.
 3. 핵심 수치 띠(스펙 하이라이트): 큰 숫자 + 작은 설명 4개. 수치는 코드·스펙에서 확인되는 사실만 쓴다(예: 산 목록 약 3,000개(F18), 고도 프로파일 20 m 간격(F3), 가상 등산 1×–16× 배속(F5), 시간별 예보 48시간(F6)). 구현 시 실제 값을 확인해 맞춘다.
 4. 기능 섹션 5개 — 각 섹션은 작은 대문자 라벨, 큰 제목, 2줄 이내 설명, 화면 폭 가득 또는 크게 놓인 앱 캡처:
    - 3D 지형 (F2): "실제 위성영상 위의 실제 지형"
@@ -752,7 +753,7 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
    - 모바일 산행 동반 (MobileSpec): 계획을 폰으로, 현재 위치·경로 이탈·일몰 경고, GPX 내보내기
 5. 플랫폼 섹션: 웹(지금 사용 가능 — "웹에서 시작하기"), macOS·Windows·iOS·Android("곧 출시" 표시, 링크 없음).
 6. 마지막 CTA: 큰 문구 + "웹에서 시작하기".
-7. 푸터: 개인정보처리방침(`/Privacy.html`)·이용약관(`/Terms.html`) 링크(소개 페이지 기준 `../Privacy.html`·`../Terms.html`), 데이터 출처 한 줄(Esri, AWS Terrain Tiles, OpenStreetMap contributors, 산림청), © Ridgeline.
+7. 푸터: 개인정보처리방침(`/Privacy.html`)·이용약관(`/Terms.html`) 링크(소개 페이지 기준 `../Privacy.html`·`../Terms.html`), 데이터 출처 한 줄(Esri, AWS Terrain Tiles, OpenStreetMap contributors, 산림청), © Trail Studio.
 
 **시각 규칙**
 
@@ -766,12 +767,12 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 - 정적 페이지: React·지도 번들을 싣지 않는다. Vite 멀티 페이지 빌드 — `src/web/index.html`(앱, 사이트 루트)과 `src/web/about/index.html`(소개, 작은 TS 하나 + CSS — 스크립트·스타일은 `src/web/landing/`). 소개 페이지 JS·CSS는 합쳐 50 KB(gzip 전) 이하를 목표로 한다.
 - 소개 페이지 스크립트(`src/web/landing/` 아래 PascalCase 파일)는 스크롤 표시·내비 배경·히어로 효과만 하고, 순수 로직(예: 스크롤 진행률 → scale/opacity 계산)은 테스트 가능한 함수로 분리한다.
-- **이전 주소 호환**: 잠깐 앱을 두었던 `/app`·`/app/`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로 넘긴다 — `vercel.json` `redirects`의 규칙 하나 `{ "source": "/app/:path(.*)", "destination": "/:path", "permanent": true }`(308). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 path-to-regexp strict·대소문자 구분으로 해석한다. 그래서 `/app`은 `trailingSlash`가 `/app/`으로 넘긴 뒤 이 규칙이 `/`로 넘기고(308 두 번), `/app/x/y`는 `/app/x/y/` → `/x/y/`, `/app/index.html`은 `/index.html`로 간다. `/apple/`·`/application/x/` 같은 경로는 맞지 않고, 목적지가 다시 규칙에 맞지 않아 반복되지 않는다(`/app/:path*`는 strict에서 `/app/`에 맞지 않아 쓰지 않는다). 해시는 브라우저가 유지한다. 루트로 오는 앱용 쿼리는 앱이 그대로 읽으므로 따로 넘기지 않는다.
+- **이전 주소 호환**: 잠깐 앱을 두었던 `/app`·`/app/`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로 넘긴다 — `vercel.json` `redirects`의 규칙 하나 `{ "source": "/app/:path(.*)", "destination": "/:path", "permanent": true }`(308). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 path-to-regexp strict·대소문자 구분으로 해석한다. 그래서 `/app`은 `trailingSlash`가 `/app/`으로 넘긴 뒤 이 규칙이 `/`로 넘기고(308 두 번), `/app/x/y`는 `/app/x/y/` → `/x/y/`, `/app/index.html`은 `/index.html`로 간다. `/apple/`·`/application/x/` 같은 경로는 맞지 않고, 목적지가 다시 규칙에 맞지 않아 반복되지 않는다(`/app/:path*`는 strict에서 `/app/`에 맞지 않아 쓰지 않는다). 해시는 브라우저가 유지한다. 루트로 오는 앱용 쿼리는 앱이 그대로 읽으므로 따로 넘기지 않는다. 옛 기본 주소 host로 온 요청은 이 규칙보다 앞선 host 조건 규칙이 새 주소로 넘긴다(F23).
 - 앱 쪽 주소: 데스크탑이 여는 웹 구독 화면 주소(`<사이트>/?subscribe=1`), 결제(토스) 성공·실패 복귀 주소(현재 페이지 = `<사이트>/`), 개인정보처리방침·이용약관·트레일 타일 상대 경로(`./Privacy.html` 등 — 앱과 같은 디렉터리), OG `canonical`/`og:url`(`<사이트>/`)은 루트 기준이다. CSP·OG 주입은 두 HTML 모두. 웹 OAuth redirect는 현재 페이지(origin + pathname)를 쓰므로 `<사이트>/`이다 — Supabase Redirect URLs에 `<사이트>/`가 있어야 한다(`docs/ServerSetup.md` 4절·배포 절). 잠깐 등록했던 `<사이트>/app/` 항목은 남겨 두어도 무해하다.
 - `vercel.json`: `/`·`/index.html`·`/about/`·`/about/index.html`은 `no-cache`.
 - dev·preview 서버: `npm run dev:web`에서 `/`는 앱, `/about/`은 소개. `/app`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로, `/about`은 `/about/`으로 한 번에 302 넘긴다(`src/shared/web/DevRedirectPath.ts` — 배포의 `trailingSlash`·`redirects`를 거친 최종 목적지와 같다. 테스트가 같은 사례 목록으로 둘을 함께 검사한다).
 
-**테스트**: 스크롤 진행률 계산(경계값·reduced motion), dev 서버 넘기기 판정(`/app`·`/app/…` → `/`, `/apple` 등은 그대로), `vercel.json` redirect(`/app/:path(.*)` 규칙 하나, 쿼리 조건 규칙 없음, `trailingSlash`)를 Vercel 순서(trailingSlash → redirects, strict·대소문자 구분)로 따라간 최종 목적지가 dev 서버와 같은지와 반복 없음, 루트 기준 주소 생성 함수(구독 화면·결제 복귀·개인정보처리방침), 빌드 산출물에 `dist-web/index.html`(앱, React 진입점)·`dist-web/about/index.html`(소개, React·지도 번들 없음, JS+CSS 50 KB 이하)이 모두 있고 각각 CSP·OG 태그와 맞는 `canonical`이 들어가는지.
+**테스트**: 스크롤 진행률 계산(경계값·reduced motion), dev 서버 넘기기 판정(`/app`·`/app/…` → `/`, `/apple` 등은 그대로), `vercel.json` redirect(host 조건 없는 규칙은 `/app/:path(.*)` 하나, 쿼리 조건 규칙 없음, `trailingSlash` — 옛 host 규칙은 F23)를 Vercel 순서(trailingSlash → redirects, strict·대소문자 구분)로 따라간 최종 목적지가 dev 서버와 같은지와 반복 없음, 루트 기준 주소 생성 함수(구독 화면·결제 복귀·개인정보처리방침), 빌드 산출물에 `dist-web/index.html`(앱, React 진입점)·`dist-web/about/index.html`(소개, React·지도 번들 없음, JS+CSS 50 KB 이하)이 모두 있고 각각 CSP·OG 태그와 맞는 `canonical`이 들어가는지.
 
 **범위 밖**: 다국어, 설치 파일 다운로드(데스크탑 설치 파일 배포 위치가 정해지면 추가), 동영상 히어로.
 
@@ -832,6 +833,47 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 - 마이그레이션 SQL 정적 검사(기존 마이그레이션 테스트 방식이 있으면 따른다): RLS 켬, anon에 테이블 권한 없음, 함수 security definer + search_path.
 
 **범위 밖**: 사진, 제보 수정, "아직 그래요/해결됨" 확인 투표, 부적절 신고·검수 UI, 푸시 알림, 오프라인 대기열.
+
+### F23. 서비스 이름 변경: Trail Studio (2026-12-08)
+
+서비스 이름을 **Ridgeline → Trail Studio**로 바꾼다. 유료 등급은 **Trail Studio Plus**. 콘셉트는 "출발 전 집에서 3D로 먼저 걷는 산행(인도어 하이킹)"이며 소개 문구는 그대로 둔다.
+
+**바꾸는 것 (사용자에게 보이는 것 + 앱 식별자)**
+
+- 화면 문구: 앱·모바일·소개 페이지·로그인 창·구독 화면·설정·토스트 등에 보이는 `Ridgeline`/`RIDGELINE` → `Trail Studio`/`TRAIL STUDIO`, `Ridgeline Plus` → `Trail Studio Plus`. 브랜드 마크 옆 글자(대문자 자간 표기)는 `TRAIL STUDIO`.
+- 웹 HTML: 앱(`src/web/index.html`)·소개 페이지(`src/web/about/index.html`)·개인정보처리방침·이용약관의 `<title>`, 본문 서비스명, 푸터 ©. OG(`OpenGraphTags.ts`) `SITE_TITLE`은 `Trail Studio — 3D 등산 계획`, `og:site_name`은 `Trail Studio`. 공유 이미지(`OgImage.png`)에 글자로 이름이 박혀 있으면 새 이름으로 다시 만든다(없으면 그대로).
+- 개인정보처리방침·이용약관: 서비스 이름만 바꾸고 조항 내용은 바꾸지 않는다. 시행일/개정 이력이 있으면 "서비스 명칭 변경" 한 줄을 남긴다.
+- 데스크탑: 창 제목(`APP_NAME`), `electron-builder.yml`의 `productName: Trail Studio`, `shortcutName`, `copyright`, `appId: app.trailstudio.desktop`, 설치 파일 이름(`Trail Studio-<버전>-<arch>.dmg` 등 — electron-builder 기본 규칙).
+- **데스크탑 사용자 데이터 보존**: 이름이 바뀌어도 `userData`(계획 파일·캐시) 경로는 **지금과 같아야 한다**. 현재 실제로 쓰이는 경로(앱 이름 결정 규칙 — `app.setName` 호출 시점과 `package.json`/`productName`에 따른 결과)를 확인해, 그 폴더 이름을 상수로 고정하고 `app.whenReady()` 전에 `app.setPath('userData', join(app.getPath('appData'), <기존 폴더 이름>))`로 지정한다. 경로 계산은 순수 함수로 분리해 테스트한다.
+- 모바일 앱 ID: iOS·Android 모두 `app.trailstudio`(`capacitor.config.ts` `appId`, iOS `PRODUCT_BUNDLE_IDENTIFIER`, Android `applicationId`·`namespace`·`strings.xml`의 `package_name`·`custom_url_scheme`, `MainActivity`의 패키지 선언과 디렉터리 `app/trailstudio/`). 앱 표시 이름 `Trail Studio`(`appName`, Android `app_name`·`title_activity_main`, iOS `CFBundleDisplayName`).
+- 로그인 딥링크: `ridgeline://auth/callback` → `trailstudio://auth/callback`(`OAUTH_MOBILE_SCHEME`, Android intent-filter, iOS `CFBundleURLSchemes`, 주석·문서). 스토어 출시 전이므로 옛 scheme은 남기지 않는다.
+- 웹 주소: 기본 주소를 `https://trail-studio.vercel.app`으로 옮긴다(Vercel 프로젝트에 별칭 추가). 옛 주소 `ridgeline-beige-chi.vercel.app`으로 오는 요청은 `vercel.json` `redirects`의 `has: [{type: 'host', value: 'ridgeline-beige-chi\\.vercel\\.app'}]` 규칙(Vercel은 `value`를 정규식으로 보므로 점을 이스케이프한다)으로 같은 경로·쿼리를 유지한 채 새 주소로 **308** 넘긴다. 다만 옛 주소에서 **시작한** 로그인·결제는 새 주소에서 끝나지 않는다 — PKCE verifier·Supabase 세션이 옛 origin 저장소에 있으므로 복귀 쿼리(`?code=` 등)가 넘어가도 이어받을 수 없다. 전환 뒤 새 주소에서 시작한 흐름만 정상 완료된다. 이 규칙은 `trailingSlash`·기존 `/app` 넘기기와 함께 시뮬레이션 테스트한다.
+- 문서: `docs/Spec.md`·`docs/MobileSpec.md`·`docs/ServerSetup.md`의 제품 이름·주소·딥링크를 새 값으로. 제목 줄 `# RIDGELINE — …` → `# TRAIL STUDIO — …`.
+
+- **알려진 한계 (의도적으로 받아들임, 2026-12-08 결정)**: 브라우저 저장소는 주소(origin)별로 따로라서, 옛 주소에 남은 IndexedDB(기기에만 저장한 계획·캐시)와 localStorage(로그인 세션·`ridgeline.*` 설정)는 새 주소로 옮겨지지 않는다. 옛 주소는 모든 경로가 넘어가므로 그 데이터는 사실상 볼 수 없다. 로그인한 사용자는 새 주소에서 다시 로그인하면 되고(클라우드 계획은 그대로), 로그인하지 않고 기기에만 저장한 웹 계획은 잃는다. 사용자가 거의 없는 시점이라 이전 페이지를 만들지 않는다.
+
+**바꾸지 않는 것 (내부 식별자 — 기존 데이터·서버와의 호환)**
+
+- 브라우저 저장소 키(`ridgeline.*`), IndexedDB 이름(`ridgeline`), DB 함수·트리거 이름(`ridgeline_*`), 서버 오류 코드(`RIDGELINE_*`), 로그 접두어 `[RIDGELINE]`, 지도 스타일 내부 이름, Vite 플러그인 이름, 테스트용 예시 주소(`ridgeline.example.app`), `package.json` `name`, 저장소·폴더 이름.
+
+**운영 작업 (코드 밖, 배포 전에 — `docs/ServerSetup.md`에 절차로 적는다)**
+
+1. Vercel 프로젝트에 `trail-studio.vercel.app` 별칭 추가(옛 별칭은 유지 — 넘기기용).
+2. `.env.local`의 `VITE_PUBLIC_SITE_URL`을 `https://trail-studio.vercel.app`으로(사용자가 직접 수정).
+3. Supabase Authentication → URL Configuration: Site URL을 새 주소로, Redirect URLs에 `https://trail-studio.vercel.app/`·`trailstudio://auth/callback` 추가(옛 항목은 넘어가는 동안 남겨 둔다).
+4. 결제 Edge Function 비밀 `ALLOWED_ORIGINS`에 `https://trail-studio.vercel.app` 추가.
+5. 그다음 웹 배포. 배포 뒤 옛 주소 → 새 주소 308, 새 주소에서 로그인·구독 화면 확인.
+6. 2번 이후 모바일(`npm run mobile:sync`)·데스크탑 앱을 다시 빌드한다(이미 빌드된 번들에는 옛 `VITE_PUBLIC_SITE_URL`이 박혀 있다).
+
+**테스트**
+
+- OG: `SITE_TITLE`·`og:site_name` 새 값.
+- OAuth 콜백: `trailstudio://auth/callback` 수락, `ridgeline://auth/callback`·`trailstudio://auth/callbackx`·다른 host 거부.
+- 데스크탑 `userData` 경로 함수: 새 이름에서도 기존 폴더 이름으로 계산.
+- `vercel.json`: 옛 host의 `/`, `/?code=x`, `/about/`, `/app/?subscribe=1` → 새 주소 같은 경로·쿼리로 308(앱 `/app` 넘기기와 겹쳐도 최종 목적지가 새 주소 `/`·쿼리 유지), 새 host 요청은 넘기지 않음.
+- 이름 잔존 검사: `src/**/*.{ts,tsx,html,css}`, `src/web/public/*.html`, `capacitor.config.ts`, `electron-builder.yml`, Android `strings.xml`·`AndroidManifest.xml`, iOS `Info.plist`에 사용자에게 보이는 `Ridgeline`(대소문자 무시 `ridgeline` 단어)이 남아 있지 않은지 — 위 "바꾸지 않는 것"의 패턴(`ridgeline.`·`ridgeline_`·`RIDGELINE_`·`[RIDGELINE]`·`ridgeline-*-csp` 등 플러그인 이름·IndexedDB 이름·지도 스타일 이름)은 허용 목록으로 뺀다.
+
+**범위 밖**: 로고 그림 변경(현재 산 모양 마크 유지), 유료 도메인 구매, 저장소 이름 변경, 내부 식별자 이전.
 
 ## 5. 디자인
 
@@ -955,7 +997,7 @@ src/
   mobile/                     # 모바일 앱(Capacitor) 진입점과 어댑터 (docs/MobileSpec.md 7·11)
     index.html, MobileRenderer.tsx, MobileAppRoot.tsx, MobileApp.tsx, style/(Mobile.css, MobilePlatform.css)
     MobileHikeApi.ts, MobileHikeApiParts.ts   # 공용 게이트웨이 + 웹 어댑터 + 딥링크 로그인·읽기 전용 결제·미지원 GPX
-    DeepLinkOAuthAdapter.ts   # 로그인 시트 + ridgeline://auth/callback 수신
+    DeepLinkOAuthAdapter.ts   # 로그인 시트 + trailstudio://auth/callback 수신
     map/                      # 계획 상세(현재 위치 화면) 2D 지도 (MobileMapStyle, useMobileHikingMap)
     model/                    # 모바일 enum·타입 (MobileTab, MobileTabItem, MobilePlanListStatus)
     util/                     # 순수 함수 (MobilePlanSummary, MobilePlanDetail, MobileRouteStats, MobilePlanListState, MobileSubscriptionLabel)

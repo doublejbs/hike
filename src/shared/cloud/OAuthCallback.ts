@@ -6,7 +6,7 @@ export const OAUTH_CALLBACK_PATH = '/auth/callback';
 /** 데스크탑 로그인 redirect URL. Supabase Redirect URLs에 그대로 등록한다 */
 export const OAUTH_LOOPBACK_REDIRECT_URL = `http://${OAUTH_LOOPBACK_HOST}:${OAUTH_LOOPBACK_PORT}${OAUTH_CALLBACK_PATH}`;
 /** 모바일 앱 딥링크 스킴 (iOS Info.plist URL 스킴·Android intent-filter와 같다) */
-export const OAUTH_MOBILE_SCHEME = 'ridgeline';
+export const OAUTH_MOBILE_SCHEME = 'trailstudio';
 /** 모바일 로그인 redirect URL. Supabase Redirect URLs에 그대로 등록한다 */
 export const OAUTH_MOBILE_REDIRECT_URL = `${OAUTH_MOBILE_SCHEME}://auth/callback`;
 /** code 쿼리가 있지만 길이·문자 조건을 어겼을 때의 오류 코드 */
@@ -106,7 +106,7 @@ export const stripOAuthParams = (url: string): string => {
 
 /**
  * 모바일 딥링크로 받은 URL이 로그인 콜백인지. redirect URL과 같거나, 바로 뒤에 쿼리·해시가 이어져야 한다
- * (`ridgeline://auth/callbackx`·`ridgeline://evil/auth/callback` 등은 아니다). 8192자를 넘으면 거부한다.
+ * (`trailstudio://auth/callbackx`·`trailstudio://evil/auth/callback` 등은 아니다). 8192자를 넘으면 거부한다.
  */
 export const isMobileOAuthCallbackUrl = (url: string): boolean => {
   if (url.length > MAX_MOBILE_CALLBACK_URL_LENGTH || !url.startsWith(OAUTH_MOBILE_REDIRECT_URL)) {

@@ -50,7 +50,7 @@ export const LoginDialogView = () => {
         <header className="login-dialog__header">
           <div className="account-card__brand">
             <BrandMarkView />
-            <span className="account-card__name">RIDGELINE</span>
+            <span className="account-card__name">TRAIL STUDIO</span>
           </div>
           <button type="button" className="icon-btn" aria-label="로그인 창 닫기" onClick={handleClose}>
             <IconView name={IconName.CLOSE} size={12} />

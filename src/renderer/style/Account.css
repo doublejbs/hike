@@ -47,6 +47,7 @@
   font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: 0.22em;
+  white-space: nowrap;
 }
 
 .account-card__title {

@@ -1,4 +1,4 @@
-# RIDGELINE 모바일 — 산행 동반 앱 기획
+# TRAIL STUDIO 모바일 — 산행 동반 앱 기획
 
 > 상태: M0·M1 구현, M3 진행 중 (2026-12-07). 걸은 길 기록은 하지 않기로 결정(1절) — M3는 계획 GPX 내보내기로 축소.
 > 데스크탑·웹 스펙은 `docs/Spec.md`. 이 문서의 M번호는 모바일 단계, F번호는 기존 기능을 가리킨다.
@@ -111,11 +111,11 @@ React Native 대신 **기존 웹 앱 코드를 Capacitor로 감싸** iOS·Androi
 
 ### 5.5 로그인
 
-- 기존 PKCE 흐름 그대로, 인가 화면은 앱 안 브라우저 시트(M0: iOS SFSafariViewController, Android Custom Tabs — 나중에 iOS `ASWebAuthenticationSession` 검토)로 열고 딥링크 `ridgeline://auth/callback`(또는 Universal Link/App Link)으로 돌아온다. `HikeApi.beginOAuth`의 모바일 구현이 콜백 URL을 돌려준다(데스크탑 루프백과 같은 계약).
+- 기존 PKCE 흐름 그대로, 인가 화면은 앱 안 브라우저 시트(M0: iOS SFSafariViewController, Android Custom Tabs — 나중에 iOS `ASWebAuthenticationSession` 검토)로 열고 딥링크 `trailstudio://auth/callback`(또는 Universal Link/App Link)으로 돌아온다. `HikeApi.beginOAuth`의 모바일 구현이 콜백 URL을 돌려준다(데스크탑 루프백과 같은 계약).
 - **Sign in with Apple 추가 필요**: iOS 앱이 Google·Kakao 같은 외부 소셜 로그인을 쓰면 Apple 심사 지침상 Apple 로그인(또는 같은 수준의 개인정보 보호 로그인)도 제공해야 한다. Supabase Apple 공급자 설정 + `AuthProvider` enum에 추가. 웹·데스크탑에도 같이 노출할지는 선택.
 - **오프라인과 세션**: 산에서는 토큰 갱신이 실패한다. 네트워크 오류는 로그아웃 사유가 아니다(기존 규칙: "인증 만료로 분류된 응답"만 로그아웃). 세션이 만료된 채 오프라인이어도 그 계정의 오프라인 팩은 계속 쓸 수 있고, 온라인이 되면 다시 로그인을 요구한다. 로컬 데이터는 사용자 id별로 나눠 두어, 다른 계정으로 로그인하면 보이지 않게 한다.
 
-## 6. 구독(Ridgeline Plus) — 앱에선 결제하지 않음
+## 6. 구독(Trail Studio Plus) — 앱에선 결제하지 않음
 
 - 데스크탑과 같은 방식: 구독 상태만 읽고, 앱 안에 결제 버튼·가격·웹 결제로 가는 링크·"웹에서 구독하세요" 같은 안내를 **두지 않는다**(스토어의 외부 결제 유도 금지 규정). 웹에서 구독한 계정이면 모바일에서도 풀린다.
 - 잠긴 기능 자리에는 "Plus 전용" 표시만 한다(구독 버튼 없음).
@@ -195,7 +195,7 @@ src/
 2. **무료/Plus 구분** — 예: 오프라인 팩 무료 1개·Plus 무제한, GPX 내보내기·이탈 알림 무료(안전 기능은 막지 않는 쪽 권장).
 3. **위치정보법** — 기록을 하지 않고 위치는 기기 화면 안에서만 쓰며 서버로 보내지 않으므로 영향이 적다. 개인정보 라벨·처리방침에 "위치: 기기 안에서만 사용, 저장·전송 안 함"으로 적는다(M4). 나중에 위치를 서버에 보내는 기능을 넣으면 그때 다시 검토.
 4. **로그인 공급자** — Apple 로그인 추가(iOS 필수 가능성 높음). 웹·데스크탑에도 노출할지.
-5. **앱 정보** — 앱 이름(Ridgeline), 번들 id(예: `com.ridgeline.app`), 딥링크 스킴, 아이콘.
+5. **앱 정보** — 앱 이름(Trail Studio), 번들 id(예: `app.trailstudio`), 딥링크 스킴, 아이콘.
 6. **스토어 계정** — Apple Developer Program(연간 유료)·Google Play Console(1회 등록비) 가입은 사용자가 직접.
 7. **동서트레일 데이터** — 숲나들e 이용 조건 확인(F19)이 끝나야 앱 번들에 넣어 배포할 수 있다.
 
@@ -213,16 +213,16 @@ src/
 
 | 항목 | 값 |
 |---|---|
-| 앱 이름 | `Ridgeline` |
-| appId(번들 id·패키지명) | `com.ridgeline.app` |
-| 딥링크 스킴 | `ridgeline` |
-| 로그인 redirect URL | `ridgeline://auth/callback` (Supabase Redirect URLs에 추가 — `docs/ServerSetup.md`) |
+| 앱 이름 | `Trail Studio` |
+| appId(번들 id·패키지명) | `app.trailstudio` |
+| 딥링크 스킴 | `trailstudio` |
+| 로그인 redirect URL | `trailstudio://auth/callback` (Supabase Redirect URLs에 추가 — `docs/ServerSetup.md`) |
 
 ### 11.2 빌드·셸
 
 - 의존성: `@capacitor/core`, `@capacitor/app`(딥링크 수신), `@capacitor/browser`(로그인 시트), 개발용 `@capacitor/cli`·`@capacitor/ios`·`@capacitor/android`.
 - `capacitor.config.ts`: appId·appName 위 값, `webDir: 'dist-mobile'`. `ios/`·`android/` 네이티브 프로젝트를 만들어 커밋한다(빌드 산출물·Pods·`.gradle` 등은 각 프로젝트 `.gitignore`로 제외).
-- iOS `Info.plist`에 URL 스킴 `ridgeline`, Android `AndroidManifest.xml`의 메인 액티비티에 `ridgeline://auth` intent-filter(`VIEW`, `DEFAULT`, `BROWSABLE`).
+- iOS `Info.plist`에 URL 스킴 `trailstudio`, Android `AndroidManifest.xml`의 메인 액티비티에 `trailstudio://auth` intent-filter(`VIEW`, `DEFAULT`, `BROWSABLE`).
 - `vite.mobile.config.ts`: root `src/mobile`, 출력 `dist-mobile/`, base `./`, 별칭 `@shared`·`@renderer`·`@web`·`@mobile`. 웹과 같은 `assertClientSafeCloudEnv`로 비밀 키가 있으면 빌드 실패. index.html에 모바일 CSP meta를 넣는다.
 - npm 스크립트: `build:mobile`(vite 빌드), `mobile:sync`(`build:mobile` 후 `cap sync`), `mobile:ios`·`mobile:android`(`cap open`). 기존 `build:web`·데스크탑 빌드는 바뀌지 않는다.
 - tsconfig·eslint가 `src/mobile`도 검사한다. `src/mobile`에서도 `electron`·`node:*` import 금지(웹과 같은 규칙).
@@ -234,7 +234,7 @@ src/
 | 메서드 | 모바일 동작 |
 |---|---|
 | 데이터 조회 | 웹과 같은 공용 게이트웨이. 국내 등산로 타일 주소는 페이지 주소가 아니라 `VITE_PUBLIC_SITE_URL`로 만든다(데스크탑과 같은 `buildTrailTileBaseUrl`). Overpass 미러는 웹 목록. |
-| `getOAuthRedirectUrl` | `ridgeline://auth/callback` |
+| `getOAuthRedirectUrl` | `trailstudio://auth/callback` |
 | `beginOAuth` | 아래 11.4 |
 | `exportGpx`·`importGpx` | M0에서는 지원하지 않음 — "모바일 앱에서는 아직 지원하지 않습니다." 로 reject (M3에서 공유 시트로) |
 | `openExternal` | 데스크탑·웹과 같은 URL 검증 후 `Browser.open` |
@@ -245,7 +245,7 @@ src/
 ### 11.4 딥링크 로그인
 
 - `beginOAuth(authorizeUrl)`: 기존 `validateAuthorizeUrl`로 검증 → 앱 URL 수신 리스너 등록 → `Browser.open`(iOS SFSafariViewController, Android Custom Tabs).
-- 수신한 URL이 `ridgeline://auth/callback`으로 시작하고(쿼리 앞까지 정확히 일치) 8192자 이하면 로그인 시트를 닫고 그 URL로 resolve. 그 밖의 URL은 무시한다.
+- 수신한 URL이 `trailstudio://auth/callback`으로 시작하고(쿼리 앞까지 정확히 일치) 8192자 이하면 로그인 시트를 닫고 그 URL로 resolve. 그 밖의 URL은 무시한다.
 - 사용자가 시트를 닫으면(`browserFinished`) 800 ms(`BROWSER_FINISHED_GRACE_MS`) 더 기다린 뒤 null로 resolve(취소) — Android는 시트가 먼저 닫히고 콜백이 뒤따라 오기도 하므로 그 사이 온 콜백이 이긴다. 5분 안에 콜백이 없으면 시트를 닫고 null(데스크탑 3분보다 긴 것은 휴대폰에서 계정 선택·2단계 인증이 끼는 일이 많아서).
 - 시트 닫기·시간 초과(null)는 `AuthService`에서 안내 문구 없이 취소로 끝난다(데스크탑 루프백의 시간 초과는 기존 안내 유지).
 - 새 `beginOAuth`는 이전 대기를 null로 끝낸다. 끝나면 리스너를 모두 해제한다. 한 대기가 두 번 resolve되지 않는다.
@@ -262,13 +262,13 @@ src/
 - 하단 탭(M0): **계획**, **설정**. 탐색 탭은 해당 단계에서 추가한다(기록 탭은 만들지 않는다 — 1절).
 - **계획 탭**: 마운트 시 기존 `refreshPlans()`로 계정 계획을 불러온다. 목록 행: 계획 이름, 산 이름, 거리·오르막(기존 `RouteStats` 계산), 수정일. 불러오는 중·빈 목록·실패(다시 시도 버튼) 상태. 행을 누르면 계획 상세. 앱이 다시 앞으로 오거나(visibilitychange) 계획 탭을 누르면 다시 불러온다 — 마지막으로 불러온 뒤 30초가 지났을 때만.
 - (14절에서 대체) **계획 상세**: 뒤로 버튼, 이름, 통계(거리·오르막·내리막·예상 시간 — 기존 계산 재사용, 출발 일시 기준), 지도(MapLibre, 2D, 위성+지명 기본 지도는 기존 `createBaseStyle` 재사용, 경로 선은 기존 경로 스타일 값)로 경로 전체가 보이게 맞춘다. 지도는 상세 화면에서만 만들고 나가면 제거한다. → 14.1: 전체 화면 현재 위치 화면(통계 격자·미리보기 지도 없음, 계획 요약 카드).
-- **설정 탭**: 계정(표시 이름·이메일, 로그아웃 — 기존 로그아웃 흐름), 구독 상태(읽기 전용: "Ridgeline Plus 이용 중"/"무료" — 결제·외부 결제 링크 없음), 데이터 출처(F16 목록 재사용), 개인정보처리방침·이용약관 링크, 앱 버전.
+- **설정 탭**: 계정(표시 이름·이메일, 로그아웃 — 기존 로그아웃 흐름), 구독 상태(읽기 전용: "Trail Studio Plus 이용 중"/"무료" — 결제·외부 결제 링크 없음), 데이터 출처(F16 목록 재사용), 개인정보처리방침·이용약관 링크, 앱 버전.
 - 토스트: 공용 서비스가 띄우는 토스트(`ToastStackView`, `Toast.css` 공용)를 셸에 그린다 — 하단 탭 위, 안전 영역 안.
 - 레이아웃: 세로 화면 기준, 안전 영역(`env(safe-area-inset-*)`) 반영, 터치 대상 최소 44pt, 다크 테마 토큰 재사용. 데스크탑 타이틀바·패널 CSS를 불러오지 않는다.
 
 ### 11.6 M0 테스트
 
-- 딥링크 로그인 어댑터: 정상 콜백 resolve·시트 닫기, 다른 URL 무시, 접두사만 비슷한 URL(`ridgeline://auth/callbackx`, `ridgeline://evil/auth/callback`) 무시, 8192자 초과 무시, 시트 닫힘 → 유예 800 ms 뒤 null, 시트 닫힘 직후 온 콜백은 resolve, 5분 → null, 새 시도가 이전 시도를 null로 끝냄, 리스너 해제, 잘못된 인가 URL 거부(브라우저를 열지 않음).
+- 딥링크 로그인 어댑터: 정상 콜백 resolve·시트 닫기, 다른 URL 무시, 접두사만 비슷한 URL(`trailstudio://auth/callbackx`, `trailstudio://evil/auth/callback`) 무시, 8192자 초과 무시, 시트 닫힘 → 유예 800 ms 뒤 null, 시트 닫힘 직후 온 콜백은 resolve, 5분 → null, 새 시도가 이전 시도를 null로 끝냄, 리스너 해제, 잘못된 인가 URL 거부(브라우저를 열지 않음).
 - `AuthService`: 모바일 redirect면 흐름 id 저장 안 함·`isAwaitingBrowser` true, beginOAuth null이면 안내 없는 취소(데스크탑은 시간 초과 안내).
 - `MobileHikeApi`: 리디렉트 URL, GPX 미지원 메시지, 결제 읽기 전용, 등산로 타일·개인정보처리방침 주소가 `VITE_PUBLIC_SITE_URL`에서 만들어짐.
 - `AuthProvider` apple 파싱.

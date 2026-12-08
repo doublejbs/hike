@@ -13,8 +13,8 @@ const PRICES: Record<PlanInterval, number> = {
 };
 
 const ORDER_NAMES: Record<PlanInterval, string> = {
-  [PlanInterval.MONTH]: 'Ridgeline Plus 월 구독',
-  [PlanInterval.YEAR]: 'Ridgeline Plus 연 구독',
+  [PlanInterval.MONTH]: 'Trail Studio Plus 월 구독',
+  [PlanInterval.YEAR]: 'Trail Studio Plus 연 구독',
 };
 
 /** 주기별 청구 금액(원) */
