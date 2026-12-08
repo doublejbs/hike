@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { canFavoriteMountain, toggleFavorite } from '@renderer/cloud/FavoriteService';
+import { MOUNTAINS } from '@renderer/data/Mountains';
 import type { ObjectRef } from '@renderer/model/ObjectRef';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
@@ -14,6 +15,7 @@ import { showToast } from '@renderer/state/ToastStore';
 import { toErrorMessage } from '@renderer/util/ErrorMessage';
 import type { ObjectLink } from '@renderer/service/ObjectModel';
 import { describeObject } from '@renderer/service/ObjectModel';
+import { selectMountain } from '@renderer/service/MountainService';
 
 export const useObjectTabState = () => {
   const selected = useSelectionStore((state) => state.selected);
@@ -44,6 +46,7 @@ export const useObjectTabState = () => {
     return ref
       ? describeObject(ref, {
           mountain,
+          mountains: MOUNTAINS,
           network,
           waypoints,
           profile,
@@ -72,6 +75,18 @@ export const useObjectTabState = () => {
   };
 
   const handleSelectLink = (link: ObjectLink) => {
+    // 다른 산의 상위 산 링크는 산 검색과 같이 그 산을 고른다 (F25)
+    const otherMountain =
+      link.ref.type === ObjectType.MOUNTAIN && link.ref.id !== mountain?.id
+        ? MOUNTAINS.find((candidate) => candidate.id === link.ref.id)
+        : undefined;
+
+    if (otherMountain) {
+      void selectMountain(otherMountain);
+
+      return;
+    }
+
     select(link.ref);
     flyToPoint(link.point);
   };
