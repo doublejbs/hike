@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import type { EastWestTrailSection } from '@shared/domain/eastwesttrail/EastWestTrail';
+import type { EscapeRoute } from '@shared/model/EscapeRoute';
 import type { Building } from '@shared/model/Building';
 import { MIN_CLOSED_RING_POINTS } from '@shared/model/GeometryLimits';
 import type { GeoPoint } from '@shared/model/GeoPoint';
@@ -134,4 +135,19 @@ export const buildTrailEndpointFeatures = (points: GeoPoint[]): Feature<Point>[]
   }
 
   return [buildTrailEndpointFeature(first, TrailEndpoint.START), buildTrailEndpointFeature(last, TrailEndpoint.END)];
+};
+
+/** 고른 탈출로 (F28): 점선용 선 + 하산 지점 점(이름 label). 없거나 하산 지점이 없으면 빈 모음 */
+export const buildEscapeRouteCollection = (route: EscapeRoute | null): FeatureCollection => {
+  if (!route?.exit) {
+    return createEmptyCollection();
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      ...buildLineCollection(route.path).features,
+      { ...buildPointFeature(route.exit.point), properties: { label: route.exit.name } },
+    ],
+  };
 };

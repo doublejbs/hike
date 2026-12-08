@@ -13,6 +13,8 @@ export enum MapSourceId {
   FIELD_REPORTS = 'field-reports',
   ROUTE = 'route',
   SELECTION = 'selection',
+  /** 고른 탈출로와 하산 지점 (F28) */
+  ESCAPE_ROUTE = 'escape-route',
   TREES = 'trees',
   BUILDINGS = 'buildings',
 }

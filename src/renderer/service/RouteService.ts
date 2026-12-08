@@ -8,6 +8,7 @@ import { findNearestNode, findShortestPath } from '@shared/domain/route/TrailGra
 import {
   appendStayMinutes,
   removeStayMinutesAt,
+  resizeStayMinutes,
   reverseStayMinutes,
 } from '@shared/domain/route/TimetableSettingsRules';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
@@ -17,7 +18,7 @@ import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { selectCanEditRoute, selectCanStartRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
-import type { RouteAnalysis, RouteGeometry } from '@renderer/state/RouteStore';
+import type { RouteAnalysis, RouteGeometry, RouteSnapshot } from '@renderer/state/RouteStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
 import { showToast } from '@renderer/state/ToastStore';
@@ -47,6 +48,7 @@ const EMPTY_ANALYSIS: RouteAnalysis = {
   legStats: [],
   maxSacScale: undefined,
   path: [],
+  hasElevationFailed: false,
 };
 
 let analysisToken = 0;
@@ -149,6 +151,7 @@ export const analyzeRoute = async (): Promise<void> => {
       maxSacScale:
         network && networkState === LoadState.READY ? findRouteMaxSacScale(fullPath, network.trails) : undefined,
       path: profile.map((sample) => ({ ...sample.point, elevation: roundTenth(sample.elevation) })),
+      hasElevationFailed: hasFailed,
     },
     LoadState.READY,
   );
@@ -185,6 +188,32 @@ const applyGeometry = (geometry: RouteGeometry, stayMinutes: number[]): void => 
 
 const commitGeometry = (waypoints: SnappedWaypoint[], legs: GeoPoint[][], stayMinutes: number[]): void => {
   applyGeometry({ waypoints, legs, sourcePath: null }, stayMinutes);
+};
+
+/**
+ * 경로 형상을 통째로 바꾼다 (탈출로로 바꾸기 — F28). 다른 편집과 같이 형상·머묾 배열을 한 번의 set으로 바꾸고
+ * 원본 경로(sourcePath)는 버린다
+ */
+export const replaceRouteGeometry = (
+  geometry: Pick<RouteGeometry, 'waypoints' | 'legs'>,
+  stayMinutes: number[],
+): void => {
+  commitGeometry(geometry.waypoints, geometry.legs, stayMinutes);
+};
+
+/** 지금 경로의 스냅숏 (머묾 배열은 경유점 수에 맞춘 새 배열) — restoreRouteSnapshot으로 되살린다 */
+export const captureRouteSnapshot = (): RouteSnapshot => {
+  const { waypoints, legs, sourcePath, timetable } = useRouteStore.getState();
+
+  return {
+    geometry: { waypoints, legs, sourcePath },
+    stayMinutes: resizeStayMinutes(timetable.stayMinutes, waypoints.length),
+  };
+};
+
+/** 스냅숏의 형상(원본 경로 sourcePath 포함)과 머묾 배열로 되돌린다 */
+export const restoreRouteSnapshot = (snapshot: RouteSnapshot): void => {
+  applyGeometry(snapshot.geometry, snapshot.stayMinutes);
 };
 
 /** 모든 연속 경유점을 최단 경로로 다시 잇는다. 연결이 끊기면 null */

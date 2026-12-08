@@ -10,6 +10,7 @@ import { SkeletonRowsView } from '@renderer/ui/common/SkeletonRowsView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { DaylightCardView } from './DaylightCardView';
+import { EscapeSectionView } from './EscapeSectionView';
 import { LegTableView } from './LegTableView';
 import { RouteKpiGridView } from './RouteKpiGridView';
 import { TimetableSectionView } from './TimetableSectionView';
@@ -142,6 +143,8 @@ export const RouteTabView = () => {
       ) : null}
 
       <TimetableSectionView schedule={schedule} isTimetableAvailable={isTimetableAvailable} />
+
+      <EscapeSectionView />
 
       <div className="inspector-section">
         <div className="inspector-section__header">

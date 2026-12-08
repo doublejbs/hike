@@ -971,8 +971,8 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 
 | 번호 | 기능 | 대상 | 상태 |
 | --- | --- | --- | --- |
-| F27 | 구간별 산행 시간표 | 데스크탑·웹 | 이번 |
-| F28 | 탈출로·대안 경로 분석 | 데스크탑·웹 | 예정 |
+| F27 | 구간별 산행 시간표 | 데스크탑·웹 | 완료 |
+| F28 | 탈출로 분석 | 데스크탑·웹 | 이번 |
 | F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 예정 |
 | F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 예정 |
 | F31 | 계획 공유(링크) + 초대한 사람이 수정 — 동시 수정은 나중 저장이 덮어씀(실시간 공동 편집 아님) | 데스크탑·웹(서버) | 예정 |
@@ -1050,6 +1050,90 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 - `tests/TimetableGate.test.ts`: 잠김이면 일조 카드가 기존 시간을 쓰고, 열림이면 시간표 시간을 쓴다. 분석 중 미표시, 가상 등산 경과(길이 0 구간·거리 배열 길이 불일치).
 - `tests/TimetableDisplay.test.ts`: 날짜 넘김 표시, 숫자 입력 draft 정규화, 라벨, 표시 방식, 일조 카드 문구.
 
+### F28. 탈출로 분석 (2026-12-08)
+
+경로 위 지점마다 "여기서 그만 내려가려면 어디로, 얼마나 걸리는지"를 보여 준다. 날씨 악화·부상·시간 부족 때 쓸 하산 대안을 계획 단계에서 확인하기 위한 기능이다. 데스크탑·웹 렌더러에 적용한다(모바일은 범위 밖).
+
+**A. 하산 지점 후보 (`collectExitCandidates`, 순수 함수 — `src/shared/domain/route/EscapeRoute.ts`)**
+
+등산로 데이터에 들머리 표시가 따로 없으므로 아래를 하산 지점으로 본다(`ExitKind` enum).
+
+| 종류 | 조건 | 표시 이름 |
+| --- | --- | --- |
+| `PARKING` | 주차장 POI(`PoiKind.PARKING`)에서 150 m 안의 가장 가까운 그래프 노드 | POI 이름, 없으면 "주차장" |
+| `ROUTE_START` · `ROUTE_END` | 현재 경로의 첫·마지막 경유점 노드 중 **고도가 낮은 것** — 그 지점 고도 ≤ 경로 최저 고도 + 100 m | "출발 지점" · "도착 지점" |
+| `TRAIL_END` | 차수 1인 그래프 노드(등산로 끝) 중 **고도가 낮은 것** — 그 노드 고도 ≤ 경로 최저 고도 + 100 m (`EXIT_MAX_ABOVE_ROUTE_MIN_METERS`) | 가까운 이름 있는 POI(300 m 안)가 있으면 "○○ 부근 등산로 끝", 없으면 "등산로 끝" |
+
+- 고도 기준(`EXIT_MAX_ABOVE_ROUTE_MIN_METERS = 100`)은 출발·도착 지점과 등산로 끝에 똑같이 쓴다 — 정상에서 끝나는 경로의 도착 지점은 하산 지점이 아니다. 출발·도착 고도와 경로 최저 고도는 경로 분석 결과(프로파일 첫·끝 표본, `stats.minElevation`)에서 얻어 `routeElevations`로 넘긴다. 경로 고도 분석이 실패했으면(`RouteAnalysis.hasElevationFailed` — 0 m로 채워진 값) 세 값을 모두 NaN으로 넘겨 고도 기준 후보(출발·도착·등산로 끝)를 만들지 않는다(주차장만 남는다). 후보가 하나도 없으면 모든 확인 지점이 "하산 지점 없음"이 되어 "근처에서 하산 지점을 찾지 못했습니다"를 보인다.
+- `TRAIL_END` 판정에 쓰는 고도는 호출 쪽이 넘긴다(노드 id → 고도 맵. 순수 함수는 DEM을 모른다). 고도를 모르는 노드는 후보에서 뺀다. 차수 1 노드 목록(`listTrailEndNodeIds`)은 호출 쪽이 한 번 구해 표본 고르기와 후보 만들기에 함께 넘긴다.
+- 산림청 등산로 조각처럼 다른 길에 붙지 않은 끝점도 차수 1이라 등산로 끝 후보가 될 수 있다 — 고도 기준이 높은 곳의 끝을 거른다.
+- 불러온 등산로 영역의 가장자리에서 잘려 생긴 가짜 끝은 후보에서 뺀다: 등산로 타일·화면 영역 불러오기(F17·F24)가 선형을 칸 경계에서 자르는지 구현 때 확인하고, 자른다면 불러온 영역 경계에서 `EXIT_BOUNDARY_MARGIN_METERS = 100` 안의 차수 1 노드는 제외한다(자르지 않는다면 이 규칙은 넣지 않고 스펙에 그 사실을 적는다).
+  - **확인 결과: 자르지 않는다 → 경계 규칙은 넣지 않았다.** 타일 생성(`TrailTileBuilder`)은 등산로가 지나는 칸마다 선형 전체를 넣고, 앱(`TrailTileService.mergeTiles`·`ViewportTrailCells`)은 영역과 겹치는 등산로를 통째로 쓰며, Overpass 대체 조회도 `out geom`(영역으로 자르지 않음)이다. 그래서 불러온 영역 **안**의 끝점은 이어지는 길도 함께 불러와 가짜 끝이 생기지 않는다. 영역 밖으로 뻗은 길의 끝은 불러오지 않은 길과 이어질 수 있으나, 실제 OSM 길의 끝이고 대부분 도로(등산로 데이터에 없음)와 만나는 들머리라 그대로 후보로 둔다.
+- 후보 이름 규칙: 주차장은 POI 이름(빈 이름이면 "주차장"), 등산로 끝은 300 m(`TRAIL_END_POI_RADIUS_METERS`) 안의 가장 가까운 **이름 있는** POI(종류 무관)로 "○○ 부근 등산로 끝". 경로 고도를 모르면(NaN) 고도 기준 후보를 만들지 않는다. 합칠 때 같은 우선순위끼리는 먼저 나온 후보가 남는다.
+- 서로 100 m 안에 있는 후보는 하나로 합친다(우선순위: `PARKING` > `ROUTE_START`/`ROUTE_END` > `TRAIL_END`).
+
+**B. 탈출로 계산 (`findEscapeRoutes`, 순수 함수 — 같은 파일)**
+
+- 확인 지점: 모든 중간 경유점 + 경로를 따라 `ESCAPE_CHECK_INTERVAL_METERS = 500`마다 그 표시에 가장 가까운 **경로 위 노드**. 경로 위 노드는 경로 선형(폴리라인)까지 거리가 `ROUTE_NODE_TOLERANCE_METERS = 5` 안인 그래프 노드이고, 노드를 경로에 투영한 누적 거리 순으로 나열한다. 표시에서 간격의 절반(250 m)보다 먼 노드밖에 없으면 그 표시는 건너뛴다. 확인 지점의 누적 거리는 노드의 투영 위치 기준이다. 출발·도착 지점 자신은 확인 지점에서 뺀다(거리 0).
+  - 그래프로 직접 만든 구간(꼭짓점 = 노드)과, 불러온 계획·GPX를 그래프에 다시 붙인 경로(저장 `path`는 분석 프로파일의 20 m 리샘플이라 꼭짓점이 노드가 아니고 경유점에만 nodeId가 붙는다 — `isRouteOnGraph`는 true)를 같은 코드로 다룬다.
+  - 경로 주변 노드는 그래프 격자 인덱스(`TrailGraph.grid`, `listGridCellKeysInBounds`)로 선분이 걸치는 칸만 본다(전체 노드를 돌지 않는다). 이웃 선분이 같은 꼭짓점을 함께 잡은 투영은 하나로 합치고, 같은 노드를 다시 지나는 경로(왕복·8자)는 지날 때마다 따로 센다.
+  - 같은 노드를 연속 경유점으로 찍은 경우(길이 0 구간)는 하나로 보고 마지막 경유점 번호로 확인 지점을 만든다(바꾸기 때 두 경유점의 머묾을 모두 남긴다). 출발·도착 자리에 겹친 중복 경유점은 확인 지점이 아니다.
+- 각 확인 지점에서 그래프 최단 거리(다익스트라, 기존 `MinHeap` 재사용)로 **가장 가까운 하산 지점**과 그 경로(좌표열)·거리를 구한다. 후보 전체를 출발점으로 한 다중 출발 다익스트라 한 번으로 모든 노드의 "가장 가까운 하산 지점"을 구해 확인 지점마다 반복하지 않는다.
+- 확인 지점의 탈출 거리는 "경로를 그대로 따라 도착 지점까지 남은 거리"·"출발 지점으로 되돌아가는 거리"와도 비교되도록 `ROUTE_START`/`ROUTE_END`를 후보로 넣는다 — 단 A의 고도 기준을 통과할 때만이다(높은 출발·도착 지점은 하산 지점이 아니다).
+- 결과(`EscapeRoute`): 확인 지점(경로상 누적 거리·좌표·경유점 번호 또는 없음), 하산 지점(종류·이름·좌표), 탈출 경로 좌표열, 거리(m).
+- **가장 먼 지점**: 탈출 거리가 가장 긴 확인 지점을 `isFarthest`로 표시한다("하산이 가장 먼 지점").
+- 그래프에서 하산 지점에 닿지 못하는 확인 지점(후보가 하나도 없을 때 포함)은 결과에 "하산 지점 없음"으로 남긴다.
+- 탈출 거리 0인 확인 지점(그 자리가 곧 하산 지점 — 8자 경로가 출발 지점을 다시 지날 때, 중간 경유점이 주차장일 때 등)은 결과에서 뺀다.
+- 그래프가 없으면(가져온 GPX·동서트레일처럼 그래프 밖 경로) 빈 결과.
+- 구현 메모: 500 m 표시에 가장 가까운 경로 위 노드가 경유점(출발·도착 포함) 자리면 경유점 확인 지점이 맡으므로 그 표시는 건너뛰고, 같은 노드 투영이 두 번 잡히지 않게 한다. 경유점 자리 판정은 노드 id로 한다 — 그 노드 id가 누적 거리 `WAYPOINT_NODE_MATCH_METERS = 50` 안인 경유점의 `nodeId`와 같을 때만 뺀다(다시 붙인 경유점은 노드에서 25 m까지 떨어질 수 있어 거리만으로는 같은 노드가 두 번 나오거나 다른 노드의 표시가 사라진다). 확인 지점은 `legIndex`·`vertexIndex`(투영 위치 직전 꼭짓점 — 선분 끝에 투영되면 그 끝 꼭짓점)를 함께 들어 경로 바꾸기에 쓴다(`collectEscapeCheckpoints`). 다익스트라는 확인 지점 노드가 모두 정해지면 멈춘다. "그래프 밖 경로" 판정은 `isRouteOnGraph`(경유점 2개 이상이 모두 그래프 노드).
+
+**C. 시간·하강 (렌더러, 비동기)**
+
+- 화면에 보이는 탈출로(D의 표 행)마다 기존 `ElevationSampler`로 고도 프로파일을 만들어 누적 상승·하강과 소요 시간(Tobler)을 계산한다. F27 시간표를 쓸 수 있는 계정이면 페이스·짐 배율과 휴식 비율을 같이 적용한다(머묾은 없음).
+- 고도를 받는 동안은 거리만 보이고 시간 자리는 "계산 중", 고도를 받지 못한 행은 "고도 없음"(title로 이유 설명 — "하산 지점 없음"·미계산 "—"과 구분).
+- `TRAIL_END` 후보 판정용 노드 고도도 같은 샘플러로 구한다. 확인 지점 영역에서 `TRAIL_END_SAMPLE_RADIUS_METERS = 3000` 안의 차수 1 노드만 격자 인덱스로 먼저 거르고(`listNodeIdsInBounds`), 그중 확인 지점들에 가까운 순으로 `MAX_TRAIL_END_SAMPLES = 300`개만 본다.
+- 경로·그래프가 바뀌면 다시 계산하고, 진행 중이던 이전 계산 결과는 버린다.
+- 구현 메모(`EscapeRouteService`):
+  - 재계산 트리거(경로·그래프·POI·잠금·경로 분석 상태)는 `scheduleEscapeAnalysis`로 `ESCAPE_ANALYSIS_DEBOUNCE_MS = 200` 기다렸다 한 번만 계산한다. 경로 분석이 `READY`가 아니면(분석 중) 계산하지 않는다. 조건을 먼저 확인하고 실패할 때만 결과를 비운다.
+  - **재계산 건너뛰기**: 같은 경로(경유점 배열 참조)에서 입력 시그니처(확인 지점 키 목록 + 후보 노드·종류·이름 목록)가 이전과 같으면 다시 계산하지 않는다 — 화면 이동(F24)마다 그래프 객체가 새로 만들어져도 표·진행 중인 고도 요청을 그대로 둔다.
+  - 취소: `AbortController`는 경로가 바뀔 때만 끊는다. 그래프만 바뀐 재계산(시그니처가 달라 새 결과를 올림)은 진행 중 고도 요청을 끊지 않고, 그 응답은 결과 번호가 달라 표에 쓰지 않는다. 요청 번호(후보 단계)·결과 번호(행별 시간 단계)로 늦게 끝난 계산을 버린다. 경로가 바뀌면 결과 번호도 바로 올려, 새 결과가 나오기 전(하산 지점 찾는 중)에 끝난 이전 경로의 행별 고도 응답(취소 실패 포함)이 새 경로 표에 쓰이지 않게 한다.
+  - 행마다 탈출로를 20 m 간격으로 리샘플해 **한 번의** 고도 요청(`sampleElevationValues` — 빠진 점은 null)으로 받고, 빠진 값은 **행별로** 그 행 안의 앞 값(맨 앞이면 처음 나오는 값)으로 채운다(이동 평균 5). 행 전체가 빠지면 그 행만 ERROR, 요청 자체가 실패하면 모든 행 ERROR. 결측이 있었던 행의 결과는 캐시하지 않는다.
+  - 캐시(`EscapeRouteCache.escapeRouteCache` — 크기 제한 맵): 등산로 끝 노드 고도(노드 id별, 5000개)와 탈출로 시간·하강(확인 지점·하산 지점·경로 길이별, 500개). 지형 값이라 로그아웃해도 비우지 않는다.
+  - 같은 경로에서 다시 계산하는 동안은 이전 표를 그대로 보이고, 고른 행은 같은 확인 지점이 남아 있으면 유지한다. 시간은 Tobler 원값을 두고 표시할 때 시간표 배율을 적용하므로(`resolveEscapeSeconds`) 페이스·짐·휴식만 바뀌면 고도를 다시 받지 않는다.
+
+**D. 화면**
+
+- 경로 탭에 "탈출로" 섹션(시간표 섹션 아래): 확인 지점별 표 — 지점(경유점 번호 배지 또는 "1.45 km 지점") / 하산 지점 이름 / 거리 / 하강 / 시간. "하산이 가장 먼 지점" 행은 경고색 배지로 표시한다. 요약 한 줄: "가장 먼 지점에서 하산까지 1.00 km · 18m".
+- 표시 형식은 앱 공용 `Format.ts`를 따른다: 거리 `formatDistance`(1 km 미만 "445 m", 이상 "1.45 km"), 시간 `formatDuration`("18m"·"1h 05m"), 하강 `formatElevation`. 같은 섹션 안에서 형식을 섞지 않는다.
+- 행을 고르면(클릭·키보드) 지도에 그 탈출 경로를 점선으로, 하산 지점을 마커로 보이고 화면을 그 경로에 맞춘다. 다시 고르거나 다른 탭·경로 변경 시 지운다. 지도 레이어 id는 `MapLayerId`에 추가한다.
+- 고른 행에 "여기서 하산하는 경로로 바꾸기" 버튼: 현재 경로를 그 확인 지점까지만 남기고 탈출 경로를 이어 붙인다(되돌리기 가능 — 기존 경로 변경과 같은 방식, `RouteService.replaceRouteGeometry` 경유). 확인 지점이 경유점이 아니면 그 지점에 경유점을 하나 넣는다. F27 머묾 배열도 같은 규칙으로 따라간다(잘린 경유점의 값은 버리고 새 경유점은 0 — `resizeStayMinutes`).
+  - 경로 중간 확인 지점: 노드의 투영 위치에서 구간을 자르고 구간 끝점을 노드 좌표(= 새 경유점 좌표)로 맞춘 뒤 탈출 구간을 잇는다. 투영 직전 꼭짓점이 노드에서 5 m 안이면 그 꼭짓점을 노드 좌표로 바꿔 되돌아가는 꼬리가 생기지 않게 한다. 경유점 확인 지점은 그 경유점까지 남기고, 그래프에 다시 붙인 경유점 좌표가 노드와 다르면 탈출 구간을 경유점 좌표에서 시작한다.
+  - 결과는 항상 구간 수 = 경유점 수 − 1, 각 구간의 시작·끝 = 앞·다음 경유점 좌표이고, 바꾼 경로 길이 = 확인 지점까지 거리 + 표의 탈출 거리다.
+- 경로가 없거나 그래프 밖 경로면 섹션을 보이지 않는다. 후보가 없으면 "근처에서 하산 지점을 찾지 못했습니다"를 보인다.
+- 뷰(`EscapeSectionView.tsx`·`EscapeTableView.tsx`)는 props만, 상태·핸들러는 `useEscapeSectionState.ts`, 행 표시 값·고정 문구는 `EscapeRouteDisplay.ts`(서비스의 실패 토스트 문구 포함 — 문구는 이 파일 한 곳에 둔다).
+- 구현 메모:
+  - 표시 방식 `EscapeSectionMode` enum(`HIDDEN`·`LOCKED`·`WAITING` 경로 분석 중·`LOADING` 하산 지점 찾는 중·`NO_CHECKPOINT`·`ALL_AT_EXIT`·`NO_EXIT`·`READY`, `resolveEscapeSectionMode`). 후보가 없거나(출발·도착 지점도 고도 기준에서 탈락) 어느 확인 지점도 닿지 못하면 모든 행이 "하산 지점 없음"이라 `NO_EXIT`("근처에서 하산 지점을 찾지 못했습니다")이고, 중간 경유점이 없고 500 m보다 짧은 경로는 확인 지점이 없어 "경로가 짧아 탈출로를 확인할 지점이 없습니다"를 보인다(스펙에 없던 문구). 확인 지점은 있었지만 모두 탈출 거리 0(이미 하산 지점 위)이라 빠졌으면 `ALL_AT_EXIT` "확인할 지점이 모두 하산 지점에 있습니다"로 구분한다(스토어가 결과를 만들 때의 확인 지점 수 `checkpointCount`를 든다).
+  - 가장 먼 지점 배지는 `chip--warning` "가장 멂"(title·스크린리더 "하산이 가장 먼 지점")이고 지점 이름 아래 줄에 둔다. 경유점 행의 지점 칸은 번호 배지 + "경유". 하강은 고도를 받는 동안 비워 두고, 시간 자리만 "계산 중".
+  - 표는 `table-layout: fixed` + 열 폭 지정(지점 80·거리 56·하강 48·시간 56 px, 하산 지점은 남는 폭)이고 하산 지점 이름은 `display:block` span으로 말줄임(title에 전체 이름) — 내용 폭 336px에서 가로 스크롤이 생기지 않는다(`.escape-table-scroll`은 더 좁을 때만).
+  - 행 고르기: 지점 칸 버튼이 고르기를 맡는다(클릭·Enter·Space, `aria-pressed`, `aria-label`에 지점·하산 지점·거리·하강·시간). 행 클릭은 마우스 편의용이고 버튼 안 클릭은 무시한다. 같은 행을 다시 고르면 해제. 고를 때만 화면을 맞춘다(`fitToPath` — 재계산으로는 다시 맞추지 않는다).
+  - 지도: 소스 `MapSourceId.ESCAPE_ROUTE`, 레이어 `ESCAPE_ROUTE_LINE`(경로 선 바로 위 점선, `ESCAPE_ROUTE_COLOR` — 섹션 강조색 `--warning-bright` `#EC9A3C`)·`ESCAPE_ROUTE_EXIT`(하산 지점 원, `ESCAPE_EXIT_COLOR` 초록)·`ESCAPE_ROUTE_EXIT_LABEL`(이름) — 원·이름은 등산로 끝점 글자 바로 위(F26 끝점 레이어 순서 유지). `useEscapeRouteHighlight`(MapStageView). 모바일 스타일(`MobileMapStyle`)에서는 탈출로 소스·레이어를 뺀다.
+  - 다른 탭으로 옮기거나 산을 해제해 섹션이 사라지면 결과·선택(지도 강조)을 지운다. 경로가 바뀌면 선택을 지운다 — 지도 강조는 결과를 만든 경유점 배열이 지금 경로와 같을 때만 그려(`selectCurrentEscapeRoute`) 디바운스 동안에도 이전 강조가 남지 않는다.
+  - **되돌리기**: 앱에 일반 실행 취소 기록이 없고 툴바 "되돌리기"는 마지막 경유점 빼기라, 탈출로로 바꾸기는 바꾸기 전 형상·머묾 배열을 따로 남기고 섹션에 "바꾸기 전 경로로 되돌리기" 버튼을 보인다(`undoEscapeRoute` — `RouteService.captureRouteSnapshot`으로 남긴 스냅숏을 `restoreRouteSnapshot`으로 되살려 sourcePath까지 돌아간다). 바꾼 뒤 경로를 다시 고치면(경유점 배열이 바뀌면) 되돌리기는 사라진다. 다른 탭에 다녀와도 남고, 로그아웃하면 지운다. 바꾸기는 `replaceRouteGeometry` 한 번(형상·머묾 한 번의 `set`)이다. RouteService의 형상 반영 함수(`applyGeometry`·`commitGeometry`)는 비공개로 두고 이 좁은 공개 함수만 쓴다.
+
+**E. Plus 잠금**
+
+- `PaidFeature.ESCAPE_ROUTE`를 추가한다. 잠긴 계정에는 섹션 자리에 잠금 뷰를 보이고 계산하지 않는다(DEM 요청도 하지 않음). 베타 개방 중에는 모두 열린다.
+- 라벨 "탈출로 분석", 잠금 설명·Plus 요약 문구(`PLUS_SUMMARY_MESSAGE`)에 추가. 서비스가 계산 시작·경로 바꾸기 때 구독 스토어로 다시 확인한다(미로드는 잠금). 잠기면 이전 결과를 지운다.
+
+**F. 테스트**
+
+- `tests/EscapeRouteCandidates.test.ts`: 종류별 후보, 고도 기준(출발·도착 지점 포함, 높은 도착 지점 제외), 경로 고도를 모를 때(NaN), 고도 모르는 노드 제외, 가까운 후보 합치기·우선순위, 등산로 끝 표본 범위(3 km)·목록 안에서만, (해당하면) 경계 가짜 끝 제외.
+- `tests/EscapeRoute.test.ts`: 다중 출발 최단 거리, 확인 지점 간격·경유점 포함, 가장 먼 지점, 닿지 못하는 지점, 후보 없음(모두 하산 지점 없음), 탈출 거리 0 제외(8자 경로), 빈 입력. 20 m 리샘플 경로(노드 간격 111 m·44 m, 2 m 어긋남)에서 확인 지점이 빠지지 않고 투영 거리를 쓰는지, 바꾼 뒤 불변식·꼬리 없음·바꾼 경로 길이 = 표 거리. 같은 노드 연속 경유점.
+- `tests/EscapeRouteApply.test.ts`: "여기서 하산하는 경로로 바꾸기" — 경유점 자르기·삽입, 머묾 배열 동기화, 되돌리기. 각 테스트는 바꾸기·되돌리기가 시작한 경로 분석이 끝날 때까지 기다린다.
+- `tests/EscapeRouteGate.test.ts`: 잠김이면 계산·DEM 요청 없음.
+- `tests/EscapeRouteTiming.test.ts`: 시간 계산(시간표 배율 적용/미적용), 이전 계산 결과 폐기·취소, 행별 결측 채우기·결측 행 캐시 안 함, 그래프만 바뀐 재계산 건너뛰기·요청 유지, 디바운스, 경로 고도 분석 실패 시 NO_EXIT, 표시 형식·행 표시 값(고도 없음·aria-label).
+- 공용 fixture `tests/EscapeRouteFixtures.ts`(리샘플 경로·촘촘한 그래프 포함). `tests/BaseMap.test.ts`에 탈출로 레이어 순서·색·모바일 스타일 제외를 더했다. 경계 가짜 끝은 해당 없음 — 대신 타일이 선형을 자르지 않는다는 것을 `EscapeRouteCandidates.test.ts`에서 확인한다. 표시 문구·표시 방식은 `EscapeRouteTiming.test.ts`에 둔다.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -1067,6 +1151,7 @@ src/
   shared/                     # main·renderer·web·mobile 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
                               #   산행 시간표(F27): HikingPace·PackWeight(enum), TimetableSettings, Timetable
+                              #   탈출로 분석(F28): ExitKind(enum), EscapeRoute(ExitCandidate·EscapeCheckpoint·EscapeRoute)
                               #   산행 모드(모바일 M1): LocationFix, RouteProgress, OffRouteState(enum), SunsetRiskLevel(enum)
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
                               #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
@@ -1079,6 +1164,7 @@ src/
       photo/CommonsParser.ts
       route/TrailGraph.ts, RouteStats.ts, HikingTime.ts, DifficultyRater.ts, MinHeap.ts
       route/Timetable.ts, TimetableSettingsRules.ts, TimetableDaylight.ts   # 산행 시간표 계산·설정 정규화·경유점 동기화·일몰 역산 (F27)
+      route/EscapeRoute.ts, EscapeRouteTiming.ts   # 탈출로 분석: 하산 지점 후보·확인 지점·다중 출발 최단 거리·경로 바꾸기 형상, 시간·하강 (F28)
       gpx/GpxCodec.ts, GpxFileRules.ts
       scene/SunPosition.ts, SceneLighting.ts, WeatherEffect.ts, CloudCover.ts, TreeScatter.ts
       sun/DaylightPlanner.ts
@@ -1118,7 +1204,7 @@ src/
     index.html, Renderer.tsx, App.tsx
     assets/trees/             # 나무 스프라이트 아틀라스 (F10)
     data/                     # Mountains(큐레이션 + 산림청 산을 합친 MOUNTAINS), ObjectCatalog, SceneCatalog
-    model/                    # renderer 전용 enum·타입
+    model/                    # renderer 전용 enum·타입 (EscapeSectionMode — 탈출로 섹션 표시 방식, F28)
     cloud/                    # 서버 연동 (F12): CloudEnv, CloudClient(supabase-js 지연 로드), CloudGateway·AuthPort(포트)와 Supabase 구현,
                               #   AuthService, AccountController, AccountService, Cloud*Repository, CloudSession, SettingsSync,
                               #   FavoriteService, RecentService, DevicePlanImport, UserDataReset
@@ -1134,11 +1220,15 @@ src/
                               #   PlanService.openEastWestTrailSection(구간을 고정 경로로 열기)
                               #   MapSearchService(지도 위 지명 검색·선택·지우기, F1-B)
                               #   FieldReportService(현장 제보 불러오기 디바운스·제보·삭제 — createFieldReportService로 만들고 앱 인스턴스 fieldReportService, F22)
+                              #   EscapeRouteService(탈출로 분석 — 디바운스·재계산 건너뛰기·취소, 행 고르기, 경로 바꾸기·되돌리기, F28)
+                              #   EscapeRouteCache(탈출로 노드 고도·시간 캐시, F28)
     state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore,
-                              #   동서트레일: EastWestTrailStore — 구간·불러오기 상태, 지도 위 지명 검색: MapSearchStore — F1-B)
+                              #   동서트레일: EastWestTrailStore — 구간·불러오기 상태, 지도 위 지명 검색: MapSearchStore — F1-B,
+                              #   탈출로: EscapeRouteStore — 결과·행별 시간·고른 행·되돌리기, F28)
     map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러 (useEastWestTrailLayerSync — 동서트레일 소스 반영·지연 로드, F19)
                               #   FieldReportLayers(현장 제보 소스·레이어·피처)·useFieldReportLayerSync(목록 반영·moveend 조회 — 모바일 공용)·ClusterZoom(클러스터 확대, F22)
                               #   CameraMoves.moveCameraToPlace·usePlaceMarker(지명 검색 위치 이동·임시 표시, F1-B)
+                              #   useEscapeRouteHighlight(고른 탈출로 점선·하산 지점 표시, F28)
     ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
                               #   billing/ (F14): SubscriptionView(구독 대화상자 조립)·SubscriptionStatusView·SubscriptionPlanPickerView·
                               #   SubscriptionManageView(웹: 해지·재개, 데스크탑: 웹에서 관리)·SubscriptionFooterView(약관 링크),
@@ -1150,10 +1240,12 @@ src/
                               #   map/ 지명 검색 (F1-B): MapPlaceSearchView(검색창)·MapPlaceResultsView(결과 드롭다운)·useMapPlaceSearchState
                               #   route/ 산행 시간표 (F27): useRouteScheduleState(경로 일정 — 경로 탭·지도 HUD·프로파일·기상 탭 공용)
                               #   inspector/ 산행 시간표 (F27): TimetableSectionView·TimetableSettingsView·TimetableTableView·TimetableSummaryView, useTimetableState
+                              #   inspector/ 탈출로 (F28): EscapeSectionView·EscapeTableView, useEscapeSectionState
                               #   report/ 현장 제보 (F22): FieldReportToolbarView(제보 버튼·모드 안내)·FieldReportComposeDialogView(작성 모달)·
                               #   FieldReportObjectView(인스펙터)·FieldReportKindPickerView·FieldReportKindBadgeView, use*State(작성·상세·툴바·모달 — 모바일 시트와 공용)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
                               #   RouteSchedule — 경로 일정·시간표 경과, TimetableDisplay — 시간표 표시 문구·입력 정규화 (F27),
+                              #   EscapeRouteDisplay — 탈출로 고정 문구·행 표시 값·섹션 표시 방식 (F28),
                               #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터

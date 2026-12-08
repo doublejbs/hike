@@ -792,3 +792,109 @@ button.photo-preview__license:hover {
 .timetable-latest .faint {
   font-size: var(--text-xs);
 }
+
+/* 탈출로 분석 (F28) */
+.escape-summary {
+  padding: 6px 8px;
+  border-left: 2px solid var(--warning);
+  background: var(--warning-tint);
+  color: var(--warning-bright);
+  font-size: var(--text-sm);
+}
+
+.escape-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 열 폭 고정: 하산 지점 칸이 남는 폭을 쓰고 긴 이름은 말줄임 (내용 폭 336px에서 가로 스크롤 없음) */
+.escape-table {
+  table-layout: fixed;
+}
+
+.escape-table__col-point {
+  width: 80px;
+}
+
+.escape-table__col-distance {
+  width: 56px;
+}
+
+.escape-table__col-descent {
+  width: 48px;
+}
+
+.escape-table__col-time {
+  width: 56px;
+}
+
+.escape-table th,
+.escape-table td {
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.escape-table__row {
+  cursor: pointer;
+}
+
+.escape-table__row:hover {
+  background: var(--raised);
+}
+
+.escape-table__row--selected,
+.escape-table__row--selected:hover {
+  background: var(--accent-tint);
+}
+
+.escape-table__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.escape-table__select:focus-visible {
+  outline: 1px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.escape-table td .escape-table__select .leg-badge {
+  margin: 0;
+}
+
+/* "가장 멂" 배지는 지점 이름 아래 줄 */
+.escape-table__farthest {
+  display: flex;
+  width: fit-content;
+  margin: 2px 0;
+}
+
+.escape-table__exit {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.escape-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  font-size: var(--text-sm);
+}
+
+.escape-actions__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
