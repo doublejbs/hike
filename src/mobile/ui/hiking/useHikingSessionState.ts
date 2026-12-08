@@ -18,11 +18,8 @@ import {
   isAcceptedFixStale,
 } from '@mobile/util/HikingSession';
 import type { HikingSessionUpdate } from '@mobile/util/HikingSession';
-import {
-  getThresholdStorage,
-  loadOffRouteThreshold,
-  saveOffRouteThreshold,
-} from '@mobile/util/OffRouteThresholdStorage';
+import { loadOffRouteThreshold, saveOffRouteThreshold } from '@mobile/util/OffRouteThresholdStorage';
+import { getDeviceStorage } from '@mobile/util/DeviceStorage';
 
 /** 새 점이 오지 않아도 이탈 지속 시간(30초)을 세고 일몰까지 남은 시간을 갱신하는 주기 (ms) */
 export const HIKING_TICK_MS = 5_000;
@@ -40,7 +37,7 @@ export const HIKING_TICK_MS = 5_000;
 export const useHikingSessionState = (plan: RoutePlan, ports: HikingDevicePorts) => {
   // 계획이 바뀌면(id·수정일) 셸이 상세를 다시 마운트하므로 경로 색인은 마운트할 때 한 번만 만든다
   const [routeIndex] = useState(() => createRouteProgressIndex(plan.path));
-  const [thresholdMeters, setThresholdMeters] = useState(() => loadOffRouteThreshold(getThresholdStorage()));
+  const [thresholdMeters, setThresholdMeters] = useState(() => loadOffRouteThreshold(getDeviceStorage()));
   const [locationStatus, setLocationStatus] = useState(HikingLocationStatus.REQUESTING);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [session, setSession] = useState(createHikingSession);
@@ -192,7 +189,7 @@ export const useHikingSessionState = (plan: RoutePlan, ports: HikingDevicePorts)
   };
 
   const handleSelectThreshold = (meters: number) => {
-    setThresholdMeters(saveOffRouteThreshold(getThresholdStorage(), meters));
+    setThresholdMeters(saveOffRouteThreshold(getDeviceStorage(), meters));
   };
 
   return {

@@ -65,8 +65,9 @@ export const useMobileHikingViewState = (plan: RoutePlan, ports: HikingDevicePor
       heading: session.heading,
       isFollowing: controls.isFollowing,
       isHeadingUp: controls.isHeadingUp,
+      viewMode: controls.viewMode,
     }),
-    [session.latestFix, session.heading, controls.isFollowing, controls.isHeadingUp],
+    [session.latestFix, session.heading, controls.isFollowing, controls.isHeadingUp, controls.viewMode],
   );
 
   return {
@@ -79,6 +80,7 @@ export const useMobileHikingViewState = (plan: RoutePlan, ports: HikingDevicePor
     banners,
     locationNotice,
     mapViewState,
+    viewModeButton: controls.viewModeButton,
     hasFix: session.latestFix !== null,
     thresholdMeters: hiking.thresholdMeters,
     handleRetryPermission: hiking.handleRetryPermission,
@@ -86,6 +88,7 @@ export const useMobileHikingViewState = (plan: RoutePlan, ports: HikingDevicePor
     handleUserPan: controls.handleUserPan,
     handleFollowMe: controls.handleFollowMe,
     handleToggleHeadingUp: controls.handleToggleHeadingUp,
+    handleToggleViewMode: controls.handleToggleViewMode,
     handleToggleElevationChart,
   };
 };

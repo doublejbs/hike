@@ -7,6 +7,7 @@ import type { LocationFix } from '@shared/model/LocationFix';
 import { HikingCameraMode } from '@mobile/model/HikingCameraMode';
 import { MobileMapLayerId } from '@mobile/model/MobileMapLayerId';
 import { MobileMapSourceId } from '@mobile/model/MobileMapSourceId';
+import { MobileMapViewMode } from '@mobile/model/MobileMapViewMode';
 import {
   HIKING_FOLLOW_ZOOM,
   computeRouteFitPadding,
@@ -16,8 +17,21 @@ import {
 } from '@mobile/util/HikingMapCamera';
 import type { RouteFitPadding } from '@mobile/util/HikingMapCamera';
 import { buildAccuracyCircle, createEmptyAccuracyCircle } from '@mobile/util/HikingMapGeometry';
+import {
+  MAP_VIEW_MODE_TRANSITION_MS,
+  NORTH_UP_BEARING,
+  resolveCameraBearing,
+  resolveCameraPitch,
+  resolveMapViewModeCamera,
+} from '@mobile/util/MapViewModeCamera';
 import { computePathBounds } from '@mobile/util/MobilePlanDetail';
-import { MOBILE_MAP_FIT_MAX_ZOOM, createMobileMap, showMobileRoute } from './MobileMapSetup';
+import {
+  MOBILE_MAP_FIT_MAX_ZOOM,
+  applyMobileMapGestures,
+  applyMobileTerrain,
+  createMobileMap,
+  showMobileRoute,
+} from './MobileMapSetup';
 
 /** 산행 지도에 넘기는 화면 상태 */
 export interface HikingMapViewState {
@@ -29,12 +43,17 @@ export interface HikingMapViewState {
   isFollowing: boolean;
   /** 진행 방향 회전 (false면 북쪽 고정) */
   isHeadingUp: boolean;
+  /** 2D 평면 / 3D 지형 (docs/MobileSpec.md 15) */
+  viewMode: MobileMapViewMode;
 }
 
 const CAMERA_DURATION_MS = 400;
 /** 이 각도(°) 미만의 방향 변화로는 지도를 돌리지 않는다 (흔들림 방지) */
 const MIN_BEARING_CHANGE_DEGREES = 2;
-const NORTH_UP_BEARING = 0;
+/** 이 각도(°) 미만의 기울기 차이로는 지도를 움직이지 않는다 */
+const MIN_PITCH_CHANGE_DEGREES = 1;
+/** 이보다 작으면 다 편 것으로 본다 (°) */
+const FLAT_PITCH_EPSILON = 0.01;
 const ACCURACY_FILL_COLOR = '#4c90f0';
 const ACCURACY_FILL_OPACITY = 0.14;
 const ACCURACY_LINE_OPACITY = 0.5;
@@ -125,6 +144,9 @@ const addAccuracyLayers = (map: MaplibreMap): void => {
  * - 사용자가 지도를 끌거나(dragstart) 두 손가락으로 확대·회전하면(originalEvent가 있는 zoomstart·rotatestart) onUserPan —
  *   화면 상태가 따라가기를 끄고, 경로 다시 맞추기도 멈춘다.
  * - 처음 따라가기로 넘어가면(첫 위치) 따라가기 줌까지 들어가고, 그 뒤로는 사용자의 줌을 그대로 둔다(shouldApplyFollowZoom).
+ * - 2D/3D(docs/MobileSpec.md 15): 3D면 지형(setTerrain)·기울이기/회전 제스처를 켜고 60°로 기울인다. 2D로 바꾸면 기울기를 다 편 뒤
+ *   maxPitch 0·지형 끄기. 코드 이동(경로 맞춤·따라가기·회전)은 지금 모드의 pitch를 넘긴다(resolveCameraPitch).
+ *   두 손가락 기울이기(originalEvent가 있는 pitchstart)도 사용자가 움직인 것으로 본다. 전환 때의 코드 기울이기는 originalEvent가 없다.
  * - 언마운트하면 map.remove()로 마커·리스너까지 제거한다.
  */
 export const useMobileHikingMap = (
@@ -148,6 +170,11 @@ export const useMobileHikingMap = (
   const bottomInsetRef = useRef(bottomInset);
   const topInsetRef = useRef(0);
   const onUserPanRef = useRef(onUserPan);
+  // 지도에 반영한 보기 방식과, 2D로 펴는 중 기울기를 다 편 뒤 maxPitch·지형을 정리할 moveend 처리
+  const appliedViewModeRef = useRef(viewState.viewMode);
+  const pendingFlattenRef = useRef<(() => void) | null>(null);
+  // moveend 안에서 바로 easeTo를 부르지 않도록 한 프레임 미룬 정리 (requestAnimationFrame id)
+  const pendingFlattenFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
     pathRef.current = path;
@@ -185,7 +212,7 @@ export const useMobileHikingMap = (
    * 최신 화면 상태를 지도에 반영한다. 시점은 스타일을 불러오기 전에도 맞춘다 — 지도를 만들자마자 가림 영역을 뺀
    * 경로 맞춤을 해서 첫 화면이 튀지 않게 한다. 점·원은 불러온 뒤 load 처리가 반영한다
    */
-  const syncLocationRef = useRef(() => {
+  const syncLocationRef = useRef((transitionMs?: number) => {
     const map = mapRef.current;
     const marker = markerRef.current;
 
@@ -197,8 +224,9 @@ export const useMobileHikingMap = (
       syncMarker(map, marker);
     }
 
-    const { fix, heading, isFollowing, isHeadingUp } = viewStateRef.current;
+    const { fix, heading, isFollowing, isHeadingUp, viewMode } = viewStateRef.current;
     const cameraMode = resolveHikingCameraMode({ hasFix: fix !== null, isFollowing });
+    const targetPitch = resolveCameraPitch({ cameraMode, viewMode });
     const isFollowZoomNeeded = shouldApplyFollowZoom({
       previousMode: lastCameraModeRef.current,
       mode: cameraMode,
@@ -219,14 +247,18 @@ export const useMobileHikingMap = (
       const bounds = computePathBounds(pathRef.current);
 
       if (bounds !== null && shouldRefitRoute(lastFit, fitPadding)) {
-        // 그리기 전(불러오기 전·첫 맞춤)에는 바로, 보이는 중에 덩어리 높이가 바뀌면 부드럽게
+        // 그리기 전(불러오기 전·첫 맞춤)에는 바로, 보이는 중에 덩어리 높이가 바뀌면 부드럽게, 2D/3D 전환이면 전환 시간으로
+        const animatedMs = transitionMs ?? (lastFit === null ? 0 : CAMERA_DURATION_MS);
+
         map.fitBounds(bounds, {
           padding: fitPadding,
           absolutePadding: true,
           maxZoom: MOBILE_MAP_FIT_MAX_ZOOM,
           bearing: NORTH_UP_BEARING,
+          // 경로 맞춤 시점에서는 지금 모드의 기울기를 유지한다 (3D를 펴지 않게)
+          ...(targetPitch === null ? {} : { pitch: targetPitch }),
           linear: true,
-          duration: lastFit === null || !isLoadedRef.current ? 0 : CAMERA_DURATION_MS,
+          duration: isLoadedRef.current ? animatedMs : 0,
         });
         lastRouteFitRef.current = fitPadding;
       }
@@ -237,7 +269,14 @@ export const useMobileHikingMap = (
     // 맞춤이 끝나면(위치를 받음·사용자가 움직임) 다음에 위치가 없어질 때 다시 맞춘다
     lastRouteFitRef.current = null;
 
-    const targetBearing = isHeadingUp ? (heading ?? map.getBearing()) : NORTH_UP_BEARING;
+    // 사용자가 움직인 3D 북쪽 고정이면 사용자가 돌린 방위를 그대로 둔다 (null)
+    const targetBearing = resolveCameraBearing({
+      cameraMode,
+      viewMode,
+      isHeadingUp,
+      heading,
+      currentBearing: map.getBearing(),
+    });
     const camera: EaseToOptions = { duration: CAMERA_DURATION_MS };
     const padding: Required<PaddingOptions> = {
       top: topInsetRef.current,
@@ -260,8 +299,17 @@ export const useMobileHikingMap = (
       }
     }
 
-    if (computeBearingDelta(map.getBearing(), targetBearing) >= MIN_BEARING_CHANGE_DEGREES) {
+    if (
+      targetBearing !== null &&
+      computeBearingDelta(map.getBearing(), targetBearing) >= MIN_BEARING_CHANGE_DEGREES
+    ) {
       camera.bearing = targetBearing;
+      shouldMove = true;
+    }
+
+    // 따라가기·회전도 지금 모드의 기울기로 (사용자가 움직인 3D면 사용자의 기울기를 그대로 둔다 — null)
+    if (targetPitch !== null && Math.abs(map.getPitch() - targetPitch) >= MIN_PITCH_CHANGE_DEGREES) {
+      camera.pitch = targetPitch;
       shouldMove = true;
     }
 
@@ -279,6 +327,124 @@ export const useMobileHikingMap = (
     }
   });
 
+  /** 2D로 펴는 중이던 정리(moveend 대기·한 프레임 미룬 처리)를 취소한다 (다시 3D로 바꿨거나 지도를 지울 때) */
+  const cancelPendingFlattenRef = useRef((map: MaplibreMap): void => {
+    const pending = pendingFlattenRef.current;
+    const frame = pendingFlattenFrameRef.current;
+
+    if (pending !== null) {
+      map.off('moveend', pending);
+      pendingFlattenRef.current = null;
+    }
+
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+      pendingFlattenFrameRef.current = null;
+    }
+  });
+
+  /** 경로 맞춤 중이면 지금 기울기·지형으로 경로를 다시 맞춘다 (지형을 켜거나 끈 뒤) */
+  const refitRouteIfFittingRef = useRef((transitionMs?: number): void => {
+    if (lastCameraModeRef.current !== HikingCameraMode.FIT_ROUTE) {
+      return;
+    }
+
+    lastRouteFitRef.current = null;
+    syncLocationRef.current(transitionMs);
+  });
+
+  /**
+   * 2D로 펴는 움직임이 끝났으면 maxPitch 0으로 고정하고 지형을 끈다. 펴는 중에 다른 움직임(손으로 끌기 등)에 끊겨
+   * 기울기가 남았으면 다시 편다. 아직 움직이는 중이면 끝날 때(moveend)까지 기다리고, moveend 안에서 바로 easeTo를
+   * 부르지 않도록(easeTo가 끊으며 moveend를 동기로 다시 낸다) 한 프레임 미뤄 처리한다. 지형을 끈 뒤 경로 맞춤 중이면 다시 맞춘다
+   */
+  const settleFlattenRef = useRef((map: MaplibreMap): void => {
+    if (map.isMoving()) {
+      const handleMoveEnd = () => {
+        pendingFlattenRef.current = null;
+        pendingFlattenFrameRef.current = requestAnimationFrame(() => {
+          pendingFlattenFrameRef.current = null;
+          settleFlattenRef.current(map);
+        });
+      };
+
+      pendingFlattenRef.current = handleMoveEnd;
+      map.once('moveend', handleMoveEnd);
+
+      return;
+    }
+
+    if (appliedViewModeRef.current !== MobileMapViewMode.FLAT_2D) {
+      return;
+    }
+
+    if (map.getPitch() > FLAT_PITCH_EPSILON) {
+      map.easeTo({ pitch: 0, duration: CAMERA_DURATION_MS });
+      settleFlattenRef.current(map);
+
+      return;
+    }
+
+    const flatCamera = resolveMapViewModeCamera(MobileMapViewMode.FLAT_2D);
+
+    map.setMaxPitch(flatCamera.maxPitch);
+
+    if (isLoadedRef.current) {
+      applyMobileTerrain(map, flatCamera);
+      refitRouteIfFittingRef.current(CAMERA_DURATION_MS);
+    }
+  });
+
+  /**
+   * 2D/3D 전환 (docs/MobileSpec.md 15.2): 3D는 최대 기울기·제스처·지형을 먼저 켜고 기울인다. 2D는 제스처를 막고 편 뒤
+   * maxPitch 0·지형 끄기(settleFlattenRef). 경로 맞춤 중이면 지형을 켜거나 끈 뒤 새 기울기로 경로를 다시 맞추고,
+   * 아니면 기울기만 바꾼다(2D 북쪽 고정이면 방위도 0으로).
+   * 코드 이동이라 originalEvent가 없어 따라가기를 끄지 않는다
+   */
+  const applyViewModeRef = useRef((mode: MobileMapViewMode) => {
+    const map = mapRef.current;
+
+    if (map === null || appliedViewModeRef.current === mode) {
+      return;
+    }
+
+    const camera = resolveMapViewModeCamera(mode);
+
+    appliedViewModeRef.current = mode;
+    cancelPendingFlattenRef.current(map);
+    applyMobileMapGestures(map, camera);
+
+    if (mode === MobileMapViewMode.TERRAIN_3D) {
+      map.setMaxPitch(camera.maxPitch);
+
+      if (isLoadedRef.current) {
+        applyMobileTerrain(map, camera);
+      }
+    }
+
+    const isFittingRoute =
+      lastCameraModeRef.current === HikingCameraMode.FIT_ROUTE && computePathBounds(pathRef.current) !== null;
+
+    // 경로 맞춤은 지형을 켜거나 끈 뒤에 한 번만: 3D는 지형을 위에서 먼저 켰으므로 여기서 기울이며 다시 맞추고,
+    // 2D는 여기서 펴기만 하고 지형을 끈 뒤 settleFlattenRef가 다시 맞춘다
+    if (isFittingRoute && mode === MobileMapViewMode.TERRAIN_3D) {
+      refitRouteIfFittingRef.current(MAP_VIEW_MODE_TRANSITION_MS);
+    } else {
+      const transition: EaseToOptions = { pitch: camera.pitch, duration: MAP_VIEW_MODE_TRANSITION_MS };
+
+      // 2D 북쪽 고정이면 3D에서 손으로 돌린 방위도 함께 북쪽으로 되돌린다 (진행 방향 회전은 따라가기가 맞춘다)
+      if (mode === MobileMapViewMode.FLAT_2D && !viewStateRef.current.isHeadingUp) {
+        transition.bearing = NORTH_UP_BEARING;
+      }
+
+      map.easeTo(transition);
+    }
+
+    if (mode === MobileMapViewMode.FLAT_2D) {
+      settleFlattenRef.current(map);
+    }
+  });
+
   useEffect(() => {
     const container = containerRef.current;
 
@@ -286,7 +452,13 @@ export const useMobileHikingMap = (
       return undefined;
     }
 
-    const map = createMobileMap(container, pathRef.current, { attributionPosition: ATTRIBUTION_POSITION });
+    const initialViewMode = viewStateRef.current.viewMode;
+    // 정리 함수가 쓰는 취소 처리 (ref가 늘 같은 함수를 들고 있다)
+    const cancelPendingFlatten = cancelPendingFlattenRef.current;
+    const map = createMobileMap(container, pathRef.current, {
+      attributionPosition: ATTRIBUTION_POSITION,
+      viewMode: initialViewMode,
+    });
     // 지도와 함께 돌도록 map 기준으로 회전한다 (진행 방향 회전 모드에서는 쐐기가 화면 위를 향한다)
     const marker = new Marker({
       element: createMarkerElement(),
@@ -301,12 +473,27 @@ export const useMobileHikingMap = (
     lastCameraModeRef.current = null;
     isFollowZoomPendingRef.current = false;
     lastRouteFitRef.current = null;
+    appliedViewModeRef.current = initialViewMode;
+    pendingFlattenRef.current = null;
+    pendingFlattenFrameRef.current = null;
     topInsetRef.current = measureTopInset(container);
 
     map.on('load', () => {
       isLoadedRef.current = true;
       showMobileRoute(map, pathRef.current);
       addAccuracyLayers(map);
+
+      // 불러오기 전에 3D로 시작했거나 바꿨으면 이제 지형을 켠다 (2D는 지형 없이 시작한다)
+      if (appliedViewModeRef.current === MobileMapViewMode.TERRAIN_3D) {
+        applyMobileTerrain(map, resolveMapViewModeCamera(MobileMapViewMode.TERRAIN_3D));
+      }
+
+      // 경로 맞춤 중이면 지금 모드(지형·기울기) 기준으로 다시 맞춘다
+      // (불러오기 전에 3D→2D로 바꾼 경우에도 60°로 맞춘 화면이 남지 않게)
+      if (lastCameraModeRef.current === HikingCameraMode.FIT_ROUTE) {
+        lastRouteFitRef.current = null;
+      }
+
       syncLocationRef.current();
     });
 
@@ -315,8 +502,8 @@ export const useMobileHikingMap = (
       onUserPanRef.current();
     });
 
-    // 두 손가락 확대·회전도 사용자가 움직인 것으로 본다 — 경로 다시 맞추기·따라가기가 되돌리지 않게.
-    // 코드 이동(fitBounds·easeTo)에는 originalEvent가 없다
+    // 두 손가락 확대·회전·기울이기(3D)도 사용자가 움직인 것으로 본다 — 경로 다시 맞추기·따라가기가 되돌리지 않게.
+    // 코드 이동(fitBounds·easeTo — 2D/3D 전환 기울이기 포함)에는 originalEvent가 없다
     const handleUserGesture = (event: { originalEvent?: Event }) => {
       if (event.originalEvent !== undefined) {
         onUserPanRef.current();
@@ -325,6 +512,7 @@ export const useMobileHikingMap = (
 
     map.on('zoomstart', handleUserGesture);
     map.on('rotatestart', handleUserGesture);
+    map.on('pitchstart', handleUserGesture);
 
     // 가림 영역을 뺀 경로 맞춤을 그리기 전에 한다 (첫 화면이 튀지 않게)
     syncLocationRef.current();
@@ -333,14 +521,19 @@ export const useMobileHikingMap = (
       mapRef.current = null;
       markerRef.current = null;
       isLoadedRef.current = false;
+      cancelPendingFlatten(map);
       marker.remove();
       map.remove();
     };
   }, [containerRef]);
 
-  const { fix, heading, isFollowing, isHeadingUp } = viewState;
+  const { fix, heading, isFollowing, isHeadingUp, viewMode } = viewState;
 
   useEffect(() => {
     syncLocationRef.current();
   }, [fix, heading, isFollowing, isHeadingUp, bottomInset]);
+
+  useEffect(() => {
+    applyViewModeRef.current(viewMode);
+  }, [viewMode]);
 };

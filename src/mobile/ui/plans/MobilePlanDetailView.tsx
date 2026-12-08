@@ -50,6 +50,7 @@ export const MobilePlanDetailView = ({
     banners,
     locationNotice,
     mapViewState,
+    viewModeButton,
     hasFix,
     thresholdMeters,
     handleRetryPermission,
@@ -57,6 +58,7 @@ export const MobilePlanDetailView = ({
     handleUserPan,
     handleFollowMe,
     handleToggleHeadingUp,
+    handleToggleViewMode,
     handleToggleElevationChart,
   } = useMobileHikingViewState(plan, ports);
   const { summary, isExporting, handleExportGpx } = useMobilePlanDetailState(plan);
@@ -67,11 +69,13 @@ export const MobilePlanDetailView = ({
       <MobileHikingMapView
         path={plan.path}
         viewState={mapViewState}
+        viewModeButton={viewModeButton}
         bottomInset={stackHeight}
         hasFix={hasFix}
         onUserPan={handleUserPan}
         onFollowMe={handleFollowMe}
         onToggleHeadingUp={handleToggleHeadingUp}
+        onToggleViewMode={handleToggleViewMode}
       />
       <MobilePlanDetailHeaderView planName={plan.name} onBack={onBack} />
       <div className="m-hiking-stack" ref={stackRef}>
