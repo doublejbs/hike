@@ -148,6 +148,8 @@ VITE_AUTH_PROVIDERS=google,kakao
    - `dist-web/`를 그대로 올리는 정적 배포다. Vercel의 빌드 단계는 쓰지 않는다.
    - `dist-web/vercel.json`(원본 `src/web/public/vercel.json`)이 보안 헤더(`X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options`·`Strict-Transport-Security`)와 캐시(`assets/` 1년 immutable, `index.html` no-cache)를 설정한다. CSP는 index.html의 meta 태그가 담당한다.
    - 개인정보처리방침은 `https://<배포 주소>/Privacy.html`로 열린다.
+   - 공유 미리보기(F20): `index.html`에 OG·Twitter 태그가 들어간다. `og:url`·`og:image`·`canonical`은 절대 주소라 `.env.local`의 `VITE_PUBLIC_SITE_URL`(https 배포 주소)로 만든다. 값이 없거나 잘못되면 빌드가 경고를 내고 그 태그만 빠진다. 미리보기 이미지는 `https://<배포 주소>/OgImage.png`이며, 바꾸려면 `build/OgImage.html`을 고친 뒤 `npm run og-image`로 `src/web/public/OgImage.png`·`Icon-180.png`·`Icon-32.png`를 다시 만든다(이 파일들은 이름에 해시가 없어 캐시를 길게 두지 않는다).
+   - 카카오톡은 스크랩 결과를 캐시한다. 배포 후 미리보기가 바뀌지 않으면 카카오 개발자 도구 [공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에 배포 주소를 넣고 **캐시 초기화**를 누른 뒤 다시 공유한다.
 3. 배포 주소(예: `https://ridgeline.example.app/`)를 Supabase **Authentication → URL Configuration**에 넣는다.
    - **Redirect URLs**에 배포 주소를 끝 슬래시까지 그대로 추가한다(웹은 사이트 루트로 돌아온다. 4절 참고).
    - **Site URL**을 배포 주소로 바꾼다.

@@ -1,0 +1,125 @@
+<!doctype html>
+<!-- 공유 미리보기 이미지 원본 (F20). `npm run og-image`가 1200×630 PNG(src/web/public/OgImage.png)로 굽는다 -->
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      @font-face {
+        font-family: 'Inter Variable';
+        font-weight: 100 900;
+        src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')
+          format('woff2');
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #111418;
+      }
+
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        background:
+          radial-gradient(ellipse 70% 60% at 78% 18%, rgba(240, 180, 60, 0.1), transparent 70%),
+          linear-gradient(180deg, #0d1014 0%, #111418 55%, #141a20 100%);
+        font-family: 'Inter Variable', 'Apple SD Gothic Neo', sans-serif;
+        color: #e8edf2;
+      }
+
+      .ridges {
+        position: absolute;
+        inset: 0;
+      }
+
+      .content {
+        position: absolute;
+        left: 96px;
+        top: 112px;
+        display: flex;
+        align-items: center;
+        gap: 44px;
+      }
+
+      .icon {
+        width: 168px;
+        height: 168px;
+        border-radius: 38px;
+        box-shadow:
+          0 0 0 1px rgba(255, 255, 255, 0.08),
+          0 18px 48px rgba(0, 0, 0, 0.45);
+      }
+
+      .title {
+        font-size: 124px;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        line-height: 1;
+      }
+
+      .subtitle {
+        margin-top: 18px;
+        font-family: 'Apple SD Gothic Neo', sans-serif;
+        font-size: 34px;
+        font-weight: 600;
+        color: #3fb9a0;
+        letter-spacing: -0.01em;
+      }
+
+      .tagline {
+        position: absolute;
+        left: 100px;
+        top: 352px;
+        width: 1000px;
+        font-family: 'Apple SD Gothic Neo', sans-serif;
+        font-size: 38px;
+        font-weight: 500;
+        line-height: 1.45;
+        color: #c3ccd5;
+        letter-spacing: -0.015em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <svg class="ridges" width="1200" height="630" viewBox="0 0 1200 630" aria-hidden="true">
+        <polygon
+          points="0,620 140,560 260,590 400,510 520,565 640,490 760,540 880,470 1010,530 1110,490 1200,515 1200,630 0,630"
+          fill="#151c23"
+        />
+        <polygon
+          points="0,625 120,590 230,610 360,565 470,600 600,550 720,595 850,555 980,600 1090,570 1200,595 1200,630 0,630"
+          fill="#1a232c"
+        />
+        <polyline
+          points="0,620 140,560 260,590 400,510 520,565 640,490 760,540 880,470 1010,530 1110,490 1200,515"
+          fill="none"
+          stroke="#3fb9a0"
+          stroke-opacity="0.55"
+          stroke-width="3"
+          stroke-linejoin="round"
+        />
+        <circle cx="880" cy="470" r="7" fill="#f0b43c" />
+      </svg>
+      <div class="content">
+        <img class="icon" src="Icon.svg" alt="" />
+        <div>
+          <h1 class="title">Ridgeline</h1>
+          <p class="subtitle">3D 등산 계획</p>
+        </div>
+      </div>
+      <p class="tagline">
+        실제 위성영상과 지형 위에서 산을 미리 오르고,<br />경로·고도·기상·일몰까지 한 번에 계획하세요.
+      </p>
+    </div>
+  </body>
+</html>

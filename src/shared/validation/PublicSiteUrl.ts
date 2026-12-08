@@ -21,7 +21,7 @@ const toSafeHttpsUrl = (value: string): string | null => {
  * 배포된 웹 주소(데스크탑의 VITE_PUBLIC_SITE_URL)의 기준 경로(`origin + 경로/`).
  * https만, 사용자 정보·쿼리·해시가 없어야 한다. 비었거나 잘못된 값이면 null.
  */
-const resolvePublicSiteBase = (siteUrl: unknown): string | null => {
+export const resolvePublicSiteBase = (siteUrl: unknown): string | null => {
   if (typeof siteUrl !== 'string') {
     return null;
   }
@@ -83,10 +83,12 @@ export const resolvePagePrivacyPolicyUrl = (pageUrl: string): string | null =>
   resolvePageFileUrl(pageUrl, PRIVACY_POLICY_FILE_NAME);
 
 /** 데스크탑: 배포된 웹 주소에서 이용약관 주소(`<값>/Terms.html`)를 만든다. 규칙은 buildPrivacyPolicyUrl과 같다 */
-export const buildTermsUrl = (siteUrl: unknown): string | null => buildPublicSiteFileUrl(siteUrl, TERMS_FILE_NAME);
+export const buildTermsUrl = (siteUrl: unknown): string | null =>
+  buildPublicSiteFileUrl(siteUrl, TERMS_FILE_NAME);
 
 /** 웹: 현재 페이지 주소 기준 `./Terms.html`의 절대 주소. 페이지 주소가 URL이 아니면 null */
-export const resolvePageTermsUrl = (pageUrl: string): string | null => resolvePageFileUrl(pageUrl, TERMS_FILE_NAME);
+export const resolvePageTermsUrl = (pageUrl: string): string | null =>
+  resolvePageFileUrl(pageUrl, TERMS_FILE_NAME);
 
 /**
  * 데스크탑 "구독하기": 배포된 웹 주소의 구독 화면(`<값>/?subscribe=1`). 규칙은 buildPrivacyPolicyUrl과 같다.
