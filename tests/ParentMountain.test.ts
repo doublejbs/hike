@@ -115,4 +115,12 @@ describe('findParentMountain', () => {
   it('좌표가 없으면 null이다', () => {
     expect(findParentMountain({ points: [] }, [BUKHAN], BUKHAN)).toBeNull();
   });
+
+  it('최대 거리를 넘기면 그 거리 안에서 찾는다 (F26 — 경로 작성 산 자동 선택)', () => {
+    // 북한산 정상에서 북쪽으로 약 5.6 km
+    const target = { points: [{ lat: 37.71, lng: 126.98 }] };
+
+    expect(findParentMountain(target, [BUKHAN], null, 10_000)).toBe(BUKHAN);
+    expect(findParentMountain(target, [BUKHAN], null, 5_500)).toBeNull();
+  });
 });

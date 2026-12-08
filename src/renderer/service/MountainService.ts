@@ -1,5 +1,6 @@
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import type { GeocodeResult } from '@shared/model/GeocodeResult';
+import type { GeoPoint } from '@shared/model/GeoPoint';
 import type { Mountain } from '@shared/model/Mountain';
 import { isSupersededRequestError } from '@shared/service/SupersededRequestError';
 import { recordRecentMountain } from '@renderer/cloud/RecentService';
@@ -29,6 +30,8 @@ interface SelectOptions {
   keepRoute?: boolean;
   /** 정상으로 카메라 이동 여부 */
   fly?: boolean;
+  /** 화면 밖이라도 남길 화면 영역 칸의 좌표 (경로 작성 산 자동 선택의 기준 등산로·POI — F26) */
+  protectPoints?: GeoPoint[];
 }
 
 /** 사진 조회 실패 시 안내 (다른 기능에는 영향 없음) */
@@ -48,10 +51,10 @@ onUserDataReset(() => {
  * 산 영역 등산로: 네트워크를 그 산 영역으로 새로 시작하고(현재 화면 안의 화면 영역 칸은 남긴다 — F24),
  * 도착하면 화면 영역 칸과 합쳐 그래프를 다시 만든다
  */
-const loadTrailNetwork = async (mountain: Mountain, token: number): Promise<void> => {
+const loadTrailNetwork = async (mountain: Mountain, token: number, protectPoints: GeoPoint[]): Promise<void> => {
   const bounds = boundsAround(mountain.summit, NETWORK_LAT_SPAN, NETWORK_LNG_SPAN);
 
-  viewportTrailService.beginMountainSeed(bounds);
+  viewportTrailService.beginMountainSeed(bounds, protectPoints);
 
   try {
     const network = await window.hike.fetchTrailNetwork(bounds);
@@ -133,7 +136,7 @@ export const loadWeatherIfAllowed = async (): Promise<void> => {
 
 /** 산 선택: 카메라 이동 → 등산로 네트워크·기상 예보·현장 사진 병렬 조회 */
 export const selectMountain = async (mountain: Mountain, options: SelectOptions = {}): Promise<void> => {
-  const { keepRoute = false, fly = true } = options;
+  const { keepRoute = false, fly = true, protectPoints = [] } = options;
 
   selectionToken += 1;
 
@@ -154,7 +157,7 @@ export const selectMountain = async (mountain: Mountain, options: SelectOptions 
   // 최근 본 산 기록 (임시 산(GPX·동서트레일) 제외, 실패는 조용히 무시)
   void recordRecentMountain(mountain);
 
-  await Promise.all([loadTrailNetwork(mountain, token), loadWeather(mountain, token), loadPhotos(mountain, token)]);
+  await Promise.all([loadTrailNetwork(mountain, token, protectPoints), loadWeather(mountain, token), loadPhotos(mountain, token)]);
 };
 
 export const searchPlaces = async (query: string): Promise<void> => {

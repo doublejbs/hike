@@ -18,7 +18,7 @@ import { useRouteTabState } from './useRouteTabState';
 export const RouteTabView = () => {
   const {
     mountain,
-    canEditRoute,
+    canStartRoute,
     route,
     difficulty,
     daylight,
@@ -33,7 +33,26 @@ export const RouteTabView = () => {
   } = useRouteTabState();
 
   if (!mountain) {
-    return <EmptyStateView title="선택된 산이 없습니다" hint="좌측 목록에서 산을 고르면 경로를 작성할 수 있습니다." />;
+    return (
+      <EmptyStateView
+        title="선택된 산이 없습니다"
+        hint={
+          canStartRoute ? (
+            <>
+              <div>지도의 등산로로 바로 경로를 작성하면 가까운 산을 자동으로 고릅니다.</div>
+              <div className="button-row">
+                <button type="button" className="btn btn--sm" onClick={handleToggleEditing}>
+                  <IconView name={IconName.PENCIL} size={12} />
+                  경로 작성
+                </button>
+              </div>
+            </>
+          ) : (
+            '좌측 목록에서 산을 고르거나 지도를 확대해 등산로를 불러오면 경로를 작성할 수 있습니다.'
+          )
+        }
+      />
+    );
   }
 
   const hasRoute = route.profile.length >= 2 && route.stats !== null;
@@ -57,7 +76,7 @@ export const RouteTabView = () => {
             type="button"
             className={`btn${route.isEditing ? ' btn--active' : ''}`}
             aria-pressed={route.isEditing}
-            disabled={!canEditRoute}
+            disabled={!canStartRoute}
             onClick={handleToggleEditing}
           >
             <IconView name={IconName.PENCIL} size={12} />

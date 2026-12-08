@@ -73,12 +73,14 @@ const findKfsMountain = (id: string | undefined, mountains: Mountain[]): Mountai
 
 /**
  * 등산로·POI의 상위 산 (F25).
- * 1순위 산림청 등산로 id의 산, 2순위 정상이 5 km 이내인 고른 산(산 목록에 있을 때만 — 임시 산 제외), 3순위 정상이 5 km 이내에서 가장 가까운 산(같으면 목록 순서). 없으면 null
+ * 1순위 산림청 등산로 id의 산, 2순위 정상이 5 km 이내인 고른 산(산 목록에 있을 때만 — 임시 산 제외), 3순위 정상이 5 km 이내에서 가장 가까운 산(같으면 목록 순서). 없으면 null.
+ * maxMeters로 2·3순위 거리 한도를 바꾼다 (경로 작성 산 자동 선택의 화면 중심 기준 10 km — F26)
  */
 export const findParentMountain = (
   target: ParentMountainTarget,
   mountains: Mountain[],
   selectedMountain: Mountain | null,
+  maxMeters = PARENT_MOUNTAIN_MAX_METERS,
 ): Mountain | null => {
   const kfsMountain = findKfsMountain(target.id, mountains);
 
@@ -96,12 +98,12 @@ export const findParentMountain = (
   if (
     selectedMountain &&
     isSelectedListed &&
-    computeDistanceToTarget(selectedMountain.summit, target.points) <= PARENT_MOUNTAIN_MAX_METERS
+    computeDistanceToTarget(selectedMountain.summit, target.points) <= maxMeters
   ) {
     return selectedMountain;
   }
 
-  const bounds = computeSearchBounds(target.points, PARENT_MOUNTAIN_MAX_METERS);
+  const bounds = computeSearchBounds(target.points, maxMeters);
   let nearest: Mountain | null = null;
   let nearestDistance = Number.POSITIVE_INFINITY;
 
@@ -113,7 +115,7 @@ export const findParentMountain = (
     const distance = computeDistanceToTarget(mountain.summit, target.points);
 
     // 같은 거리면 먼저 나온 산을 유지한다 (큐레이션 먼저)
-    if (distance <= PARENT_MOUNTAIN_MAX_METERS && distance < nearestDistance) {
+    if (distance <= maxMeters && distance < nearestDistance) {
       nearest = mountain;
       nearestDistance = distance;
     }

@@ -9,6 +9,7 @@ import { PoiKind } from '@shared/model/PoiKind';
 import type { Trail } from '@shared/model/Trail';
 import { SAC_SCALE_META, TRAIL_KIND_META } from '@renderer/data/ObjectCatalog';
 import { toPoiImageId } from './PoiImages';
+import { TrailEndpoint } from './TrailEndpoint';
 
 const LABELLED_KINDS = new Set<PoiKind>([PoiKind.PEAK, PoiKind.HUT]);
 
@@ -110,3 +111,27 @@ export const buildPointFeature = (point: GeoPoint): Feature<Point> => ({
   geometry: { type: 'Point', coordinates: toPosition(point) },
   properties: {},
 });
+
+/** 끝점 표시 글자 */
+const TRAIL_ENDPOINT_LABELS: Record<TrailEndpoint, string> = {
+  [TrailEndpoint.START]: '시작',
+  [TrailEndpoint.END]: '끝',
+};
+
+const buildTrailEndpointFeature = (point: GeoPoint, endpoint: TrailEndpoint): Feature<Point> => ({
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: toPosition(point) },
+  properties: { endpoint, label: TRAIL_ENDPOINT_LABELS[endpoint] },
+});
+
+/** 고른 등산로 강조선 양 끝의 "시작"·"끝" 표시 — 좌표의 첫 점·마지막 점 (F26). 좌표가 2개 미만이면 없다 */
+export const buildTrailEndpointFeatures = (points: GeoPoint[]): Feature<Point>[] => {
+  const first = points[0];
+  const last = points.at(-1);
+
+  if (points.length < 2 || !first || !last) {
+    return [];
+  }
+
+  return [buildTrailEndpointFeature(first, TrailEndpoint.START), buildTrailEndpointFeature(last, TrailEndpoint.END)];
+};

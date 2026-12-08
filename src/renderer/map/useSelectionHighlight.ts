@@ -7,10 +7,10 @@ import { useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
-import { buildLineCollection, buildPointFeature, createEmptyCollection } from './FeatureBuilders';
+import { buildLineCollection, buildPointFeature, buildTrailEndpointFeatures, createEmptyCollection } from './FeatureBuilders';
 import { MapSourceId } from './MapSourceId';
 
-/** 인스펙터에서 선택한 객체를 지도 위에 강조한다 */
+/** 인스펙터에서 선택한 객체를 지도 위에 강조한다 (등산로는 끝점 표시 포함) */
 export const useSelectionHighlight = (map: MaplibreMap | null): void => {
   const selected = useSelectionStore((state) => state.selected);
   const network = useExploreStore((state) => state.network);
@@ -29,7 +29,13 @@ export const useSelectionHighlight = (map: MaplibreMap | null): void => {
     if (selected?.type === ObjectType.TRAIL) {
       const trail = network?.trails.find((candidate) => candidate.id === selected.id);
 
-      collection = trail ? buildLineCollection(trail.points) : collection;
+      // 강조선 양 끝에 "시작"·"끝" 표시를 함께 그린다 (F26)
+      collection = trail
+        ? {
+            type: 'FeatureCollection',
+            features: [...buildLineCollection(trail.points).features, ...buildTrailEndpointFeatures(trail.points)],
+          }
+        : collection;
     } else if (selected?.type === ObjectType.MOUNTAIN && mountain) {
       collection = { type: 'FeatureCollection', features: [buildPointFeature(mountain.summit)] };
     } else if (selected?.type === ObjectType.WAYPOINT) {

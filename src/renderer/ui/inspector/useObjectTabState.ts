@@ -5,7 +5,7 @@ import type { ObjectRef } from '@renderer/model/ObjectRef';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { flyToPoint } from '@renderer/map/CameraMoves';
-import { useExploreStore } from '@renderer/state/ExploreStore';
+import { selectCanStartRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useFavoriteStore } from '@renderer/state/FavoriteStore';
 import { useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
@@ -16,12 +16,14 @@ import { toErrorMessage } from '@renderer/util/ErrorMessage';
 import type { ObjectLink } from '@renderer/service/ObjectModel';
 import { describeObject } from '@renderer/service/ObjectModel';
 import { selectMountain } from '@renderer/service/MountainService';
+import { createRouteFromTrail } from '@renderer/service/RouteService';
 
 export const useObjectTabState = () => {
   const selected = useSelectionStore((state) => state.selected);
   const select = useSelectionStore((state) => state.select);
   const mountain = useExploreStore((state) => state.mountain);
   const network = useExploreStore((state) => state.network);
+  const canStartRoute = useExploreStore(selectCanStartRoute);
   const waypoints = useRouteStore((state) => state.waypoints);
   const profile = useRouteStore((state) => state.profile);
   const waypointDistances = useRouteStore((state) => state.waypointDistances);
@@ -67,6 +69,16 @@ export const useObjectTabState = () => {
       : null;
   const isFavorite = favoriteMountain !== null && favorites.some((favorite) => favorite.id === favoriteMountain.id);
   const isFavoriteBusy = favoriteMountain !== null && pendingFavoriteIds.includes(favoriteMountain.id);
+
+  // 등산로 객체면 "이 등산로로 경로 만들기"를 보여 준다 (F26)
+  const routeTrailId = description?.ref.type === ObjectType.TRAIL ? description.ref.id : null;
+  const canCreateRouteFromTrail = routeTrailId !== null && canStartRoute;
+
+  const handleCreateRouteFromTrail = () => {
+    if (routeTrailId) {
+      createRouteFromTrail(routeTrailId);
+    }
+  };
 
   const handleToggleFavorite = () => {
     if (favoriteMountain) {
@@ -125,6 +137,9 @@ export const useObjectTabState = () => {
     favoriteMountain,
     isFavorite,
     isFavoriteBusy,
+    isTrail: routeTrailId !== null,
+    canCreateRouteFromTrail,
+    handleCreateRouteFromTrail,
     handleToggleFavorite,
     handleSelectLink,
     handleFlyTo,

@@ -42,6 +42,9 @@ export enum MapLayerId {
   /** 실사 나무 스프라이트 (커스텀 레이어, three.js) */
   TREE_SPRITE = 'tree-sprite',
   SELECTION_POINT = 'selection-point',
+  /** 고른 등산로 끝점 표시 (F26): 작은 원 + "시작"·"끝" 글자 */
+  SELECTION_ENDPOINT = 'selection-endpoint',
+  SELECTION_ENDPOINT_LABEL = 'selection-endpoint-label',
   /** 지명·도로명 글자 (BaseMapLayers.ts, 두 배경 모두에 겹친다) */
   LABEL_WATERWAY = 'label-waterway',
   LABEL_WATER_LINE = 'label-water-line',

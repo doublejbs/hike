@@ -62,6 +62,12 @@ type ExploreSnapshot = Pick<ExploreState, 'mountain' | 'graph' | 'networkState' 
 export const selectCanEditRoute = (state: ExploreSnapshot): boolean =>
   state.mountain !== null && (state.graph?.nodes.size ?? 0) > 0;
 
+/**
+ * 경로 작성 시작 버튼 활성 여부: 등산로 그래프 노드가 1개 이상 (산 영역이든 화면 영역이든 — F26).
+ * 산을 고르지 않았으면 setEditing(true)가 산을 자동으로 고른다
+ */
+export const selectCanStartRoute = (state: ExploreSnapshot): boolean => (state.graph?.nodes.size ?? 0) > 0;
+
 /** 상태 바 OSM 표시: 산 영역 조회가 없으면(IDLE) 화면 영역 조회 상태를 보여 준다 (F24) */
 export const selectTrailSourceState = (state: ExploreSnapshot): LoadState =>
   state.networkState === LoadState.IDLE ? state.viewportTrailState : state.networkState;

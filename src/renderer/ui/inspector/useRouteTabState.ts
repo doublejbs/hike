@@ -5,14 +5,15 @@ import { rateDifficulty } from '@shared/domain/route/DifficultyRater';
 import { planDaylightSafely } from '@shared/domain/sun/DaylightPlanner';
 import { startFlythrough } from '@renderer/service/FlythroughLauncher';
 import { setEditing } from '@renderer/service/RouteService';
-import { selectCanEditRoute, useExploreStore } from '@renderer/state/ExploreStore';
+import { selectCanStartRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { fromLocalInputValue, toLocalInputValue } from '@renderer/util/DateInput';
 
 export const useRouteTabState = () => {
   const mountain = useExploreStore((state) => state.mountain);
-  const canEditRoute = useExploreStore(selectCanEditRoute);
+  // 등산로 그래프가 있으면 산을 고르지 않아도 켤 수 있다 — 켜면 산을 자동으로 고른다 (F26)
+  const canStartRoute = useExploreStore(selectCanStartRoute);
   const route = useRouteStore();
   const { isAvailable: canUseFlythrough } = usePaidFeature(PaidFeature.FLYTHROUGH);
   const { isAvailable: canUseWeather } = usePaidFeature(PaidFeature.WEATHER);
@@ -60,7 +61,7 @@ export const useRouteTabState = () => {
 
   return {
     mountain,
-    canEditRoute,
+    canStartRoute,
     route,
     difficulty,
     daylight,

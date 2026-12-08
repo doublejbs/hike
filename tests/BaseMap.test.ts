@@ -89,9 +89,12 @@ describe('일반 지도·지명 레이어 정의 (F15)', () => {
     expect(order.slice(indexOf(MapLayerId.BACKGROUND) + 1, indexOf(MapLayerId.SATELLITE))).toEqual(
       STANDARD_MAP_LAYER_IDS,
     );
-    expect(order.slice(indexOf(MapLayerId.SELECTION_POINT) + 1, indexOf(MapLayerId.POI_SYMBOL))).toEqual(
+    expect(order.slice(indexOf(MapLayerId.SELECTION_POINT) + 1, indexOf(MapLayerId.SELECTION_ENDPOINT))).toEqual(
       PLACE_LABEL_LAYER_IDS,
     );
+    // 고른 등산로 끝점 원(F26)은 지명 위·POI 심볼 바로 아래, 글자는 POI 심볼 바로 위 (봉우리 아이콘에 가리지 않게)
+    expect(indexOf(MapLayerId.SELECTION_ENDPOINT) + 1).toBe(indexOf(MapLayerId.POI_SYMBOL));
+    expect(indexOf(MapLayerId.SELECTION_ENDPOINT_LABEL)).toBe(indexOf(MapLayerId.POI_SYMBOL) + 1);
     expect(indexOf(MapLayerId.TREE_CROWN_TOP)).toBeLessThan(indexOf(PLACE_LABEL_LAYER_IDS[0]));
     expect(indexOf(MapLayerId.POI_SYMBOL)).toBeLessThan(indexOf(MapLayerId.PHOTO_SYMBOL));
   });

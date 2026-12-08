@@ -8,6 +8,7 @@ import { buildTrailGraph } from '@shared/domain/route/TrailGraph';
 import { LoadState } from '@renderer/model/LoadState';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { elevationSampler } from '@renderer/service/ElevationSampler';
+import { ROUTE_MOUNTAIN_NOT_FOUND_MESSAGE } from '@renderer/service/RouteMountainPicker';
 import { ROUTE_NEEDS_MOUNTAIN_MESSAGE, addWaypointAt, analyzeRoute, setEditing } from '@renderer/service/RouteService';
 import { selectCanEditRoute, selectTrailSourceState, useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
@@ -49,7 +50,7 @@ const loadViewportOnlyNetwork = (): void => {
   useExploreStore.getState().setNetwork(NETWORK, buildTrailGraph(NETWORK.trails), LoadState.IDLE);
 };
 
-describe('경로 작성 진입 조건 — 산 선택 필요 (F24)', () => {
+describe('경로 작성 진입 조건 — 산 선택 필요 (F24·F26)', () => {
   beforeEach(() => {
     vi.mocked(showToast).mockClear();
     vi.mocked(elevationSampler.sampleElevations).mockImplementation(async (points) => ({
@@ -60,15 +61,16 @@ describe('경로 작성 진입 조건 — 산 선택 필요 (F24)', () => {
     useRouteStore.getState().resetRoute();
   });
 
-  it('산을 고르지 않았으면 등산로 그래프가 있어도 경로 작성을 켜지 않는다', () => {
+  it('산을 고르지 않았고 근처 산도 찾지 못하면 등산로 그래프가 있어도 경로 작성을 켜지 않는다 (F26)', () => {
     loadViewportOnlyNetwork();
 
     expect(selectCanEditRoute(useExploreStore.getState())).toBe(false);
 
+    // 지도가 없어 화면 중심을 모르고 고른 객체도 없다 — 자동으로 고를 산이 없다
     setEditing(true);
 
     expect(useRouteStore.getState().isEditing).toBe(false);
-    expect(showToast).toHaveBeenCalledWith(ROUTE_NEEDS_MOUNTAIN_MESSAGE, ToastLevel.WARNING);
+    expect(showToast).toHaveBeenCalledWith(ROUTE_MOUNTAIN_NOT_FOUND_MESSAGE, ToastLevel.WARNING);
   });
 
   it('산을 고르지 않았으면 지도를 클릭해도 경유점을 추가하지 않는다', () => {

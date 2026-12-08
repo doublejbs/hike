@@ -16,6 +16,7 @@ import { createFieldReportLayers, createFieldReportSource } from './FieldReportL
 import { MapLayerId } from './MapLayerId';
 import { MapSourceId } from './MapSourceId';
 import { PHOTO_IMAGE_ID } from './PoiImages';
+import { TrailEndpoint } from './TrailEndpoint';
 
 /** Esri World Imagery 타일 URL 템플릿 (장면 나무 색 샘플링도 같은 타일을 쓴다) */
 export const SATELLITE_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -37,6 +38,11 @@ const PHOTO_CLUSTER_MAX_ZOOM = 16;
 const PHOTO_CLUSTER_RADIUS = 42;
 const PHOTO_COLOR = OBJECT_TYPE_META[ObjectType.PHOTO].color;
 const IS_CLUSTER: ExpressionSpecification = ['has', 'point_count'];
+/** 고른 등산로 끝점 표시 (F26) — 선택 강조 점(SELECTION_POINT)과 구분한다 */
+const IS_TRAIL_ENDPOINT: ExpressionSpecification = ['has', 'endpoint'];
+/** 끝점 원 색: 시작은 성공(초록), 끝은 위험(빨강) — Blueprint 다크 팔레트 */
+const TRAIL_START_COLOR = '#238551';
+const TRAIL_END_COLOR = '#CD4246';
 
 export const SATELLITE_ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics';
 export const DEM_ATTRIBUTION = 'Mapzen / AWS Terrain Tiles';
@@ -372,7 +378,7 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
       id: MapLayerId.SELECTION_POINT,
       type: 'circle',
       source: MapSourceId.SELECTION,
-      filter: ['==', ['geometry-type'], 'Point'],
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', IS_TRAIL_ENDPOINT]],
       paint: {
         'circle-radius': 13,
         'circle-color': 'rgba(246, 247, 249, 0.08)',
@@ -383,6 +389,20 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
     },
     // 지명·도로명: 두 배경 모두에 겹치고, 앱이 그리는 POI·사진 심볼보다 아래
     ...createPlaceLabelLayers(LABEL_FONT),
+    // 고른 등산로 끝점 원 (F26): 지명 위, POI 심볼 아래 — 글자 레이어는 POI 심볼 바로 위
+    {
+      id: MapLayerId.SELECTION_ENDPOINT,
+      type: 'circle',
+      source: MapSourceId.SELECTION,
+      filter: IS_TRAIL_ENDPOINT,
+      paint: {
+        'circle-radius': 5,
+        'circle-color': ['match', ['get', 'endpoint'], TrailEndpoint.START, TRAIL_START_COLOR, TRAIL_END_COLOR],
+        'circle-stroke-color': '#F6F7F9',
+        'circle-stroke-width': 1.5,
+        'circle-pitch-alignment': 'viewport',
+      },
+    },
     {
       id: MapLayerId.POI_SYMBOL,
       type: 'symbol',
@@ -400,6 +420,28 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
         'text-anchor': 'top',
         'text-optional': true,
         'text-max-width': 9,
+        'text-letter-spacing': 0.02,
+      },
+      paint: {
+        'text-color': '#F6F7F9',
+        'text-halo-color': 'rgba(10, 12, 15, 0.92)',
+        'text-halo-width': 1.4,
+      },
+    },
+    // 끝점 글자는 POI 심볼 위 — 봉우리 아이콘이 "시작"·"끝"을 가리지 않게 (F26)
+    {
+      id: MapLayerId.SELECTION_ENDPOINT_LABEL,
+      type: 'symbol',
+      source: MapSourceId.SELECTION,
+      filter: IS_TRAIL_ENDPOINT,
+      layout: {
+        'text-field': ['get', 'label'],
+        'text-font': LABEL_FONT,
+        'text-size': 11,
+        'text-anchor': 'bottom',
+        'text-offset': [0, -0.7],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
         'text-letter-spacing': 0.02,
       },
       paint: {
