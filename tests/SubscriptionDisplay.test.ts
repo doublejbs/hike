@@ -56,8 +56,8 @@ describe('SubscriptionDisplay', () => {
     const active = createSubscription();
     const canceled = createSubscription({ status: SubscriptionStatus.CANCELED, nextChargeAt: null });
 
-    expect(describeSubscriptionPeriod(active, resolveEntitlement(active, BEFORE_END))).toBe('다음 결제일 2026년 3월 1일');
-    expect(describeSubscriptionPeriod(canceled, resolveEntitlement(canceled, BEFORE_END))).toBe(
+    expect(describeSubscriptionPeriod(active, resolveEntitlement(active, BEFORE_END, false))).toBe('다음 결제일 2026년 3월 1일');
+    expect(describeSubscriptionPeriod(canceled, resolveEntitlement(canceled, BEFORE_END, false))).toBe(
       '2026년 3월 1일에 구독이 끝납니다. 다음 결제는 하지 않습니다.',
     );
     expect(describeSubscriptionPeriod(canceled, FREE_ENTITLEMENT)).toBe('2026년 3월 1일에 구독이 끝났습니다.');
@@ -65,7 +65,7 @@ describe('SubscriptionDisplay', () => {
 
   it('결제 재시도 중은 유예(4일)까지의 이용 가능 기한을 보인다', () => {
     const pastDue = createSubscription({ status: SubscriptionStatus.PAST_DUE });
-    const text = describeSubscriptionPeriod(pastDue, resolveEntitlement(pastDue, BEFORE_END + PAST_DUE_GRACE_MS));
+    const text = describeSubscriptionPeriod(pastDue, resolveEntitlement(pastDue, BEFORE_END + PAST_DUE_GRACE_MS, false));
 
     expect(text).toContain('2026년 3월 5일까지');
     expect(describeSubscriptionPeriod(pastDue, FREE_ENTITLEMENT)).toContain('2026년 3월 5일까지');

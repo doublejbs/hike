@@ -29,12 +29,12 @@ const SUBSCRIPTION: Subscription = {
 
 /** 구독자로 읽힌 상태 */
 const unlock = () => {
-  useSubscriptionStore.getState().setLoaded(SUBSCRIPTION, Date.now());
+  useSubscriptionStore.getState().setLoaded(SUBSCRIPTION, Date.now(), false);
 };
 
 /** 무료(구독 없음)로 읽힌 상태 */
 const lock = () => {
-  useSubscriptionStore.getState().setLoaded(null, Date.now());
+  useSubscriptionStore.getState().setLoaded(null, Date.now(), false);
 };
 
 describe('기상 예보 잠금 (Plus 전용)', () => {

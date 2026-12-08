@@ -85,6 +85,7 @@ export const SubscriptionView = () => {
             isLoading={state.isLoading}
             isLoadFailed={state.isLoadFailed}
             isSubscriber={state.isSubscriber}
+            betaNotice={state.betaNotice}
             statusLabel={state.statusLabel}
             planLabel={state.planLabel}
             periodText={state.periodText}

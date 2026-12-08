@@ -1,6 +1,7 @@
 import { signOutAccount } from '@renderer/cloud/AccountService';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
+import { describeBetaNotice } from '@renderer/ui/billing/SubscriptionDisplay';
 import { useDataAttributionState } from '@renderer/ui/shell/useDataAttributionState';
 import { describeSubscriptionLabel } from '@mobile/util/MobileSubscriptionLabel';
 
@@ -21,6 +22,7 @@ export const useMobileSettingsTabState = () => {
   const user = useAccountStore((state) => state.user);
   const subscriptionLoadState = useSubscriptionStore((state) => state.loadState);
   const isSubscriber = useSubscriptionStore((state) => selectEntitlement(state).isSubscriber);
+  const isBetaOpen = useSubscriptionStore((state) => selectEntitlement(state).isBetaOpen);
   const { attributions, handleOpen: handleOpenAttribution } = useDataAttributionState();
   const privacyPolicyUrl = window.hike.getPrivacyPolicyUrl();
   const termsUrl = window.hike.getTermsUrl();
@@ -45,6 +47,7 @@ export const useMobileSettingsTabState = () => {
     displayName: user?.displayName ?? null,
     email: user?.email ?? null,
     subscriptionLabel: describeSubscriptionLabel(subscriptionLoadState, isSubscriber),
+    betaNotice: describeBetaNotice(isBetaOpen),
     attributions,
     hasPrivacyPolicy: privacyPolicyUrl !== null,
     hasTerms: termsUrl !== null,

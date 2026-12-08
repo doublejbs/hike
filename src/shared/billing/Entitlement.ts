@@ -20,14 +20,21 @@ export interface Entitlement {
   planLimit: number;
   /** 구독 혜택이 끝나는 시각(ms, 이 시각부터 무료). 무료면 null */
   accessUntilMs: number | null;
+  /** 베타 기간 전체 개방 중인지 (F14-B). 열려 있으면 구독 없이도 모든 유료 기능·구독자 한도 */
+  isBetaOpen: boolean;
 }
 
-/** 무료 계정(구독 없음·만료·미로드·읽기 실패)의 범위 */
+/** 무료 계정(구독 없음·만료·미로드·읽기 실패)의 범위. 베타도 닫힘으로 본다 */
 export const FREE_ENTITLEMENT: Entitlement = {
   isSubscriber: false,
   planLimit: FREE_PLAN_LIMIT,
   accessUntilMs: null,
+  isBetaOpen: false,
 };
+
+/** 구독 혜택이 없는 계정의 범위: 베타가 열려 있으면 구독자 한도, 아니면 무료 */
+const resolveUnsubscribed = (isBetaOpen: boolean): Entitlement =>
+  isBetaOpen ? { ...FREE_ENTITLEMENT, planLimit: SUBSCRIBER_PLAN_LIMIT, isBetaOpen: true } : FREE_ENTITLEMENT;
 
 const PAID_FEATURES = new Set<string>(Object.values(PaidFeature));
 
@@ -55,30 +62,35 @@ const readPeriodEndMs = (subscription: Subscription): number | null => {
 /**
  * 구독자 판정: ACTIVE는 now < 기간 끝 + 3시간, CANCELED는 now < 기간 끝, PAST_DUE는 now < 기간 끝 + 4일.
  * 그 밖(구독 없음·EXPIRED·기간 지남·기간 끝을 해석할 수 없음)은 무료. 경계(now == 혜택 끝)는 무료.
+ * 베타가 열려 있으면(F14-B) 한도는 구독자 한도로 두되, isSubscriber·accessUntilMs는 실제 구독 행 기준 그대로다.
  */
-export const resolveEntitlement = (subscription: Subscription | null, nowMs: number): Entitlement => {
+export const resolveEntitlement = (
+  subscription: Subscription | null,
+  nowMs: number,
+  isBetaOpen: boolean,
+): Entitlement => {
   if (subscription === null) {
-    return FREE_ENTITLEMENT;
+    return resolveUnsubscribed(isBetaOpen);
   }
 
   const periodEndMs = readPeriodEndMs(subscription);
 
   if (periodEndMs === null) {
-    return FREE_ENTITLEMENT;
+    return resolveUnsubscribed(isBetaOpen);
   }
 
   const accessUntilMs = resolveAccessUntil(subscription.status, periodEndMs);
 
   if (accessUntilMs === null || nowMs >= accessUntilMs) {
-    return FREE_ENTITLEMENT;
+    return resolveUnsubscribed(isBetaOpen);
   }
 
-  return { isSubscriber: true, planLimit: SUBSCRIBER_PLAN_LIMIT, accessUntilMs };
+  return { isSubscriber: true, planLimit: SUBSCRIBER_PLAN_LIMIT, accessUntilMs, isBetaOpen };
 };
 
-/** 유료 기능을 쓸 수 있는지. 지금은 모든 유료 기능이 구독자 전용이다 */
+/** 유료 기능을 쓸 수 있는지. 구독자이거나 베타 개방 중이면 모든 유료 기능을 쓸 수 있다 */
 export const canUseFeature = (entitlement: Entitlement, feature: PaidFeature): boolean =>
-  entitlement.isSubscriber && PAID_FEATURES.has(feature);
+  (entitlement.isSubscriber || entitlement.isBetaOpen) && PAID_FEATURES.has(feature);
 
 /** 기간이 남은 CANCELED인지 */
 const isCanceledInPeriod = (subscription: Subscription, nowMs: number): boolean => {
