@@ -1,6 +1,7 @@
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import type { GeocodeResult } from '@shared/model/GeocodeResult';
 import type { Mountain } from '@shared/model/Mountain';
+import { isSupersededRequestError } from '@shared/service/SupersededRequestError';
 import { buildTrailGraph } from '@shared/domain/route/TrailGraph';
 import { recordRecentMountain } from '@renderer/cloud/RecentService';
 import { isFeatureAvailable } from '@renderer/cloud/SubscriptionService';
@@ -175,6 +176,13 @@ export const searchPlaces = async (query: string): Promise<void> => {
     useExploreStore.getState().setSearch(results, LoadState.READY);
   } catch (error) {
     if (token !== searchToken) {
+      return;
+    }
+
+    // 지도 위 지명 검색(같은 간격 제한 공유)에 밀려 취소된 요청은 조용히 비운다
+    if (isSupersededRequestError(error)) {
+      useExploreStore.getState().setSearch([], LoadState.IDLE);
+
       return;
     }
 

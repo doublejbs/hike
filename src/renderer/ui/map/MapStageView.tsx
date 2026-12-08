@@ -8,6 +8,7 @@ import { useMapInstance } from '@renderer/map/useMapInstance';
 import { useMapPointerHandlers } from '@renderer/map/useMapPointerHandlers';
 import { useMapStatusSync } from '@renderer/map/useMapStatusSync';
 import { useNetworkLayerSync } from '@renderer/map/useNetworkLayerSync';
+import { usePlaceMarker } from '@renderer/map/usePlaceMarker';
 import { usePhotoLayerSync } from '@renderer/map/usePhotoLayerSync';
 import { useRouteLayerSync } from '@renderer/map/useRouteLayerSync';
 import { useSceneClockSync } from '@renderer/map/useSceneClockSync';
@@ -28,6 +29,7 @@ export const MapStageView = () => {
   usePhotoLayerSync(map);
   useRouteLayerSync(map);
   useSummitMarker(map);
+  usePlaceMarker(map);
   useSelectionHighlight(map);
   useHoverMarker(map);
   useMapPointerHandlers(map);
