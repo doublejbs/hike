@@ -8,11 +8,11 @@ import {
   loadOffRouteThreshold,
   saveOffRouteThreshold,
 } from '@mobile/util/OffRouteThresholdStorage';
-import type { ThresholdStorage } from '@mobile/util/OffRouteThresholdStorage';
+import type { DeviceStorage } from '@mobile/util/DeviceStorage';
 
 const createMemoryStorage = (
   initial: Record<string, string> = {},
-): ThresholdStorage & { values: Map<string, string> } => {
+): DeviceStorage & { values: Map<string, string> } => {
   const values = new Map(Object.entries(initial));
 
   return {
@@ -24,7 +24,7 @@ const createMemoryStorage = (
   };
 };
 
-const createBrokenStorage = (): ThresholdStorage => ({
+const createBrokenStorage = (): DeviceStorage => ({
   getItem: () => {
     throw new Error('blocked');
   },

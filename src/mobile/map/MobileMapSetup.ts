@@ -5,6 +5,9 @@ import { buildLineCollection } from '@renderer/map/FeatureBuilders';
 import { DEM_ATTRIBUTION } from '@renderer/map/MapStyle';
 import { MapSourceId } from '@renderer/map/MapSourceId';
 import { configureMapWorker } from '@renderer/map/MapWorker';
+import { MobileMapViewMode } from '@mobile/model/MobileMapViewMode';
+import { resolveMapViewModeCamera } from '@mobile/util/MapViewModeCamera';
+import type { MapViewModeCamera } from '@mobile/util/MapViewModeCamera';
 import { computePathBounds } from '@mobile/util/MobilePlanDetail';
 import { createMobileMapStyle } from './MobileMapStyle';
 
@@ -40,11 +43,44 @@ const collapseAttribution = (map: MaplibreMap, position: ControlPosition): void 
 export interface MobileMapOptions {
   /** 출처 표기 위치. 없으면 MapLibre 기본 위치(오른쪽 아래) */
   attributionPosition?: ControlPosition;
+  /** 처음 보기 방식. 없으면 2D (3D 지형은 스타일을 불러온 뒤 applyMobileTerrain으로 켠다) */
+  viewMode?: MobileMapViewMode;
 }
 
 /**
- * 모바일 2D 지도 (계획 상세 = 현재 위치 화면): pitch 0, 손으로 회전·기울이기 없음 (두 손가락 확대·이동만).
- * 진행 방향 회전은 코드로만 bearing을 바꾼다. 경로가 있으면 경로 전체가 보이게 시작한다.
+ * 모드별 기울이기·회전 제스처를 맞춘다 (docs/MobileSpec.md 15.2).
+ * 2D: 두 손가락 확대·이동만 (회전·기울이기 막음), 3D: 두 손가락 기울이기·회전 허용.
+ * 최대 기울기(maxPitch)는 부른 쪽이 따로 맞춘다 — 2D로 펼 때 maxPitch 0을 먼저 걸면 남은 기울기가 한 번에 펴지므로
+ */
+export const applyMobileMapGestures = (map: MaplibreMap, camera: MapViewModeCamera): void => {
+  if (camera.isPitchRotateEnabled) {
+    map.touchPitch.enable();
+    map.touchZoomRotate.enableRotation();
+    map.dragRotate.enable();
+    map.keyboard.enableRotation();
+
+    return;
+  }
+
+  map.touchPitch.disable();
+  map.touchZoomRotate.disableRotation();
+  map.dragRotate.disable();
+  map.keyboard.disableRotation();
+};
+
+/** 3D 지형을 켜거나 끈다 (스타일을 불러온 뒤에만). 끄면 지형 타일을 더 받지 않는다 */
+export const applyMobileTerrain = (map: MaplibreMap, camera: MapViewModeCamera): void => {
+  map.setTerrain(
+    camera.terrainExaggeration === null
+      ? null
+      : { source: MapSourceId.DEM_TERRAIN, exaggeration: camera.terrainExaggeration },
+  );
+};
+
+/**
+ * 모바일 지도 (계획 상세 = 현재 위치 화면). 2D(기본): pitch 0, 손으로 회전·기울이기 없음 (두 손가락 확대·이동만),
+ * 진행 방향 회전은 코드로만 bearing을 바꾼다. 3D(viewMode): 60° 기울기, 두 손가락 기울이기·회전 허용 — 지형은 불러온 뒤 켠다.
+ * 경로가 있으면 경로 전체가 보이게 시작한다.
  * 출처 표기는 접힌 형태이며, attributionPosition을 주면 그 위치에 접힌 채로 붙인다 (계획 상세 — 오른쪽 위).
  * 호출한 쪽이 화면을 나갈 때 map.remove()로 제거한다.
  */
@@ -55,7 +91,8 @@ export const createMobileMap = (
 ): MaplibreMap => {
   configureMapWorker();
 
-  const { attributionPosition } = options;
+  const { attributionPosition, viewMode = MobileMapViewMode.FLAT_2D } = options;
+  const camera = resolveMapViewModeCamera(viewMode);
 
   const bounds = computePathBounds(path);
   const map = new MaplibreMap({
@@ -64,20 +101,17 @@ export const createMobileMap = (
     ...(bounds
       ? { bounds, fitBoundsOptions: { padding: FIT_PADDING, maxZoom: MOBILE_MAP_FIT_MAX_ZOOM } }
       : { center: FALLBACK_CENTER, zoom: FALLBACK_ZOOM }),
-    pitch: 0,
-    maxPitch: 0,
-    dragRotate: false,
+    pitch: camera.pitch,
+    maxPitch: camera.maxPitch,
     pitchWithRotate: false,
-    touchPitch: false,
     // 음영기복이 지형 타일(DEM)을 쓰므로 그 출처를 함께 표기한다
     attributionControl:
       attributionPosition === undefined ? { compact: true, customAttribution: DEM_ATTRIBUTION } : false,
     localIdeographFontFamily: LOCAL_IDEOGRAPH_FONT,
   });
 
-  // 두 손가락 확대·이동은 두고 회전만 막는다
-  map.touchZoomRotate.disableRotation();
-  map.keyboard.disableRotation();
+  // 2D: 두 손가락 확대·이동은 두고 회전·기울이기만 막는다. 3D: 기울이기·회전도 허용
+  applyMobileMapGestures(map, camera);
 
   if (attributionPosition !== undefined) {
     map.addControl(
