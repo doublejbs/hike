@@ -36,7 +36,7 @@ describe('데스크탑 preload — 구독 결제 (결제창을 앱 안에서 열
     vi.unstubAllEnvs();
   });
 
-  it('공개 웹 주소가 있으면 EXTERNAL_SITE·`/app/?subscribe=1` 주소, 약관은 <값>/Terms.html', async () => {
+  it('공개 웹 주소가 있으면 EXTERNAL_SITE·`?subscribe=1` 주소, 약관은 <값>/Terms.html', async () => {
     const api = await readPreloadApi();
 
     vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://ridgeline.example.app/');
@@ -44,7 +44,7 @@ describe('데스크탑 preload — 구독 결제 (결제창을 앱 안에서 열
     expect(api.getBillingCheckout()).toEqual({
       mode: BillingCheckoutMode.EXTERNAL_SITE,
       isReady: true,
-      subscribePageUrl: 'https://ridgeline.example.app/app/?subscribe=1',
+      subscribePageUrl: 'https://ridgeline.example.app/?subscribe=1',
     });
     expect(api.getTermsUrl()).toBe('https://ridgeline.example.app/Terms.html');
   });
@@ -87,13 +87,13 @@ describe('웹 HikeApi — 구독 결제', () => {
     vi.restoreAllMocks();
   });
 
-  it('IN_APP 결제 방식과 사이트 루트의 약관 주소를 준다 (시작 시 SDK를 불러오지 않는다)', async () => {
+  it('IN_APP 결제 방식과 현재 페이지 기준 약관 주소를 준다 (시작 시 SDK를 불러오지 않는다)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const { createWebHikeApi } = await import('@web/WebHikeApi');
     const api = await createWebHikeApi();
 
-    vi.stubGlobal('window', { location: { href: 'https://ridgeline.example.app/app/?subscribe=1' } });
+    vi.stubGlobal('window', { location: { href: 'https://ridgeline.example.app/?subscribe=1' } });
 
     expect(api.getBillingCheckout().mode).toBe(BillingCheckoutMode.IN_APP);
     expect(api.getBillingCheckout().subscribePageUrl).toBeNull();

@@ -6,7 +6,7 @@ export interface BillingCheckout {
   mode: BillingCheckoutMode;
   /** 결제를 시작할 수 있는지 (웹: 클라이언트 키 형식이 맞음, 데스크탑: 공개 웹 주소가 있음) */
   isReady: boolean;
-  /** EXTERNAL_SITE에서 시스템 브라우저로 열 구독 화면 주소 (`<공개 웹 주소>/app/?subscribe=1`). 그 밖은 null */
+  /** EXTERNAL_SITE에서 시스템 브라우저로 열 구독 화면 주소 (`<공개 웹 주소>/?subscribe=1`). 그 밖은 null */
   subscribePageUrl: string | null;
 }
 

@@ -41,18 +41,18 @@ export interface HikeApi {
   /**
    * 개인정보처리방침 주소 (openExternal로 연다). IPC 없이 바로 돌려준다.
    * 데스크탑: 빌드 시 VITE_PUBLIC_SITE_URL(배포된 웹 주소)로 만든 `<값>/Privacy.html`, 없거나 잘못되면 null(링크 숨김).
-   * 웹: 앱 페이지(`/app/`) 기준 사이트 루트의 `Privacy.html`.
+   * 웹: 현재 페이지(사이트 루트의 앱) 기준 `./Privacy.html`.
    */
   getPrivacyPolicyUrl: () => string | null;
   /**
    * 이용약관 주소 (openExternal로 연다). 규칙은 getPrivacyPolicyUrl과 같다.
-   * 데스크탑: `<VITE_PUBLIC_SITE_URL>/Terms.html`, 없거나 잘못되면 null(링크 숨김). 웹: 앱 페이지(`/app/`) 기준 사이트 루트의 `Terms.html`.
+   * 데스크탑: `<VITE_PUBLIC_SITE_URL>/Terms.html`, 없거나 잘못되면 null(링크 숨김). 웹: 현재 페이지 기준 `./Terms.html`.
    */
   getTermsUrl: () => string | null;
   /**
    * 구독 결제 시작 방식 (IPC 없이 바로 돌려준다).
    * 웹: IN_APP — VITE_TOSS_CLIENT_KEY 형식이 맞을 때만 isReady.
-   * 데스크탑: EXTERNAL_SITE — VITE_PUBLIC_SITE_URL로 만든 `<사이트>/app/?subscribe=1` 주소가 있을 때만 isReady.
+   * 데스크탑: EXTERNAL_SITE — VITE_PUBLIC_SITE_URL로 만든 `<사이트>/?subscribe=1` 주소가 있을 때만 isReady.
    */
   getBillingCheckout: () => BillingCheckout;
   /**

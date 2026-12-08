@@ -84,7 +84,7 @@ describe('웹 배포 설정 (src/web/public/vercel.json)', () => {
     expect(cacheControl).toContain('immutable');
   });
 
-  it.each(['/', '/index.html', '/app/', '/app/index.html'])('%s 는 no-cache (새 배포를 바로 받는다)', (source) => {
+  it.each(['/', '/index.html', '/about/', '/about/index.html'])('%s 는 no-cache (새 배포를 바로 받는다)', (source) => {
     expect(findHeaderValue(config, source, 'Cache-Control')).toBe('no-cache');
   });
 

@@ -284,8 +284,8 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 **웹 (Vercel)**
 
-- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/`·`/index.html`·`/app/`·`/app/index.html`은 `no-cache`. `trailingSlash: true`로 `/app` → `/app/`(308 — 확장자 있는 파일 경로는 그대로), `redirects`: 앱용 쿼리(F21 이전 주소 호환 키)가 있는 `/` → `/app/`(307, 쿼리 유지).
-- SPA 라우팅이 없으므로 rewrite는 두지 않는다. 사이트 루트는 소개 페이지, 앱은 `/app/`이며(F21) OAuth 복귀 주소는 앱 페이지(origin + pathname = `<사이트>/app/`)다. `base: './'`이므로 `/app/index.html`은 `../assets/...`를 쓴다.
+- `src/web/public/vercel.json`이 빌드 시 `dist-web/` 루트로 복사되어, `dist-web/`를 그대로 올리면 적용된다. 응답 헤더: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`(meta로 전달할 수 없는 클릭재킹 방지), `Strict-Transport-Security`. CSP는 빌드가 index.html에 meta로 넣으므로 헤더로 중복하지 않는다. 해시가 붙은 `/assets/*`는 1년 `immutable` 캐시, `/`·`/index.html`·`/about/`·`/about/index.html`은 `no-cache`. `trailingSlash: true`로 `/about` → `/about/`(308 — 확장자 있는 파일 경로는 그대로), `redirects`: 잠깐 앱을 두었던 `/app/:path(.*)` → `/:path`(308 영구, 쿼리 유지 — F21). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 strict·대소문자 구분으로 해석하므로, `/app`은 `/app/`을 거쳐 `/`로 두 번 넘어간다.
+- SPA 라우팅이 없으므로 rewrite는 두지 않는다. 사이트 루트는 앱, 소개 페이지는 `/about/`이며(F21) OAuth 복귀 주소는 앱 페이지(origin + pathname = `<사이트>/`)다. `base: './'`이므로 `/about/index.html`은 `../assets/...`를 쓴다.
 - 명령: `npm run deploy:web` = `npm run build:web` + `vercel deploy dist-web --prod`.
 
 **개인정보처리방침 링크**
@@ -729,12 +729,20 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 ### F21. 소개 페이지 (2026-12-08)
 
-웹 루트(`/`)에 앱 소개 페이지를 두고, 앱은 `/app/`으로 옮긴다. 스타일은 제품 소개 페이지(드론 제조사 제품 페이지 류)의 시네마틱한 구성을 참고하되, 다른 회사의 로고·문구·이미지·폰트 파일은 쓰지 않는다 — 이미지는 Ridgeline 앱 화면 캡처만 쓴다.
+**주소 (2026-12-08 변경)**: 앱은 웹 루트(`/`)에 두고, 소개 페이지는 `/about/`에 둔다. 처음에는 소개를 `/`, 앱을 `/app/`에 배포했으나 서비스를 루트에 두기로 바꿨다.
+
+- 소개 페이지 링크("웹에서 시작하기" 등)는 `/`(앱)로 간다. 앱 쪽에는 소개로 가는 링크를 두지 않는다(이번 범위 밖).
+- `/app`·`/app/`(잠깐 배포됐던 주소)와 그 아래로 오는 요청은 쿼리·해시를 유지한 채 `/`로 넘긴다(`vercel.json` `redirects` 규칙 하나 `/app/:path(.*)` → `/:path`, 308·영구 — 로그인 복귀 `code`·결제 복귀·`subscribe` 쿼리 포함. `/app`은 `trailingSlash`로 `/app/`이 된 뒤 `/`로 넘어간다). `/about` → `/about/`은 `trailingSlash`.
+- 앱의 주소 생성(데스크탑 구독 화면 `<사이트>/?subscribe=1`, 약관·개인정보처리방침·등산로 타일 경로, OG `canonical`/`og:url`)은 F21 이전처럼 루트 기준으로 되돌린다. `/`로 오는 앱용 쿼리를 넘기던 규칙(이전 주소 호환)과 소개 페이지 스크립트의 넘기기는 없앤다.
+- OG: `/`(앱)와 `/about/` 모두 같은 공유 이미지·문구, 각자 `canonical`·`og:url`.
+- Supabase Redirect URLs의 `<사이트>/app/` 항목은 남겨 두어도 무해하다(웹은 다시 `<사이트>/`로 돌아온다).
+
+스타일은 제품 소개 페이지(드론 제조사 제품 페이지 류)의 시네마틱한 구성을 참고하되, 다른 회사의 로고·문구·이미지·폰트 파일은 쓰지 않는다 — 이미지는 Ridgeline 앱 화면 캡처만 쓴다.
 
 **구성 (위에서 아래로)**
 
-1. 상단 고정 내비게이션: 왼쪽 브랜드 마크 + "Ridgeline", 오른쪽 섹션 앵커(3D 지형·경로 분석·가상 등산·기상·모바일)와 "웹에서 시작하기" 버튼. 스크롤하면 반투명 검정 배경 + 블러. 모바일 폭에서는 앵커를 숨기고 버튼만.
-2. 히어로: 화면 전체(100svh)를 채우는 3D 지형 캡처 위에 아주 큰 제목 "Ridgeline", 한 줄 부제 "산을 오르기 전에, 먼저 걸어 보세요.", CTA 두 개("웹에서 시작하기 ›" → `/app/`, "더 알아보기 ›" → 첫 기능 섹션). 하단 그라데이션으로 검정에 녹아든다.
+1. 상단 고정 내비게이션: 왼쪽 브랜드 마크 + "Ridgeline"(소개 페이지 `/about/`로), 오른쪽 섹션 앵커(3D 지형·경로 분석·가상 등산·기상·모바일)와 "웹에서 시작하기" 버튼. 스크롤하면 반투명 검정 배경 + 블러. 모바일 폭에서는 앵커를 숨기고 버튼만.
+2. 히어로: 화면 전체(100svh)를 채우는 3D 지형 캡처 위에 아주 큰 제목 "Ridgeline", 한 줄 부제 "산을 오르기 전에, 먼저 걸어 보세요.", CTA 두 개("웹에서 시작하기 ›" → `/`(앱), "더 알아보기 ›" → 첫 기능 섹션). 하단 그라데이션으로 검정에 녹아든다.
 3. 핵심 수치 띠(스펙 하이라이트): 큰 숫자 + 작은 설명 4개. 수치는 코드·스펙에서 확인되는 사실만 쓴다(예: 산 목록 약 3,000개(F18), 고도 프로파일 20 m 간격(F3), 가상 등산 1×–16× 배속(F5), 시간별 예보 48시간(F6)). 구현 시 실제 값을 확인해 맞춘다.
 4. 기능 섹션 5개 — 각 섹션은 작은 대문자 라벨, 큰 제목, 2줄 이내 설명, 화면 폭 가득 또는 크게 놓인 앱 캡처:
    - 3D 지형 (F2): "실제 위성영상 위의 실제 지형"
@@ -744,26 +752,26 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
    - 모바일 산행 동반 (MobileSpec): 계획을 폰으로, 현재 위치·경로 이탈·일몰 경고, GPX 내보내기
 5. 플랫폼 섹션: 웹(지금 사용 가능 — "웹에서 시작하기"), macOS·Windows·iOS·Android("곧 출시" 표시, 링크 없음).
 6. 마지막 CTA: 큰 문구 + "웹에서 시작하기".
-7. 푸터: 개인정보처리방침(`/Privacy.html`)·이용약관(`/Terms.html`) 링크, 데이터 출처 한 줄(Esri, AWS Terrain Tiles, OpenStreetMap contributors, 산림청), © Ridgeline.
+7. 푸터: 개인정보처리방침(`/Privacy.html`)·이용약관(`/Terms.html`) 링크(소개 페이지 기준 `../Privacy.html`·`../Terms.html`), 데이터 출처 한 줄(Esri, AWS Terrain Tiles, OpenStreetMap contributors, 산림청), © Ridgeline.
 
 **시각 규칙**
 
 - 배경 순검정(`#000`), 텍스트 흰색·회색 2단계, 버튼 배경은 흰 글자 대비 AA를 위해 `#2D72D2`(hover `#215DB0`), 앱 액센트 `#4C90F0`은 검정 위 작은 강조에만. 큰 제목은 굵고 자간을 좁힌다(`clamp()`로 데스크탑 96px 안팎 ↔ 모바일 44px 안팎). 시스템 글꼴(`-apple-system`, `Pretendard` 같은 웹폰트를 새로 받지 않는다 — 외부 요청 없음).
 - 스크롤에 들어올 때 이미지·문구가 살짝 아래에서 떠오르며 나타난다(IntersectionObserver, 한 번만). 히어로 이미지는 스크롤에 따라 약간 확대(scale 1 → 1.08)·어두워진다. `prefers-reduced-motion: reduce`면 모든 움직임을 끈다.
-- 이미지: `src/web/public/landing/`의 `Hero.webp`·`Flythrough.webp`(16:9, 화면 폭 가득)·`Terrain.webp`·`Route.webp`(16:10, 둥근 틀)·`Mobile.webp`(390×844, CSS로 그린 휴대폰 틀 안). `npm run capture-landing`(`scripts/CaptureLandingShots.mjs`)이 공개 사이트의 앱(`/app/`, 다른 주소는 `CAPTURE_URL`)을 게스트 세션으로 열어 캡처해 만든다. `alt`는 실제 캡처 내용(지도만 보이는지 등)에 맞춘다. 파일이 없으면 깨진 그림 대신 어두운 틀만 남는다.
+- 이미지: `src/web/public/landing/`(배포 시 사이트 루트의 `/landing/` — 소개 페이지에서는 `../landing/`)의 `Hero.webp`·`Flythrough.webp`(16:9, 화면 폭 가득)·`Terrain.webp`·`Route.webp`(16:10, 둥근 틀)·`Mobile.webp`(390×844, CSS로 그린 휴대폰 틀 안). `npm run capture-landing`(`scripts/CaptureLandingShots.mjs`)이 공개 사이트의 앱(사이트 루트, 다른 주소는 `CAPTURE_URL`)을 게스트 세션으로 열어 캡처해 만든다. `alt`는 실제 캡처 내용(지도만 보이는지 등)에 맞춘다. 파일이 없으면 깨진 그림 대신 어두운 틀만 남는다.
 - 반응형: 1440 / 1024 / 768 / 390 폭에서 깨지지 않는다. 이미지는 `<picture>`/`srcset` 또는 적절한 크기의 WebP(+PNG/JPEG 대체 없이 WebP만도 허용 — 지원 브라우저 기준), `loading="lazy"`(히어로 제외), `width`/`height`로 레이아웃 밀림 방지.
 - 접근성: 의미 있는 `alt`, 제목 계층(h1 한 개), 키보드 포커스 표시, 대비 AA.
 
 **구현**
 
-- 정적 페이지: React·지도 번들을 싣지 않는다. Vite 멀티 페이지 빌드 — `src/web/index.html`(소개, 작은 TS 하나 + CSS)과 `src/web/app/index.html`(기존 앱). 소개 페이지 JS·CSS는 합쳐 50 KB(gzip 전) 이하를 목표로 한다.
-- 소개 페이지 스크립트(`src/web/landing/` 아래 PascalCase 파일)는 스크롤 표시·내비 배경·히어로 효과만 하고, 순수 로직(예: 스크롤 진행률 → scale/opacity 계산, 레거시 쿼리 판정)은 테스트 가능한 함수로 분리한다.
-- **이전 주소 호환**: 지금까지 앱이 `/`에 있었으므로 `/`로 오는 앱용 쿼리를 `/app/`으로 넘긴다 — 소개 페이지 `<head>`의 작은 인라인 스크립트 대신 CSP를 지키기 위해 `vercel.json` `redirects`(쿼리 키 `subscribe`, `billing`, `code`, `error`, `authKey` 등 앱이 읽는 쿼리가 있을 때 `/app/`로 쿼리를 유지한 채 307) 또는 소개 페이지 스크립트 첫 줄에서 `location.replace`로 처리한다. 판정 함수는 테스트한다.
-- 앱 쪽 주소 갱신: 데스크탑이 여는 웹 구독 화면 주소(`?subscribe=1`), 결제(토스) 성공·실패 복귀 주소, 개인정보처리방침 상대 경로(`./Privacy.html` → 앱이 `/app/`에 있어도 맞게), OG 태그(소개 페이지가 받고 앱 페이지에도 유지), CSP 주입(두 HTML 모두), 트레일 타일 경로 등 `/` 기준을 가정한 곳을 모두 찾아 `/app/` 또는 절대 경로로 맞춘다. 웹 OAuth redirect는 현재 페이지(origin + pathname)를 쓰므로 `/app/`이 된다 — Supabase Redirect URLs에 `<사이트>/app/`을 추가해야 한다(`docs/ServerSetup.md` 4절·배포 절에 반영).
-- `vercel.json`: `/app/`·`/app/index.html`도 `no-cache`.
-- dev 서버: `npm run dev:web`에서 `/`는 소개, `/app/`은 앱.
+- 정적 페이지: React·지도 번들을 싣지 않는다. Vite 멀티 페이지 빌드 — `src/web/index.html`(앱, 사이트 루트)과 `src/web/about/index.html`(소개, 작은 TS 하나 + CSS — 스크립트·스타일은 `src/web/landing/`). 소개 페이지 JS·CSS는 합쳐 50 KB(gzip 전) 이하를 목표로 한다.
+- 소개 페이지 스크립트(`src/web/landing/` 아래 PascalCase 파일)는 스크롤 표시·내비 배경·히어로 효과만 하고, 순수 로직(예: 스크롤 진행률 → scale/opacity 계산)은 테스트 가능한 함수로 분리한다.
+- **이전 주소 호환**: 잠깐 앱을 두었던 `/app`·`/app/`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로 넘긴다 — `vercel.json` `redirects`의 규칙 하나 `{ "source": "/app/:path(.*)", "destination": "/:path", "permanent": true }`(308). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 path-to-regexp strict·대소문자 구분으로 해석한다. 그래서 `/app`은 `trailingSlash`가 `/app/`으로 넘긴 뒤 이 규칙이 `/`로 넘기고(308 두 번), `/app/x/y`는 `/app/x/y/` → `/x/y/`, `/app/index.html`은 `/index.html`로 간다. `/apple/`·`/application/x/` 같은 경로는 맞지 않고, 목적지가 다시 규칙에 맞지 않아 반복되지 않는다(`/app/:path*`는 strict에서 `/app/`에 맞지 않아 쓰지 않는다). 해시는 브라우저가 유지한다. 루트로 오는 앱용 쿼리는 앱이 그대로 읽으므로 따로 넘기지 않는다.
+- 앱 쪽 주소: 데스크탑이 여는 웹 구독 화면 주소(`<사이트>/?subscribe=1`), 결제(토스) 성공·실패 복귀 주소(현재 페이지 = `<사이트>/`), 개인정보처리방침·이용약관·트레일 타일 상대 경로(`./Privacy.html` 등 — 앱과 같은 디렉터리), OG `canonical`/`og:url`(`<사이트>/`)은 루트 기준이다. CSP·OG 주입은 두 HTML 모두. 웹 OAuth redirect는 현재 페이지(origin + pathname)를 쓰므로 `<사이트>/`이다 — Supabase Redirect URLs에 `<사이트>/`가 있어야 한다(`docs/ServerSetup.md` 4절·배포 절). 잠깐 등록했던 `<사이트>/app/` 항목은 남겨 두어도 무해하다.
+- `vercel.json`: `/`·`/index.html`·`/about/`·`/about/index.html`은 `no-cache`.
+- dev·preview 서버: `npm run dev:web`에서 `/`는 앱, `/about/`은 소개. `/app`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로, `/about`은 `/about/`으로 한 번에 302 넘긴다(`src/shared/web/DevRedirectPath.ts` — 배포의 `trailingSlash`·`redirects`를 거친 최종 목적지와 같다. 테스트가 같은 사례 목록으로 둘을 함께 검사한다).
 
-**테스트**: 스크롤 진행률 계산(경계값·reduced motion), 레거시 쿼리 판정(앱 쿼리 있음/없음/무관한 쿼리), 바뀐 주소 생성 함수(구독 화면·결제 복귀·개인정보처리방침), 빌드 산출물에 `dist-web/index.html`·`dist-web/app/index.html`이 모두 있고 각각 CSP·OG 태그가 들어가는지.
+**테스트**: 스크롤 진행률 계산(경계값·reduced motion), dev 서버 넘기기 판정(`/app`·`/app/…` → `/`, `/apple` 등은 그대로), `vercel.json` redirect(`/app/:path(.*)` 규칙 하나, 쿼리 조건 규칙 없음, `trailingSlash`)를 Vercel 순서(trailingSlash → redirects, strict·대소문자 구분)로 따라간 최종 목적지가 dev 서버와 같은지와 반복 없음, 루트 기준 주소 생성 함수(구독 화면·결제 복귀·개인정보처리방침), 빌드 산출물에 `dist-web/index.html`(앱, React 진입점)·`dist-web/about/index.html`(소개, React·지도 번들 없음, JS+CSS 50 KB 이하)이 모두 있고 각각 CSP·OG 태그와 맞는 `canonical`이 들어가는지.
 
 **범위 밖**: 다국어, 설치 파일 다운로드(데스크탑 설치 파일 배포 위치가 정해지면 추가), 동영상 히어로.
 
@@ -809,9 +817,9 @@ src/
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
     security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 토스 결제 허용 없음)
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
-    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`<사이트>/app/?subscribe=1`) 주소 조립·검증 (F13·F14·F21), 기준 주소 검증(resolvePublicSiteBase)
-    web/WebAppPath.ts                  # 웹 앱 경로(`app/`)·끝 슬래시 없는 `/app` 넘기기 판정 (F21)
-    web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 HTML(소개·앱 페이지) 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
+    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`<사이트>/?subscribe=1`) 주소 조립·검증 (F13·F14), 기준 주소 검증(resolvePublicSiteBase)
+    web/DevRedirectPath.ts             # dev·preview 서버의 `/app`·`/app/…` → `/`·`/…`, `/about` → `/about/` 넘기기 판정 (배포와 같은 최종 목적지 — F21)
+    web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 HTML(앱·소개 페이지) 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
     billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
                               #   Subscription, PlanIntervalGuard, BillingPricing, Entitlement(판정·새 구독/해지/재개 조건),
                               #   BillingCallback, CustomerKeyRule, TossClientKey,
@@ -861,10 +869,10 @@ src/
                               #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터
-    index.html                # 소개 페이지 (사이트 루트, React·지도 번들 없음 — F21)
-    landing/                  # 소개 페이지 스크립트·스타일 (F21): Landing.ts(진입점 — 이전 주소 넘기기·나타나기·내비·히어로),
-                              #   HeroMotion.ts(스크롤 진행률 → 히어로 scale·어두움, 내비 배경 판정), LegacyAppRedirect.ts(앱용 쿼리 → /app/), Landing.css
-    app/index.html            # 웹 앱 페이지 (/app/ — F21)
+    index.html                # 웹 앱 페이지 (사이트 루트 — F21)
+    about/index.html          # 소개 페이지 (/about/, React·지도 번들 없음 — F21)
+    landing/                  # 소개 페이지 스크립트·스타일 (F21): Landing.ts(진입점 — 나타나기·내비·히어로),
+                              #   HeroMotion.ts(스크롤 진행률 → 히어로 scale·어두움, 내비 배경 판정), Landing.css
     WebRenderer.tsx, style/WebPlatform.css
     WebHikeApi.ts             # 공용 게이트웨이 + 브라우저 어댑터 주입
     BrowserHttpAdapter.ts, ExternalLinkAdapter.ts, GpxFileAdapter.ts

@@ -26,9 +26,8 @@ const CUSTOMER_KEY_PARAM = 'customerKey';
 /** 토스가 실패 주소에 붙이는 쿼리 (문서 기준 가정) */
 const CODE_PARAM = 'code';
 const MESSAGE_PARAM = 'message';
-
-/** 결제 복귀 주소의 쿼리 — 돌아온 뒤 주소에서 지운다 (authKey가 기록·리퍼러에 남지 않게). 소개 페이지의 이전 주소 판정도 쓴다 (F21) */
-export const BILLING_RETURN_PARAMS: readonly string[] = [
+/** 돌아온 뒤 주소에서 지울 쿼리 (authKey가 기록·리퍼러에 남지 않게) */
+const BILLING_PARAMS = [
   BILLING_PARAM,
   INTERVAL_PARAM,
   AUTH_KEY_PARAM,
@@ -153,11 +152,11 @@ export const stripBillingParams = (url: string): string => {
     return url;
   }
 
-  if (!BILLING_RETURN_PARAMS.some((name) => parsed.searchParams.has(name))) {
+  if (!BILLING_PARAMS.some((name) => parsed.searchParams.has(name))) {
     return url;
   }
 
-  for (const name of BILLING_RETURN_PARAMS) {
+  for (const name of BILLING_PARAMS) {
     parsed.searchParams.delete(name);
   }
 

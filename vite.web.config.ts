@@ -11,7 +11,7 @@ import { insertAfterCharsetMeta, insertBeforeHeadClose, renderHtmlTags } from '.
 import { HtmlTagName } from './src/shared/web/HtmlTagName';
 import { buildOpenGraphTags, toSitePagePath } from './src/shared/web/OpenGraphTags';
 import { resolvePublicSiteBase } from './src/shared/validation/PublicSiteUrl';
-import { resolveAppTrailingSlashPath } from './src/shared/web/WebAppPath';
+import { resolveDevRedirectPath } from './src/shared/web/DevRedirectPath';
 
 const CERT_KEY_PATH = resolve('.cert/key.pem');
 const CERT_PATH = resolve('.cert/cert.pem');
@@ -31,7 +31,7 @@ const readHttpsOptions = () => {
 };
 
 /**
- * 웹 빌드의 HTML(소개·앱 페이지 모두)에 웹용 CSP meta 태그를 `<meta charset>` 바로 뒤에 넣는다(charset 선언을 문서 앞쪽에 둔다).
+ * 웹 빌드의 HTML(앱·소개 페이지 모두)에 웹용 CSP meta 태그를 `<meta charset>` 바로 뒤에 넣는다(charset 선언을 문서 앞쪽에 둔다).
  * cloudOrigin(검증된 Supabase origin)이 있으면 connect-src에 더한다.
  * dev 서버에는 넣지 않는다(HMR 인라인 스크립트·소켓)
  */
@@ -54,7 +54,7 @@ const injectWebCsp = (cloudOrigin: string | undefined): Plugin => ({
 });
 
 /**
- * 웹 HTML(소개 `index.html`·앱 `app/index.html` — F21) head 끝에 공유 미리보기 태그(F20)를 넣는다. build·serve 모두.
+ * 웹 HTML(앱 `index.html`·소개 `about/index.html` — F21) head 끝에 공유 미리보기 태그(F20)를 넣는다. build·serve 모두.
  * 페이지 경로에 맞춰 canonical·og:url과 아이콘 상대 주소를 정한다
  */
 const injectOpenGraphTags = (siteUrl: string | undefined): Plugin => ({
@@ -72,10 +72,13 @@ interface ServerResponseLike {
   end: () => void;
 }
 
-/** dev·preview 서버: 끝 슬래시 없는 `/app`을 쿼리를 유지한 `/app/`으로 넘긴다 (배포는 vercel.json trailingSlash — F21) */
-const redirectAppWithoutSlash = (): Plugin => {
+/**
+ * dev·preview 서버: 잠깐 앱을 두었던 `/app`·`/app/…`을 쿼리를 유지한 채 루트로, `/about`을 `/about/`으로 넘긴다
+ * (배포는 vercel.json `redirects`·`trailingSlash` — F21)
+ */
+const redirectLegacyPaths = (): Plugin => {
   const middleware = (request: { url?: string }, response: ServerResponseLike, next: () => void): void => {
-    const location = request.url === undefined ? null : resolveAppTrailingSlashPath(request.url);
+    const location = request.url === undefined ? null : resolveDevRedirectPath(request.url);
 
     if (location === null) {
       next();
@@ -89,7 +92,7 @@ const redirectAppWithoutSlash = (): Plugin => {
   };
 
   return {
-    name: 'ridgeline-web-app-trailing-slash',
+    name: 'ridgeline-web-legacy-paths',
     configureServer: (server) => {
       server.middlewares.use(middleware);
     },
@@ -142,18 +145,18 @@ export default defineConfig(({ command, mode }) => {
       injectWebCsp(cloudOrigin),
       injectOpenGraphTags(env.VITE_PUBLIC_SITE_URL),
       createTrailTilesPlugin(),
-      redirectAppWithoutSlash(),
+      redirectLegacyPaths(),
     ],
     server: { https, port: WEB_PORT, strictPort: true },
     preview: { https, port: WEB_PORT, strictPort: true },
     build: {
       outDir: resolve('dist-web'),
       emptyOutDir: true,
-      // 멀티 페이지 (F21): 사이트 루트는 소개 페이지(React·지도 번들 없음), 앱은 /app/
+      // 멀티 페이지 (F21): 사이트 루트는 앱, 소개 페이지는 /about/ (React·지도 번들 없음)
       rolldownOptions: {
         input: {
-          landing: resolve('src/web/index.html'),
-          app: resolve('src/web/app/index.html'),
+          app: resolve('src/web/index.html'),
+          about: resolve('src/web/about/index.html'),
         },
       },
       // MapLibre·three.js를 포함한 렌더러 청크가 크다 (정적 호스팅·데스크탑과 같은 단일 청크)

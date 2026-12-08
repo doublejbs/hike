@@ -9,7 +9,7 @@
 // 사용법:
 //   npm run capture-landing
 //   (= electron scripts/CaptureLandingShots.mjs → src/web/public/landing/*.webp)
-//   CAPTURE_URL=https://<사이트>/app/ npm run capture-landing   # 앱 주소가 바뀌었을 때
+//   CAPTURE_URL=https://<사이트>/ npm run capture-landing       # 앱 주소가 바뀌었을 때
 //   CAPTURE_ONLY=Hero,Route npm run capture-landing              # 일부만 다시 찍기 (Terrain·Route는 항상 먼저 거친다)
 /* global process, console, setTimeout, URL, Response, Buffer */
 import { app, BrowserWindow, session } from 'electron';
@@ -20,8 +20,8 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 const OUTPUT_DIR = path.join(REPO_ROOT, 'src/web/public/landing');
-// 앱은 /app/에 있다 (F21). 소개 페이지가 배포되기 전 사이트라면 CAPTURE_URL=https://ridgeline-beige-chi.vercel.app/ 처럼 루트를 지정한다
-const DEFAULT_CAPTURE_URL = 'https://ridgeline-beige-chi.vercel.app/app/';
+// 앱은 사이트 루트에 있다 (F21 — 소개 페이지는 /about/)
+const DEFAULT_CAPTURE_URL = 'https://ridgeline-beige-chi.vercel.app/';
 const CAPTURE_URL = process.env.CAPTURE_URL || DEFAULT_CAPTURE_URL;
 const ONLY = (process.env.CAPTURE_ONLY || '')
   .split(',')
