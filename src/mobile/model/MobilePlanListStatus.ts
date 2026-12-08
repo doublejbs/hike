@@ -4,4 +4,6 @@ export enum MobilePlanListStatus {
   EMPTY = 'empty',
   ERROR = 'error',
   READY = 'ready',
+  /** 비로그인: 목록 대신 로그인 안내 (F12-A) */
+  SIGNED_OUT = 'signed-out',
 }

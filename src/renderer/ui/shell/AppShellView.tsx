@@ -10,7 +10,7 @@ import { TitleBarView } from './TitleBarView';
 import { usePaidWeatherSync } from './usePaidWeatherSync';
 import { useShellBootstrap } from './useShellBootstrap';
 
-/** 타이틀바 / 좌측 패널 · 지도 · 인스펙터 / 고도 도크 / 상태바 (로그인한 뒤에만 마운트) */
+/** 타이틀바 / 좌측 패널 · 지도 · 인스펙터 / 고도 도크 / 상태바 (세션 확인이 끝나면 로그인 여부와 상관없이 마운트) */
 export const AppShellView = () => {
   useShellBootstrap();
   useSubscriptionFocusRefresh();

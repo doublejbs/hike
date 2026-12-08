@@ -1,4 +1,5 @@
 import type { AuthProvider } from '@shared/cloud/AuthProvider';
+import { AccountStatus } from '@renderer/model/AccountStatus';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import type { AccountController } from './AccountController';
 import { createAccountController } from './AccountController';
@@ -7,7 +8,7 @@ import { buildAuthStorageKey } from './AuthSessionStorage';
 import type { FlowIdStorage } from './AuthService';
 import { createAuthService } from './AuthService';
 import type { IntentStorage } from './BillingReturn';
-import { captureBillingReturn } from './BillingReturn';
+import { captureBillingReturn, discardSubscribeIntent } from './BillingReturn';
 import { getCloudClient } from './CloudClient';
 import { CLOUD_CONFIG_RESULT } from './CloudEnv';
 import { createSupabaseAuthPort } from './SupabaseAuthPort';
@@ -19,6 +20,10 @@ const CONNECT_FAILED_MESSAGE =
 const START_FAILED_MESSAGE = '로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.';
 
 let controllerPromise: Promise<AccountController | null> | null = null;
+/** 시작(start)까지 마친 컨트롤러 — 로그인 창 닫기가 기다리지 않고 바로 취소할 수 있게 */
+let startedController: AccountController | null = null;
+/** 로그인 창을 닫은 횟수 — 컨트롤러 준비(다시 시작)를 기다리는 사이 창을 닫았으면 로그인을 시작하지 않는다 */
+let dismissCount = 0;
 
 const readSessionStorage = (): (FlowIdStorage & IntentStorage) | null => {
   try {
@@ -86,7 +91,7 @@ const getCreatedController = async (): Promise<AccountController | null> => {
 /**
  * 시작(세션 확인·인증 구독)까지 마친 컨트롤러. 만들기에 실패하면 다음 호출에서 다시 만든다 —
  * 첫 startAccount가 실패한 뒤 로그인 버튼 등으로 다시 만든 컨트롤러도 start()가 보장된다(start는 성공할 때까지 한 번만 실행된다).
- * 시작이 실패하면 로그인 화면으로 안내하고 null — 다음 호출(로그인 버튼 등)이 시작을 다시 시도한다.
+ * 시작이 실패하면 안내와 함께 로그인 창을 열고 null — 다음 호출(로그인 버튼 등)이 시작을 다시 시도한다.
  */
 const getController = async (): Promise<AccountController | null> => {
   const controller = await getCreatedController();
@@ -102,6 +107,8 @@ const getController = async (): Promise<AccountController | null> => {
 
     return null;
   }
+
+  startedController = controller;
 
   return controller;
 };
@@ -130,14 +137,50 @@ export const startAccount = async (): Promise<void> => {
 };
 
 export const signInWithProvider = async (provider: AuthProvider): Promise<void> => {
-  await (await getController())?.signIn(provider);
+  const dismissCountAtStart = dismissCount;
+  const controller = await getController();
+
+  // 기다리는 사이(시작 실패 뒤 다시 시작 등) 창을 닫았으면 브라우저를 열지 않는다
+  if (!controller || dismissCount !== dismissCountAtStart) {
+    return;
+  }
+
+  await controller.signIn(provider);
 };
 
 export const cancelSignIn = async (): Promise<void> => {
   (await getController())?.cancelSignIn();
 };
 
-/** 로그아웃은 시작(start)을 기다리지 않는다 — 시작이 실패한 상태에서도 이 기기의 세션을 지우고 로그인 화면으로 */
+/**
+ * 로그인 창 닫기(닫기 버튼·Esc·배경 클릭) — 닫기 처리는 여기 한 곳에서 한다.
+ * 창을 닫고, 로그인하지 않고 닫았으므로 구독 표지(`?subscribe=1`)를 버린다.
+ * 로그인 진행 중이면 그 시도를 곧바로(기다리지 않고) 취소한다 — 그 사이 실패가 창을 다시 열지 않게.
+ * 진행 중이 아니면 컨트롤러를 만들거나 시작하지 않는다.
+ */
+export const dismissLoginDialog = (): void => {
+  const store = useAccountStore.getState();
+  const isSigningIn = store.status === AccountStatus.SIGNING_IN;
+
+  dismissCount += 1;
+  discardSubscribeIntent();
+  store.closeLoginDialog();
+
+  if (!isSigningIn) {
+    return;
+  }
+
+  if (startedController) {
+    startedController.cancelSignIn();
+
+    return;
+  }
+
+  // 로그인 중인데 시작된 컨트롤러가 없을 수는 없지만, 있더라도 비로그인 상태로 되돌린다
+  useAccountStore.getState().setSignedOut(null);
+};
+
+/** 로그아웃은 시작(start)을 기다리지 않는다 — 시작이 실패한 상태에서도 이 기기의 세션을 지우고 비로그인 상태로 */
 export const signOutAccount = async (): Promise<void> => {
   await (await getCreatedController())?.signOut();
 };

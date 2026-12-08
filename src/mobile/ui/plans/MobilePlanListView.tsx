@@ -11,13 +11,26 @@ interface Props {
   rows: PlanListRow[];
   onRetry: () => void;
   onOpenPlan: (planId: string) => void;
+  onSignIn: () => void;
 }
 
 const EMPTY_MESSAGE = '저장한 계획이 없습니다. 데스크탑이나 웹에서 계획을 만들어 저장해 주세요.';
 const ERROR_MESSAGE = '저장된 계획 목록을 불러오지 못했습니다.';
+const SIGNED_OUT_MESSAGE = '로그인하면 계획을 계정에 저장하고 불러올 수 있습니다.';
 
-/** 계획 탭 본문: 불러오는 중·실패(다시 시도)·빈 목록·목록 */
-export const MobilePlanListView = ({ status, rows, onRetry, onOpenPlan }: Props) => {
+/** 계획 탭 본문: 비로그인(로그인)·불러오는 중·실패(다시 시도)·빈 목록·목록 */
+export const MobilePlanListView = ({ status, rows, onRetry, onOpenPlan, onSignIn }: Props) => {
+  if (status === MobilePlanListStatus.SIGNED_OUT) {
+    return (
+      <div className="m-state">
+        <p className="m-state__text">{SIGNED_OUT_MESSAGE}</p>
+        <button type="button" className="btn m-button" onClick={onSignIn}>
+          로그인
+        </button>
+      </div>
+    );
+  }
+
   if (status === MobilePlanListStatus.LOADING) {
     return (
       <div className="m-state" role="status">

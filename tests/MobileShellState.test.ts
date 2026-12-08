@@ -23,22 +23,29 @@ describe('모바일 하단 탭', () => {
 
 describe('resolvePlanListStatus (계획 탭 화면 상태)', () => {
   it('읽기 전·처음 읽는 중이면 불러오는 중', () => {
-    expect(resolvePlanListStatus(LoadState.IDLE, 0)).toBe(MobilePlanListStatus.LOADING);
-    expect(resolvePlanListStatus(LoadState.LOADING, 0)).toBe(MobilePlanListStatus.LOADING);
+    expect(resolvePlanListStatus(LoadState.IDLE, 0, true)).toBe(MobilePlanListStatus.LOADING);
+    expect(resolvePlanListStatus(LoadState.LOADING, 0, true)).toBe(MobilePlanListStatus.LOADING);
   });
 
   it('이미 목록이 있으면 다시 읽는 동안 목록을 그대로 보인다', () => {
-    expect(resolvePlanListStatus(LoadState.LOADING, 2)).toBe(MobilePlanListStatus.READY);
+    expect(resolvePlanListStatus(LoadState.LOADING, 2, true)).toBe(MobilePlanListStatus.READY);
   });
 
   it('읽은 목록이 비었으면 빈 목록, 있으면 목록', () => {
-    expect(resolvePlanListStatus(LoadState.READY, 0)).toBe(MobilePlanListStatus.EMPTY);
-    expect(resolvePlanListStatus(LoadState.READY, 3)).toBe(MobilePlanListStatus.READY);
+    expect(resolvePlanListStatus(LoadState.READY, 0, true)).toBe(MobilePlanListStatus.EMPTY);
+    expect(resolvePlanListStatus(LoadState.READY, 3, true)).toBe(MobilePlanListStatus.READY);
   });
 
   it('실패하면 이전 목록이 있어도 실패(다시 시도)', () => {
-    expect(resolvePlanListStatus(LoadState.ERROR, 0)).toBe(MobilePlanListStatus.ERROR);
-    expect(resolvePlanListStatus(LoadState.ERROR, 2)).toBe(MobilePlanListStatus.ERROR);
+    expect(resolvePlanListStatus(LoadState.ERROR, 0, true)).toBe(MobilePlanListStatus.ERROR);
+    expect(resolvePlanListStatus(LoadState.ERROR, 2, true)).toBe(MobilePlanListStatus.ERROR);
+  });
+
+  it('비로그인이면 목록 상태와 상관없이 로그인 안내 (F12-A)', () => {
+    expect(resolvePlanListStatus(LoadState.IDLE, 0, false)).toBe(MobilePlanListStatus.SIGNED_OUT);
+    expect(resolvePlanListStatus(LoadState.READY, 2, false)).toBe(MobilePlanListStatus.SIGNED_OUT);
+    // 실패 상태가 남아 있어도 비로그인 안내가 먼저다
+    expect(resolvePlanListStatus(LoadState.ERROR, 0, false)).toBe(MobilePlanListStatus.SIGNED_OUT);
   });
 });
 

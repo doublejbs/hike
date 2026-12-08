@@ -30,10 +30,10 @@ export const SubscriptionView = () => {
   };
 
   return (
-    <div className="subscription-overlay" onMouseDown={handleBackdropMouseDown}>
+    <div className="modal-overlay" onMouseDown={handleBackdropMouseDown}>
       <div
         ref={state.dialogRef}
-        className="subscription-dialog"
+        className="modal-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}

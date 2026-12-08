@@ -8,8 +8,19 @@ import { BrandMarkView } from './BrandMarkView';
 import { useTitleBarState } from './useTitleBarState';
 
 export const TitleBarView = () => {
-  const { mountain, planName, planId, hasRoute, canExport, handleSave, handleOpenPlans, handleExportGpx, handleImportGpx } =
-    useTitleBarState();
+  const {
+    mountain,
+    planName,
+    planId,
+    hasRoute,
+    canExport,
+    isSignedIn,
+    handleSave,
+    handleOpenPlans,
+    handleExportGpx,
+    handleImportGpx,
+    handleOpenLogin,
+  } = useTitleBarState();
 
   return (
     <header className="titlebar">
@@ -56,7 +67,13 @@ export const TitleBarView = () => {
           저장
         </button>
         <span className="titlebar__divider" aria-hidden="true" />
-        <AccountMenuView />
+        {isSignedIn ? (
+          <AccountMenuView />
+        ) : (
+          <button type="button" className="btn btn--sm" onClick={handleOpenLogin}>
+            로그인
+          </button>
+        )}
       </div>
     </header>
   );

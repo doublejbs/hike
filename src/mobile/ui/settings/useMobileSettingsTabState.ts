@@ -1,9 +1,10 @@
 import { signOutAccount } from '@renderer/cloud/AccountService';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
+import { useLoginPromptState } from '@renderer/ui/account/useLoginPromptState';
 import { describeBetaNotice } from '@renderer/ui/billing/SubscriptionDisplay';
 import { useDataAttributionState } from '@renderer/ui/shell/useDataAttributionState';
-import { describeSubscriptionLabel } from '@mobile/util/MobileSubscriptionLabel';
+import { SUBSCRIPTION_SIGNED_OUT_LABEL, describeSubscriptionLabel } from '@mobile/util/MobileSubscriptionLabel';
 
 /** 앱 버전 (빌드 시 package.json version) */
 const APP_VERSION = __APP_VERSION__;
@@ -17,9 +18,10 @@ const openLinkQuietly = async (url: string): Promise<void> => {
   }
 };
 
-/** 설정 탭: 계정·구독 상태(읽기 전용)·데이터 출처·정책 링크·앱 버전 */
+/** 설정 탭: 계정(비로그인이면 로그인 버튼)·구독 상태(읽기 전용, 비로그인이면 로그인 안내)·데이터 출처·정책 링크·앱 버전 */
 export const useMobileSettingsTabState = () => {
   const user = useAccountStore((state) => state.user);
+  const { isSignedIn, handleOpenLogin: handleSignIn } = useLoginPromptState();
   const subscriptionLoadState = useSubscriptionStore((state) => state.loadState);
   const isSubscriber = useSubscriptionStore((state) => selectEntitlement(state).isSubscriber);
   const isBetaOpen = useSubscriptionStore((state) => selectEntitlement(state).isBetaOpen);
@@ -44,14 +46,19 @@ export const useMobileSettingsTabState = () => {
   };
 
   return {
+    isSignedIn,
     displayName: user?.displayName ?? null,
     email: user?.email ?? null,
-    subscriptionLabel: describeSubscriptionLabel(subscriptionLoadState, isSubscriber),
-    betaNotice: describeBetaNotice(isBetaOpen),
+    // 비로그인이면 구독 상태가 없으므로 묶음은 숨기지 않고 로그인 안내를 보인다
+    subscriptionLabel: isSignedIn
+      ? describeSubscriptionLabel(subscriptionLoadState, isSubscriber)
+      : SUBSCRIPTION_SIGNED_OUT_LABEL,
+    betaNotice: isSignedIn ? describeBetaNotice(isBetaOpen) : null,
     attributions,
     hasPrivacyPolicy: privacyPolicyUrl !== null,
     hasTerms: termsUrl !== null,
     appVersion: APP_VERSION,
+    handleSignIn,
     handleSignOut,
     handleOpenAttribution,
     handleOpenPrivacyPolicy,

@@ -1,4 +1,4 @@
-/** 로그인 화면의 개인정보처리방침 링크 판단 (훅·뷰와 떼어 node 환경에서 테스트한다) */
+/** 로그인 창의 개인정보처리방침 링크 판단 (훅·뷰와 떼어 node 환경에서 테스트한다) */
 
 /** 주소가 있으면 링크를 보인다 (null·빈 문자열이면 숨긴다) */
 export const hasPrivacyPolicyUrl = (url: string | null): url is string => url !== null && url !== '';

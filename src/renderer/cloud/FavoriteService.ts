@@ -3,12 +3,14 @@ import { isTransientMountainId } from '@shared/cloud/MountainCodec';
 import { FAVORITE_LIMIT, isFavoriteLimitReached } from '@shared/cloud/RecentList';
 import type { Mountain } from '@shared/model/Mountain';
 import { ToastLevel } from '@renderer/model/ToastLevel';
+import { useAccountStore } from '@renderer/state/AccountStore';
 import { useFavoriteStore } from '@renderer/state/FavoriteStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { reportCloudError } from './CloudErrorReporter';
 import { describeCloudFailure } from './CloudRequestError';
 import type { CloudSession } from './CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from './CloudSession';
+import { FAVORITE_LOGIN_REASON } from './LoginReason';
 import { onUserDataReset } from './UserDataReset';
 
 const LIMIT_MESSAGE = `즐겨찾기는 최대 ${FAVORITE_LIMIT}개까지 저장할 수 있습니다. 다른 산을 해제한 뒤 추가해 주세요.`;
@@ -191,7 +193,14 @@ const removeFavorite = async (session: CloudSession, mountain: Mountain): Promis
 export const toggleFavorite = async (mountain: Mountain): Promise<void> => {
   const session = getActiveCloudSession();
 
-  if (!session || !canFavoriteMountain(mountain) || pendingIds.has(mountain.id)) {
+  if (!canFavoriteMountain(mountain) || pendingIds.has(mountain.id)) {
+    return;
+  }
+
+  // 비로그인이면 맥락 안내와 함께 로그인 창을 연다 (F12-A)
+  if (!session) {
+    useAccountStore.getState().openLoginDialog(FAVORITE_LOGIN_REASON);
+
     return;
   }
 

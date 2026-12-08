@@ -1,7 +1,7 @@
 /** 서버 연동 오류 분류 (화면에는 종류별 한글 문구만 보여 준다) */
 export enum CloudErrorKind {
   NETWORK = 'network',
-  /** 세션 만료(401·JWT 오류·세션 없음) → 로그인 화면으로 */
+  /** 세션 만료(401·JWT 오류·세션 없음) → 비로그인 상태로 돌아가 로그인 창을 연다 */
   AUTH_EXPIRED = 'auth-expired',
   /** 권한 없음(403·42501 — grant·RLS 설정 문제). 로그아웃하지 않고 안내만 한다 */
   FORBIDDEN = 'forbidden',
