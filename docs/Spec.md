@@ -647,6 +647,22 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 **알려진 한계**: 원본 GPX에 구간 구분이 없어 경계는 거리 비율·원본 조각 경계로 추정한다 — 실제 구간 경계와 수백 m~1 km 넘게 어긋날 수 있다(`startAnchor`로 바로잡을 수 있게 열어 둔다). 공식 거리와 GPX에서 잰 거리가 다른 구간이 있다(원본 그대로). 미개통 23개 구간과 북부 지선은 없다 — 새 노선도가 나오면 구간 정보를 늘리고 다시 생성한다.
 
+### F20. 공유 미리보기 (OG 태그, 2026-12-08)
+
+웹 주소를 카카오톡·슬랙·트위터(X)·페이스북 등에 붙여 넣으면 제목·설명·이미지가 담긴 미리보기 카드가 뜨게 한다. 대상은 웹 빌드(`src/web/index.html` → `dist-web/index.html`)만이다(데스크탑·모바일 앱은 공유 대상이 아니다).
+
+- **태그** (모두 정적 HTML에 넣는다 — 카카오톡 등 스크래퍼는 JS를 실행하지 않는다)
+  - 기본: `<meta name="description">`, `<link rel="canonical">`
+  - Open Graph: `og:type`(`website`), `og:site_name`(`Ridgeline`), `og:title`, `og:description`, `og:url`, `og:locale`(`ko_KR`), `og:image`, `og:image:secure_url`, `og:image:type`(`image/png`), `og:image:width`(1200), `og:image:height`(630), `og:image:alt`
+  - Twitter: `twitter:card`(`summary_large_image`), `twitter:title`, `twitter:description`, `twitter:image`, `twitter:image:alt`
+  - 아이콘: `<link rel="icon">`(PNG), `<link rel="apple-touch-icon">`(180px)
+- **문구**: 제목 "Ridgeline — 3D 등산 계획", 설명 "실제 위성영상과 지형 위에서 산을 미리 오르고, 경로·고도·기상·일몰까지 한 번에 계획하세요." (한 곳의 상수로 두고 태그들이 함께 쓴다)
+- **절대 주소**: 카카오톡은 `og:image`·`og:url`이 절대 https 주소여야 한다. 빌드 시 `VITE_PUBLIC_SITE_URL`을 기존 `resolvePublicSiteBase` 규칙(https만, 사용자 정보·쿼리·해시 없음)으로 검증해 기준 주소로 쓴다. 값이 없거나 잘못되면 OG·Twitter·canonical 태그 중 절대 주소가 필요한 것(`og:url`, `og:image`, `og:image:secure_url`, `twitter:image`, `canonical`)과 이미지 없이는 뜻이 없는 이미지 하위 태그(`og:image:type`·`width`·`height`·`alt`, `twitter:image:alt`)는 넣지 않고 빌드 경고를 출력한다(빌드는 계속). 제목·설명·아이콘 등 나머지 태그는 항상 넣는다. 태그는 dev 서버에도 넣어도 되지만 절대 주소 규칙은 같다.
+- **이미지**: `src/web/public/OgImage.png`(1200×630, 1MB 미만 — 카카오톡 권장: 800×400 이상, 5MB 이하, 가로형). 다크 배경(#111418 계열)에 앱 아이콘·"Ridgeline"·한 줄 소개를 넣는다. 원본은 `build/OgImage.html`로 두고 `npm run og-image`(macOS 개발용 스크립트, `scripts/RenderOgImage.mjs`)로 PNG를 만든다. 결과 PNG는 커밋한다. 아이콘 PNG(`src/web/public/Icon-180.png`, `Icon-32.png` 등)도 `build/Icon.png`에서 만들어 커밋한다.
+- **CSP·보안 헤더**: 이미지는 같은 출처 정적 파일이라 CSP 변경이 없어야 한다. `vercel.json` 캐시 규칙과 충돌이 없는지 확인한다(이미지 파일명은 해시가 없으므로 캐시를 길게 두지 않는다).
+- **카카오톡 캐시**: 카카오톡은 스크랩 결과를 캐시하므로, 배포 후 미리보기가 갱신되지 않으면 카카오 개발자 도구 "공유 디버거"(developers.kakao.com/tool/debugger/sharing)에서 URL 캐시를 초기화한다. 이 절차를 `docs/ServerSetup.md` 웹 배포 절에 적는다.
+- **테스트**: 태그 생성 함수(순수 함수, 예: `src/shared/web/OpenGraphTags.ts`)에 대해 — 올바른 기준 주소일 때 모든 태그와 절대 주소(경로가 있는 기준 주소 포함), 잘못된/빈 기준 주소일 때 절대 주소 태그가 빠지고 나머지는 남는지, 문구·이미지 크기 값, 속성 값 HTML 이스케이프. 빌드 결과 `dist-web/index.html`에 대한 검사는 선택.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -689,7 +705,8 @@ src/
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
     security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 토스 결제 허용 없음)
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
-    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`?subscribe=1`) 주소 조립·검증 (F13·F14)
+    validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`?subscribe=1`) 주소 조립·검증 (F13·F14), 기준 주소 검증(resolvePublicSiteBase)
+    web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 index.html 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
     billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
                               #   Subscription, PlanIntervalGuard, BillingPricing, Entitlement(판정·새 구독/해지/재개 조건),
                               #   BillingCallback, CustomerKeyRule, TossClientKey,
@@ -740,7 +757,8 @@ src/
     BrowserHttpAdapter.ts, ExternalLinkAdapter.ts, GpxFileAdapter.ts
     OAuthRedirectAdapter.ts   # 웹 로그인 리디렉션 (redirect URL = origin + pathname)
     TossBillingAdapter.ts     # 토스페이먼츠 SDK v2 지연 로드·카드 자동결제 등록창 (F14)
-    public/                   # 빌드 루트로 복사: Privacy.html, Terms.html(이용약관 초안 — 사업자 정보·환불 규정은 운영자가 채움), vercel.json
+    public/                   # 빌드 루트로 복사: Privacy.html, Terms.html(이용약관 초안 — 사업자 정보·환불 규정은 운영자가 채움), vercel.json,
+                              #   OgImage.png(공유 미리보기 1200×630)·Icon-180.png·Icon-32.png (`npm run og-image`로 생성 — 커밋, F20)
     IndexedDbConnection.ts, DatabaseProvider.ts, StorageRetry.ts   # 연결 제공·재연결·용량 초과 재시도
     IndexedDbCache.ts, IndexedDbPlanRepository.ts, CacheRecord.ts
     MemoryCache.ts, MemoryPlanRepository.ts                        # IndexedDB를 쓸 수 없을 때
@@ -758,7 +776,7 @@ vite.mobile.config.ts         # 모바일 빌드 (root src/mobile → dist-mobil
 capacitor.config.ts           # Capacitor 설정 (appId·appName·webDir)
 ios/, android/                # Capacitor 네이티브 프로젝트 (빌드 산출물은 각 .gitignore로 제외)
 supabase/                     # 서버 (F14): migrations/(0001_Init·0002_Subscription·0003_BetaAccess), functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
-scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘)
+scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘, RenderOgImage.mjs — 공유 미리보기 이미지·웹 아이콘 F20)
   trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,
                               #   TrailTilesVitePlugin.ts(웹 dev 서빙·build 복사), CheckTrailTiles.ts·TrailTileDirectoryCheck.ts(배포 전 타일 폴더 검사)
   mountain-catalog/           # 국내 산 목록 생성 (F18, tsx): BuildMountainCatalog.ts(진입점), MountainCatalogBuilder.ts(지역·정상·겹침 정리), SummitSource.ts,
@@ -768,7 +786,7 @@ scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, t
                               #   EastWestTrailGpxReader.ts(GPX 조각 읽기·zip 안 .gpx 꺼내기), EastWestTrailBuilder.ts(그래프·줄 잇기·구간 나누기·단순화·보고),
                               #   EastWestTrailBoundaryMethod.ts(경계 결정 방식)
 data/                         # (gitignore) 원천 데이터·생성한 등산로 타일 data/trail-tiles/v1/
-build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13)
+build/                        # 앱 아이콘 원본(Icon.svg)과 생성물(Icon.png, Icon.icns) — electron-builder 리소스 (F13), 공유 미리보기 이미지 원본(OgImage.html, F20)
 tests/                        # vitest (node 환경 단위 테스트)
 ```
 

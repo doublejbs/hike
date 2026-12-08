@@ -7,6 +7,9 @@ import { createTrailTilesPlugin } from './scripts/trail-tiles/TrailTilesVitePlug
 import { assertClientSafeCloudEnv } from './src/shared/cloud/CloudBuildGuard';
 import { resolveCloudOrigin } from './src/shared/cloud/CloudEnvOrigin';
 import { buildWebContentSecurityPolicy } from './src/shared/security/ContentSecurityPolicy';
+import { insertAfterCharsetMeta, insertBeforeHeadClose, renderHtmlTags } from './src/shared/web/HtmlHead';
+import { HtmlTagName } from './src/shared/web/HtmlTagName';
+import { buildOpenGraphTags } from './src/shared/web/OpenGraphTags';
 
 const CERT_KEY_PATH = resolve('.cert/key.pem');
 const CERT_PATH = resolve('.cert/cert.pem');
@@ -26,20 +29,36 @@ const readHttpsOptions = () => {
 };
 
 /**
- * 웹 빌드의 index.html에 웹용 CSP meta 태그를 넣는다. cloudOrigin(검증된 Supabase origin)이 있으면 connect-src에 더한다.
+ * 웹 빌드의 index.html에 웹용 CSP meta 태그를 `<meta charset>` 바로 뒤에 넣는다(charset 선언을 문서 앞쪽에 둔다).
+ * cloudOrigin(검증된 Supabase origin)이 있으면 connect-src에 더한다.
  * dev 서버에는 넣지 않는다(HMR 인라인 스크립트·소켓)
  */
 const injectWebCsp = (cloudOrigin: string | undefined): Plugin => ({
   name: 'ridgeline-web-csp',
   apply: 'build',
-  transformIndexHtml: () => [
-    {
-      tag: 'meta',
-      attrs: { 'http-equiv': 'Content-Security-Policy', content: buildWebContentSecurityPolicy(cloudOrigin) },
-      injectTo: 'head-prepend',
-    },
-  ],
+  transformIndexHtml: (html) =>
+    insertAfterCharsetMeta(
+      html,
+      renderHtmlTags([
+        {
+          tag: HtmlTagName.META,
+          attrs: {
+            'http-equiv': 'Content-Security-Policy',
+            content: buildWebContentSecurityPolicy(cloudOrigin),
+          },
+        },
+      ]),
+    ),
 });
+
+/** 웹 index.html head 끝에 공유 미리보기 태그(F20)를 넣는다. build·serve 모두 */
+const injectOpenGraphTags = (tagsHtml: string): Plugin => ({
+  name: 'ridgeline-web-open-graph',
+  transformIndexHtml: (html) => insertBeforeHeadClose(html, tagsHtml),
+});
+
+const OPEN_GRAPH_URL_WARNING =
+  '[RIDGELINE] VITE_PUBLIC_SITE_URL이 없거나 올바른 https 주소가 아니어서 공유 미리보기의 절대 주소 태그(og:url·og:image·canonical 등)를 넣지 않았습니다.';
 
 const CERT_MISSING_WARNING =
   '[RIDGELINE] .cert/ 인증서가 없어 웹 dev·preview 서버를 HTTP로 띄웁니다. `npm run cert`로 로컬 인증서를 발급하면 HTTPS로 뜹니다.';
@@ -53,6 +72,13 @@ export default defineConfig(({ command, mode }) => {
 
   // 설정이 없거나 잘못되면 undefined — CSP에 아무것도 더하지 않는다
   const cloudOrigin = resolveCloudOrigin(env);
+
+  // 기준 주소가 없거나 잘못되면 절대 주소 태그만 빼고 빌드는 계속한다 (값은 출력하지 않는다)
+  const openGraph = buildOpenGraphTags(env.VITE_PUBLIC_SITE_URL);
+
+  if (command === 'build' && !openGraph.hasSiteUrl) {
+    console.warn(OPEN_GRAPH_URL_WARNING);
+  }
 
   // build에는 서버가 없으므로 dev·preview(serve)에서만 알린다
   if (command === 'serve' && !https) {
@@ -71,7 +97,12 @@ export default defineConfig(({ command, mode }) => {
         '@web': resolve('src/web'),
       },
     },
-    plugins: [react(), injectWebCsp(cloudOrigin), createTrailTilesPlugin()],
+    plugins: [
+      react(),
+      injectWebCsp(cloudOrigin),
+      injectOpenGraphTags(renderHtmlTags(openGraph.tags)),
+      createTrailTilesPlugin(),
+    ],
     server: { https, port: WEB_PORT, strictPort: true },
     preview: { https, port: WEB_PORT, strictPort: true },
     build: {
