@@ -229,16 +229,16 @@ describe('PublicSiteUrl — 약관·구독 화면 주소', () => {
     expect(buildTermsUrl(undefined)).toBeNull();
   });
 
-  it('웹 약관 주소는 앱 페이지(/app/) 기준 사이트 루트의 Terms.html', () => {
-    expect(resolvePageTermsUrl('https://ridgeline.example.app/app/?billing=success')).toBe(
+  it('웹 약관 주소는 현재 페이지 기준 ./Terms.html', () => {
+    expect(resolvePageTermsUrl('https://ridgeline.example.app/?billing=success')).toBe(
       'https://ridgeline.example.app/Terms.html',
     );
     expect(resolvePageTermsUrl('nope')).toBeNull();
   });
 
-  it('구독 화면 주소는 `<공개 웹 주소>/app/?subscribe=1`, 잘못된 값이면 null', () => {
-    expect(buildSubscribePageUrl('https://ridgeline.example.app')).toBe('https://ridgeline.example.app/app/?subscribe=1');
-    expect(buildSubscribePageUrl('https://a.app/sub/')).toBe('https://a.app/sub/app/?subscribe=1');
+  it('구독 화면 주소는 `<공개 웹 주소>/?subscribe=1`, 잘못된 값이면 null', () => {
+    expect(buildSubscribePageUrl('https://ridgeline.example.app')).toBe('https://ridgeline.example.app/?subscribe=1');
+    expect(buildSubscribePageUrl('https://a.app/sub/')).toBe('https://a.app/sub/?subscribe=1');
     expect(buildSubscribePageUrl('https://user:pw@a.app')).toBeNull();
     expect(buildSubscribePageUrl('https://a.app/#x')).toBeNull();
     expect(buildSubscribePageUrl('')).toBeNull();

@@ -4,9 +4,9 @@ import { PlanInterval } from '@shared/billing/PlanInterval';
 import { CURATED_MOUNTAINS } from '@shared/data/CuratedMountains';
 import kfsCatalog from '@shared/data/KfsMountainCatalog.json';
 import { buildOpenGraphTags, toSitePagePath } from '@shared/web/OpenGraphTags';
+import { resolveDevRedirectPath } from '@shared/web/DevRedirectPath';
 import {
   buildSubscribePageUrl,
-  buildWebAppUrl,
   resolvePagePrivacyPolicyUrl,
   resolvePageTermsUrl,
   resolvePageTrailTileBaseUrl,
@@ -20,11 +20,6 @@ import {
   computeScrollProgress,
   isNavSolid,
 } from '@web/landing/HeroMotion';
-import { BILLING_RETURN_PARAMS } from '@shared/billing/BillingCallback';
-import { SUBSCRIBE_PARAM } from '@shared/billing/SubscribeIntent';
-import { OAUTH_RETURN_PARAMS } from '@shared/cloud/OAuthCallback';
-import { resolveAppTrailingSlashPath } from '@shared/web/WebAppPath';
-import { LEGACY_APP_QUERY_KEYS, resolveLegacyAppRedirect } from '@web/landing/LegacyAppRedirect';
 import type { TossBillingAuthParams, TossPaymentsFactory } from '@web/TossBillingAdapter';
 import { createTossBillingAdapter } from '@web/TossBillingAdapter';
 
@@ -88,103 +83,67 @@ describe('히어로 스크롤 효과 (F21)', () => {
   });
 });
 
-describe('이전 주소 호환: 루트로 오는 앱용 쿼리 (F21)', () => {
-  it.each([
-    ['구독 화면', `${SITE}/?subscribe=1`, `${SITE}/app/?subscribe=1`],
-    [
-      '결제 성공 복귀',
-      `${SITE}/?billing=success&interval=MONTH&authKey=bln_x&customerKey=abc`,
-      `${SITE}/app/?billing=success&interval=MONTH&authKey=bln_x&customerKey=abc`,
-    ],
-    [
-      '결제 실패 복귀',
-      `${SITE}/?billing=fail&code=PAY_PROCESS_CANCELED&message=%EC%B7%A8%EC%86%8C`,
-      `${SITE}/app/?billing=fail&code=PAY_PROCESS_CANCELED&message=%EC%B7%A8%EC%86%8C`,
-    ],
-    ['OAuth 코드', `${SITE}/?code=abc123`, `${SITE}/app/?code=abc123`],
-    [
-      'OAuth 오류',
-      `${SITE}/?error=access_denied&error_description=denied`,
-      `${SITE}/app/?error=access_denied&error_description=denied`,
-    ],
-    [
-      '해시의 OAuth 오류',
-      `${SITE}/#error=server_error&error_code=500`,
-      `${SITE}/app/#error=server_error&error_code=500`,
-    ],
-    ['index.html로 온 경우', `${SITE}/index.html?subscribe=1`, `${SITE}/app/?subscribe=1`],
-    ['하위 경로 배포', 'https://example.app/ridgeline/?code=x', 'https://example.app/ridgeline/app/?code=x'],
-    ['다른 쿼리·해시도 유지', `${SITE}/?utm_source=a&code=x#top`, `${SITE}/app/?utm_source=a&code=x#top`],
-  ])('%s → /app/ (쿼리 유지)', (_name, href, expected) => {
-    expect(resolveLegacyAppRedirect(href)).toBe(expected);
+/**
+ * 이전 앱 주소(`/app…`)·끝 슬래시 없는 `/about`의 최종 목적지 (쿼리 유지).
+ * 배포(vercel.json)와 dev·preview 서버(resolveDevRedirectPath)가 같은 곳에 닿아야 한다 (F21)
+ */
+const REDIRECT_CASES: Array<[string, string]> = [
+  ['/app', '/'],
+  ['/app/', '/'],
+  ['/app?subscribe=1', '/?subscribe=1'],
+  ['/app/?subscribe=1', '/?subscribe=1'],
+  ['/app/?code=abc&state=s', '/?code=abc&state=s'],
+  ['/app/?billing=success&interval=MONTH', '/?billing=success&interval=MONTH'],
+  ['/app/index.html?billing=success', '/index.html?billing=success'],
+  ['/app/Privacy.html', '/Privacy.html'],
+  ['/app/x/y', '/x/y/'],
+  ['/app/x/y/', '/x/y/'],
+  ['/about', '/about/'],
+  ['/about?ref=share', '/about/?ref=share'],
+];
+
+/** 넘기지 않는 경로 (배포·dev 공통) */
+const UNREDIRECTED_PATHS = [
+  '/',
+  '/?code=x',
+  '/index.html',
+  '/about/',
+  '/about/index.html',
+  '/apple/',
+  '/application/x/',
+  '/APP/',
+  '/assets/app-abc.js',
+  '/landing/Hero.webp',
+];
+
+describe('dev·preview 서버의 이전 앱 주소 넘기기 (F21)', () => {
+  it.each(REDIRECT_CASES)('%s → %s (배포와 같은 최종 목적지, 쿼리 유지)', (requestUrl, expected) => {
+    expect(resolveDevRedirectPath(requestUrl)).toBe(expected);
   });
 
-  it.each([
-    ['쿼리 없음', `${SITE}/`],
-    ['무관한 쿼리', `${SITE}/?utm_source=kakao&ref=share`],
-    ['섹션 해시', `${SITE}/#terrain`],
-    ['URL 아님', 'not a url'],
-  ])('%s → 넘기지 않는다', (_name, href) => {
-    expect(resolveLegacyAppRedirect(href)).toBeNull();
-  });
-
-  it('앱이 읽는 쿼리 키(구독·결제 복귀·OAuth 복귀 원본 상수)를 모두 포함한다', () => {
-    const sourceKeys = [SUBSCRIBE_PARAM, ...BILLING_RETURN_PARAMS, ...OAUTH_RETURN_PARAMS];
-
-    expect(new Set(LEGACY_APP_QUERY_KEYS)).toEqual(new Set(sourceKeys));
-    expect(LEGACY_APP_QUERY_KEYS).toEqual(
-      expect.arrayContaining(['subscribe', 'billing', 'authKey', 'code', 'error']),
-    );
-  });
-
-  it.each([
-    ['앱 페이지', `${SITE}/app/?code=x`],
-    ['앱 index.html', `${SITE}/app/index.html?subscribe=1`],
-    ['하위 경로 앱 페이지', 'https://example.app/ridgeline/app/?billing=success'],
-  ])('이미 앱 경로(%s)면 다시 넘기지 않는다 (반복 방지)', (_name, href) => {
-    expect(resolveLegacyAppRedirect(href)).toBeNull();
-  });
-
-  it('끝 슬래시 없는 /app 은 소개 페이지 판정에서 /app/ 으로 넘긴다', () => {
-    expect(resolveLegacyAppRedirect(`${SITE}/app?code=x`)).toBe(`${SITE}/app/?code=x`);
+  it.each(UNREDIRECTED_PATHS)('%s 는 그대로', (requestUrl) => {
+    expect(resolveDevRedirectPath(requestUrl)).toBeNull();
   });
 });
 
-describe('dev 서버의 /app → /app/ (F21)', () => {
-  it.each([
-    ['/app', '/app/'],
-    ['/app?subscribe=1', '/app/?subscribe=1'],
-  ])('%s → %s', (requestUrl, expected) => {
-    expect(resolveAppTrailingSlashPath(requestUrl)).toBe(expected);
-  });
-
-  it.each(['/', '/app/', '/app/index.html', '/apple', '/landing/Landing.ts'])(
-    '%s 는 그대로',
-    (requestUrl) => {
-      expect(resolveAppTrailingSlashPath(requestUrl)).toBeNull();
-    },
-  );
-});
-
-describe('앱이 /app/으로 옮긴 뒤의 주소 (F21)', () => {
-  it('데스크탑 구독 화면은 <사이트>/app/?subscribe=1', () => {
-    expect(buildWebAppUrl(SITE)).toBe(`${SITE}/app/`);
-    expect(buildSubscribePageUrl(SITE)).toBe(`${SITE}/app/?subscribe=1`);
+describe('앱을 사이트 루트로 되돌린 뒤의 주소 (F21)', () => {
+  it('데스크탑 구독 화면은 <사이트>/?subscribe=1', () => {
+    expect(buildSubscribePageUrl(SITE)).toBe(`${SITE}/?subscribe=1`);
     expect(buildSubscribePageUrl('https://example.app/ridgeline')).toBe(
-      'https://example.app/ridgeline/app/?subscribe=1',
+      'https://example.app/ridgeline/?subscribe=1',
     );
     expect(buildSubscribePageUrl('http://insecure.example')).toBeNull();
   });
 
-  it('웹 앱(/app/)의 처리방침·약관·등산로 타일은 사이트 루트 파일을 가리킨다', () => {
-    const pageUrl = `${SITE}/app/?billing=success#x`;
+  it('웹 앱(/)의 처리방침·약관·등산로 타일은 같은 디렉터리(사이트 루트) 파일을 가리킨다', () => {
+    const pageUrl = `${SITE}/?billing=success#x`;
 
     expect(resolvePagePrivacyPolicyUrl(pageUrl)).toBe(`${SITE}/Privacy.html`);
     expect(resolvePageTermsUrl(pageUrl)).toBe(`${SITE}/Terms.html`);
     expect(resolvePageTrailTileBaseUrl(pageUrl)).toBe(`${SITE}/trail-tiles/v1/`);
   });
 
-  it('토스 결제 성공·실패 복귀 주소는 앱 페이지(/app/)로 돌아온다', async () => {
+  it('토스 결제 성공·실패 복귀 주소는 앱 페이지(/)로 돌아온다', async () => {
     const requests: TossBillingAuthParams[] = [];
     const factory: TossPaymentsFactory = () => ({
       payment: () => ({
@@ -195,7 +154,7 @@ describe('앱이 /app/으로 옮긴 뒤의 주소 (F21)', () => {
     });
     const adapter = createTossBillingAdapter({
       clientKey: 'test_ck_D5GePWvyJnrK0W0k6q8gLzN97Eoq',
-      getLocation: () => ({ origin: SITE, pathname: '/app/' }),
+      getLocation: () => ({ origin: SITE, pathname: '/' }),
       loadSdk: async () => factory,
     });
 
@@ -206,44 +165,45 @@ describe('앱이 /app/으로 옮긴 뒤의 주소 (F21)', () => {
       customerName: null,
     });
 
-    expect(requests[0]?.successUrl).toBe(`${SITE}/app/?billing=success&interval=MONTH`);
-    expect(requests[0]?.failUrl).toBe(`${SITE}/app/?billing=fail&interval=MONTH`);
+    expect(requests[0]?.successUrl).toBe(`${SITE}/?billing=success&interval=MONTH`);
+    expect(requests[0]?.failUrl).toBe(`${SITE}/?billing=fail&interval=MONTH`);
   });
 });
 
 describe('페이지별 공유 미리보기 태그 (F20·F21)', () => {
   it.each([
     ['/index.html', ''],
-    ['/app/index.html', 'app/'],
-    ['/app/', 'app/'],
+    ['/about/index.html', 'about/'],
+    ['/about/', 'about/'],
     ['index.html', ''],
   ])('HTML 경로 %s → 페이지 경로 "%s"', (htmlPath, expected) => {
     expect(toSitePagePath(htmlPath)).toBe(expected);
   });
 
-  it('앱 페이지: canonical·og:url은 /app/, 아이콘은 사이트 루트 파일, 이미지는 같다', () => {
-    const { tags } = buildOpenGraphTags(`${SITE}/`, 'app/');
+  it('소개 페이지: canonical·og:url은 /about/, 아이콘은 사이트 루트 파일, 이미지는 같다', () => {
+    const { tags } = buildOpenGraphTags(`${SITE}/`, 'about/');
     const canonical = tags.find((tag) => tag.attrs.rel === 'canonical');
     const ogUrl = tags.find((tag) => tag.attrs.property === 'og:url');
     const ogImage = tags.find((tag) => tag.attrs.property === 'og:image');
     const icon = tags.find((tag) => tag.attrs.rel === 'icon');
 
-    expect(canonical?.attrs.href).toBe(`${SITE}/app/`);
-    expect(ogUrl?.attrs.content).toBe(`${SITE}/app/`);
+    expect(canonical?.attrs.href).toBe(`${SITE}/about/`);
+    expect(ogUrl?.attrs.content).toBe(`${SITE}/about/`);
     expect(ogImage?.attrs.content).toBe(`${SITE}/OgImage.png`);
     expect(icon?.attrs.href).toBe('../Icon-32.png');
   });
 
-  it('소개 페이지: 사이트 루트 기준 (기존과 같다)', () => {
+  it('앱 페이지: 사이트 루트 기준 (F21 이전과 같다)', () => {
     const { tags } = buildOpenGraphTags(`${SITE}/`);
 
     expect(tags.find((tag) => tag.attrs.rel === 'canonical')?.attrs.href).toBe(`${SITE}/`);
+    expect(tags.find((tag) => tag.attrs.property === 'og:url')?.attrs.content).toBe(`${SITE}/`);
     expect(tags.find((tag) => tag.attrs.rel === 'icon')?.attrs.href).toBe('./Icon-32.png');
   });
 });
 
-describe('소개 페이지 HTML (src/web/index.html)', () => {
-  const html = readRepoFile('src/web/index.html');
+describe('소개 페이지 HTML (src/web/about/index.html)', () => {
+  const html = readRepoFile('src/web/about/index.html');
 
   it('산 수치는 묶은 산 목록(큐레이션 + 산림청)의 실제 개수다', () => {
     const count = CURATED_MOUNTAINS.length + kfsCatalog.mountains.length;
@@ -251,10 +211,10 @@ describe('소개 페이지 HTML (src/web/index.html)', () => {
     expect(html).toContain(`${count.toLocaleString('en-US')}<span class="unit">개</span>`);
   });
 
-  it('React·앱 진입점을 싣지 않고 소개 스크립트 하나만 쓴다', () => {
+  it('React·앱 진입점을 싣지 않고 소개 스크립트 하나만 쓴다 (한 단계 위 landing/)', () => {
     const scripts = html.match(/<script\b[^>]*>/g) ?? [];
 
-    expect(scripts).toEqual(['<script type="module" src="./landing/Landing.ts">']);
+    expect(scripts).toEqual(['<script type="module" src="../landing/Landing.ts">']);
     expect(html).not.toContain('WebRenderer');
   });
 
@@ -279,6 +239,8 @@ describe('소개 페이지 HTML (src/web/index.html)', () => {
       expect(image).toMatch(/\salt="[^"]+"/);
       expect(image).toMatch(/\swidth="\d+"/);
       expect(image).toMatch(/\sheight="\d+"/);
+      // /about/에서도 풀리도록 사이트 루트 기준 절대 경로
+      expect(image).toMatch(/\ssrc="\/landing\/[A-Za-z]+\.webp"/);
 
       if (!image.includes('data-hero-image')) {
         expect(image).toContain('loading="lazy"');
@@ -291,33 +253,51 @@ describe('소개 페이지 HTML (src/web/index.html)', () => {
     expect(html).not.toMatch(/\son[a-z]+=/);
   });
 
-  it('앱 진입 링크는 ./app/, 약관 링크는 사이트 루트 파일', () => {
-    expect(html).toContain('href="./app/"');
-    expect(html).toContain('href="./Privacy.html"');
-    expect(html).toContain('href="./Terms.html"');
+  it('앱 진입 링크는 한 단계 위(사이트 루트의 앱), 약관 링크는 사이트 루트 파일', () => {
+    expect(html).toContain('href="../"');
+    expect(html).not.toContain('app/');
+    expect(html).toContain('href="../Privacy.html"');
+    expect(html).toContain('href="../Terms.html"');
   });
 });
 
-describe('앱 페이지 HTML (src/web/app/index.html)', () => {
-  it('앱 진입점을 한 단계 위에서 불러온다', () => {
-    expect(readRepoFile('src/web/app/index.html')).toContain('src="../WebRenderer.tsx"');
+describe('앱 페이지 HTML (src/web/index.html)', () => {
+  it('사이트 루트에서 앱 진입점을 불러온다', () => {
+    expect(readRepoFile('src/web/index.html')).toContain('src="./WebRenderer.tsx"');
   });
 });
 
-// `npm run build:web` 뒤에만 검사한다 (빌드 산출물이 없으면 건너뛴다)
-const hasWebBuild = existsSync(repoPath('dist-web/app/index.html'));
+// `npm run build:web` 뒤에만 검사한다 (빌드 산출물이 없거나 이전 구조면 건너뛴다)
+const hasWebBuild = existsSync(repoPath('dist-web/about/index.html'));
 
 describe.skipIf(!hasWebBuild)('웹 빌드 산출물 (dist-web)', () => {
-  it.each(['dist-web/index.html', 'dist-web/app/index.html'])('%s 에 CSP·OG 태그가 들어간다', (path) => {
+  it.each([
+    ['dist-web/index.html', `${SITE}/`],
+    ['dist-web/about/index.html', `${SITE}/about/`],
+  ])('%s 에 CSP·OG 태그가 들어간다', (path, canonical) => {
     const html = readRepoFile(path);
 
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).toContain('property="og:title"');
     expect(html).toContain('rel="icon"');
+
+    // 공개 사이트 주소가 설정된 빌드에서만 canonical이 들어간다 — 들어갔다면 페이지 경로를 가리킨다
+    const canonicalHref = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+
+    if (canonicalHref !== undefined) {
+      expect(new URL(canonicalHref).pathname).toBe(new URL(canonical).pathname);
+    }
+  });
+
+  it('앱 페이지(사이트 루트)는 React 앱 진입 스크립트를 싣는다', () => {
+    const html = readRepoFile('dist-web/index.html');
+
+    expect(html).toMatch(/<script type="module"[^>]*src="\.\/assets\/[^"]+\.js"/);
+    expect(html).toContain('<div id="root">');
   });
 
   it('소개 페이지는 Renderer·AppShellView 스크립트·modulepreload를 싣지 않는다', () => {
-    const html = readRepoFile('dist-web/index.html');
+    const html = readRepoFile('dist-web/about/index.html');
     const references = html.match(/<(script|link)\b[^>]*>/g) ?? [];
 
     for (const reference of references) {
@@ -326,8 +306,8 @@ describe.skipIf(!hasWebBuild)('웹 빌드 산출물 (dist-web)', () => {
   });
 
   it('소개 페이지가 싣는 JS·CSS는 합쳐 50 KB 이하 (gzip 전)', () => {
-    const html = readRepoFile('dist-web/index.html');
-    const assetPaths = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+\.(?:js|css))"/g)].map(
+    const html = readRepoFile('dist-web/about/index.html');
+    const assetPaths = [...html.matchAll(/(?:src|href)="\.\.\/(assets\/[^"]+\.(?:js|css))"/g)].map(
       (match) => match[1],
     );
     const totalBytes = assetPaths.reduce((sum, path) => sum + statSync(repoPath(`dist-web/${path}`)).size, 0);
@@ -337,14 +317,20 @@ describe.skipIf(!hasWebBuild)('웹 빌드 산출물 (dist-web)', () => {
   });
 
   it('소개 페이지는 React·지도 번들을 싣지 않는다', () => {
-    const html = readRepoFile('dist-web/index.html');
-    const appHtml = readRepoFile('dist-web/app/index.html');
+    const html = readRepoFile('dist-web/about/index.html');
+    const appHtml = readRepoFile('dist-web/index.html');
     const appScripts = appHtml.match(/src="[^"]+\.js"/g) ?? [];
 
     expect(appScripts.length).toBeGreaterThan(0);
 
     for (const script of appScripts) {
-      expect(html).not.toContain(script.replace('../', './'));
+      expect(html).not.toContain(script.replace('./', '../'));
+    }
+  });
+
+  it('소개 페이지 이미지는 사이트 루트의 landing/ 에 복사된다', () => {
+    for (const name of ['Hero', 'Terrain', 'Route', 'Flythrough', 'Mobile']) {
+      expect(existsSync(repoPath(`dist-web/landing/${name}.webp`))).toBe(true);
     }
   });
 });
@@ -353,8 +339,104 @@ interface VercelRedirect {
   source: string;
   destination: string;
   permanent?: boolean;
-  has?: Array<{ type: string; key: string; value?: string }>;
+  has?: unknown[];
 }
+
+/** 매개변수 이름과 사용자 정규식 `:name(regex)` 또는 기본 세그먼트 `:name` */
+const PARAM_PATTERN = /:(\w+)(?:\(([^)]*)\))?/g;
+const DEFAULT_SEGMENT = '[^\\/#\\?]+?';
+/** 리디렉트를 따라가는 최대 횟수 (반복 감지) */
+const MAX_REDIRECT_HOPS = 5;
+
+/**
+ * Vercel redirect source 해석 흉내 (path-to-regexp 6을 Vercel처럼 strict·sensitive로 — 끝 슬래시 선택 없음, 대소문자 구분).
+ * 이 파일에서 쓰는 `:name(regex)`·`:name` 형태만 다룬다
+ */
+const compileVercelSource = (source: string): { regex: RegExp; names: string[] } => {
+  const names: string[] = [];
+  let pattern = '';
+  let lastIndex = 0;
+
+  for (const match of source.matchAll(PARAM_PATTERN)) {
+    pattern += source.slice(lastIndex, match.index).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    pattern += `(${match[2] ?? DEFAULT_SEGMENT})`;
+    names.push(match[1] ?? '');
+    lastIndex = (match.index ?? 0) + match[0].length;
+  }
+
+  pattern += source.slice(lastIndex).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+  return { regex: new RegExp(`^${pattern}$`), names };
+};
+
+/**
+ * Vercel `trailingSlash: true`의 경로 규칙 (redirects보다 먼저 적용된다).
+ * 확장자 없는 마지막 세그먼트에 끝 슬래시를 붙이고, 확장자 있는 파일 경로의 끝 슬래시는 뗀다
+ */
+const applyTrailingSlash = (pathname: string): string | null => {
+  if (/^\/(?:[^/]+\/)*[^/.]+$/.test(pathname)) {
+    return `${pathname}/`;
+  }
+
+  if (/^\/(?:[^/]+\/)*[^/]+\.\w+\/$/.test(pathname)) {
+    return pathname.slice(0, -1);
+  }
+
+  return null;
+};
+
+/** 한 번의 요청에 대한 Vercel 리디렉트 목적지 경로 (trailingSlash → redirects 순), 없으면 null */
+const resolveVercelHop = (
+  redirects: VercelRedirect[],
+  pathname: string,
+  hasTrailingSlash: boolean,
+): string | null => {
+  if (hasTrailingSlash) {
+    const slashed = applyTrailingSlash(pathname);
+
+    if (slashed !== null) {
+      return slashed;
+    }
+  }
+
+  for (const rule of redirects) {
+    const { regex, names } = compileVercelSource(rule.source);
+    const match = regex.exec(pathname);
+
+    if (match !== null) {
+      return names.reduce(
+        (destination, name, index) => destination.replace(`:${name}`, match[index + 1] ?? ''),
+        rule.destination,
+      );
+    }
+  }
+
+  return null;
+};
+
+/** 요청(경로 + 쿼리)이 거치는 리디렉트 목적지 목록. 쿼리는 Vercel이 유지한다 */
+const followVercelRedirects = (
+  config: { redirects?: VercelRedirect[]; trailingSlash?: boolean },
+  requestUrl: string,
+): string[] => {
+  const queryIndex = requestUrl.indexOf('?');
+  const search = queryIndex === -1 ? '' : requestUrl.slice(queryIndex);
+  let pathname = queryIndex === -1 ? requestUrl : requestUrl.slice(0, queryIndex);
+  const hops: string[] = [];
+
+  for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop += 1) {
+    const next = resolveVercelHop(config.redirects ?? [], pathname, config.trailingSlash === true);
+
+    if (next === null) {
+      return hops;
+    }
+
+    pathname = next;
+    hops.push(`${pathname}${search}`);
+  }
+
+  throw new Error(`리디렉트 반복: ${requestUrl} → ${hops.join(' → ')}`);
+};
 
 describe('vercel.json redirects (F21)', () => {
   const config = JSON.parse(readRepoFile('src/web/public/vercel.json')) as {
@@ -363,27 +445,34 @@ describe('vercel.json redirects (F21)', () => {
   };
   const redirects = config.redirects ?? [];
 
-  it('/app → /app/ (trailingSlash, redirect 규칙 없음)', () => {
-    // `/app` → `/app/`은 redirect 규칙 대신 trailingSlash로 처리한다 (경로 규칙이 `/app/`까지 맞아 반복 리디렉트되지 않게)
+  it('trailingSlash를 유지한다 (/about → /about/)', () => {
     expect(config.trailingSlash).toBe(true);
-    expect(redirects.some((rule) => rule.source === '/app')).toBe(false);
   });
 
-  it('앱용 쿼리 키마다 / → /app/ 임시 넘기기가 하나씩 있다 (쿼리는 Vercel이 유지)', () => {
-    const legacyRules = redirects.filter((rule) => rule.source === '/');
-
-    expect(legacyRules.map((rule) => rule.has?.[0]?.key).sort()).toEqual([...LEGACY_APP_QUERY_KEYS].sort());
-
-    for (const rule of legacyRules) {
-      expect(rule.destination).toBe('/app/');
-      expect(rule.permanent).toBe(false);
-      expect(rule.has).toHaveLength(1);
-      expect(rule.has?.[0]?.type).toBe('query');
-      expect(rule.has?.[0]?.value).toBeUndefined();
-    }
+  it('/app/… 규칙 하나만 영구(308)로 루트에 넘기고, 쿼리 조건 규칙(이전 주소 호환)은 없다', () => {
+    expect(redirects).toEqual([{ source: '/app/:path(.*)', destination: '/:path', permanent: true }]);
+    expect(redirects.some((rule) => rule.has !== undefined)).toBe(false);
   });
 
-  it('넘기는 곳에 쿼리를 새로 붙이지 않는다 (원래 쿼리를 덮지 않게)', () => {
+  it.each(REDIRECT_CASES)('%s → 최종 %s (쿼리 유지)', (requestUrl, expected) => {
+    expect(followVercelRedirects(config, requestUrl).at(-1)).toBe(expected);
+  });
+
+  it.each([
+    ['/app', ['/app/', '/']],
+    ['/app?subscribe=1', ['/app/?subscribe=1', '/?subscribe=1']],
+    ['/app/', ['/']],
+    ['/app/x/y', ['/app/x/y/', '/x/y/']],
+    ['/app/index.html', ['/index.html']],
+  ])('%s 는 trailingSlash 다음 redirects 순서로 넘어간다', (requestUrl, expected) => {
+    expect(followVercelRedirects(config, requestUrl)).toEqual(expected);
+  });
+
+  it.each(UNREDIRECTED_PATHS)('%s 는 넘기지 않는다', (requestUrl) => {
+    expect(followVercelRedirects(config, requestUrl)).toEqual([]);
+  });
+
+  it('넘기는 곳에 쿼리를 새로 붙이지 않는다 (원래 쿼리는 Vercel이 유지)', () => {
     for (const rule of redirects) {
       expect(rule.destination).not.toContain('?');
     }

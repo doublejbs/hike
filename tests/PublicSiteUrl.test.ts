@@ -25,9 +25,9 @@ describe('등산로 타일 기준 주소 (F17)', () => {
   });
 
   it.each([
-    ['앱 페이지', 'https://ridgeline.example.app/app/?code=abc#x', 'https://ridgeline.example.app/trail-tiles/v1/'],
-    ['하위 경로 배포', 'https://example.app/ridgeline/app/index.html', 'https://example.app/ridgeline/trail-tiles/v1/'],
-    ['로컬 dev 서버', 'https://localhost:5183/app/', 'https://localhost:5183/trail-tiles/v1/'],
+    ['사이트 루트', 'https://ridgeline.example.app/?code=abc#x', 'https://ridgeline.example.app/trail-tiles/v1/'],
+    ['하위 경로 배포', 'https://example.app/ridgeline/index.html', 'https://example.app/ridgeline/trail-tiles/v1/'],
+    ['로컬 dev 서버', 'https://localhost:5183/', 'https://localhost:5183/trail-tiles/v1/'],
   ])('웹: %s', (_name, pageUrl, expected) => {
     expect(resolvePageTrailTileBaseUrl(pageUrl)).toBe(expected);
   });
@@ -72,18 +72,17 @@ describe('buildPrivacyPolicyUrl (데스크탑: VITE_PUBLIC_SITE_URL)', () => {
   });
 });
 
-describe('resolvePagePrivacyPolicyUrl (웹: 앱 페이지 /app/ 기준 사이트 루트의 Privacy.html)', () => {
+describe('resolvePagePrivacyPolicyUrl (웹: 현재 페이지 기준 ./Privacy.html)', () => {
   it.each([
-    ['앱 페이지', 'https://ridgeline.example.app/app/', 'https://ridgeline.example.app/Privacy.html'],
-    ['app/index.html', 'https://ridgeline.example.app/app/index.html', 'https://ridgeline.example.app/Privacy.html'],
-    ['끝 슬래시 없는 /app', 'https://ridgeline.example.app/app', 'https://ridgeline.example.app/Privacy.html'],
+    ['사이트 루트', 'https://ridgeline.example.app/', 'https://ridgeline.example.app/Privacy.html'],
+    ['index.html', 'https://ridgeline.example.app/index.html', 'https://ridgeline.example.app/Privacy.html'],
     [
       '쿼리·해시 무시',
-      'https://ridgeline.example.app/app/?code=abc#x',
+      'https://ridgeline.example.app/?code=abc#x',
       'https://ridgeline.example.app/Privacy.html',
     ],
-    ['하위 경로 배포', 'https://example.app/ridgeline/app/', 'https://example.app/ridgeline/Privacy.html'],
-    ['로컬 dev 서버', 'https://localhost:5183/app/', 'https://localhost:5183/Privacy.html'],
+    ['하위 경로 배포', 'https://example.app/ridgeline/', 'https://example.app/ridgeline/Privacy.html'],
+    ['로컬 dev 서버', 'https://localhost:5183/', 'https://localhost:5183/Privacy.html'],
   ])('%s', (_name, pageUrl, expected) => {
     expect(resolvePagePrivacyPolicyUrl(pageUrl)).toBe(expected);
   });

@@ -45,13 +45,13 @@ const createLinkTag = (attrs: Record<string, string>): HtmlTag => ({ tag: HtmlTa
 const INDEX_FILE_PATTERN = /index\.html$/;
 
 /**
- * Vite가 넘기는 HTML 경로(`/index.html`, `/app/index.html`)를 사이트 기준 주소 아래 페이지 경로(``, `app/`)로 바꾼다.
- * 앞 슬래시와 끝의 index.html을 뗀다 (F21 — 소개 페이지와 앱 페이지)
+ * Vite가 넘기는 HTML 경로(`/index.html`, `/about/index.html`)를 사이트 기준 주소 아래 페이지 경로(``, `about/`)로 바꾼다.
+ * 앞 슬래시와 끝의 index.html을 뗀다 (F21 — 앱 페이지와 소개 페이지)
  */
 export const toSitePagePath = (htmlPath: string): string =>
   htmlPath.replace(/^\/+/, '').replace(INDEX_FILE_PATTERN, '');
 
-/** 페이지 경로(`app/`)에서 사이트 루트 공개 파일까지의 상대 접두사(`../`). 루트 페이지면 `./` */
+/** 페이지 경로(`about/`)에서 사이트 루트 공개 파일까지의 상대 접두사(`../`). 루트 페이지면 `./` */
 const toRootRelativePrefix = (pagePath: string): string => {
   const depth = pagePath.split('/').filter((segment) => segment !== '').length;
 
@@ -99,7 +99,7 @@ const buildAbsoluteUrlTags = (base: string, pagePath: string): HtmlTag[] => {
 /**
  * 웹 HTML head에 넣을 공유 미리보기 태그 (F20).
  * siteUrl(VITE_PUBLIC_SITE_URL)이 resolvePublicSiteBase 규칙을 통과할 때만 절대 주소·이미지 태그를 더한다.
- * pagePath는 사이트 기준 주소 아래 페이지 경로(소개 ``, 앱 `app/` — F21): canonical·og:url이 그 페이지를 가리키고,
+ * pagePath는 사이트 기준 주소 아래 페이지 경로(앱 ``, 소개 `about/` — F21): canonical·og:url이 그 페이지를 가리키고,
  * 아이콘 상대 주소가 사이트 루트 파일을 가리키도록 맞춘다. 미리보기 이미지는 두 페이지가 같다.
  */
 export const buildOpenGraphTags = (siteUrl: unknown, pagePath = ''): OpenGraphTagSet => {

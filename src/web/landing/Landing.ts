@@ -1,6 +1,5 @@
 import './Landing.css';
 import { computeHeroEffect, computeScrollProgress, isNavSolid } from './HeroMotion';
-import { resolveLegacyAppRedirect } from './LegacyAppRedirect';
 
 /** 움직임 줄이기 설정 */
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -110,11 +109,4 @@ const startLanding = (): void => {
   setupScrollEffects(motionQuery);
 };
 
-// 이전 주소 호환: 앱용 쿼리(결제 복귀·OAuth·구독 화면)로 루트에 오면 쿼리를 유지한 채 /app/으로 넘긴다 (F21)
-const legacyAppUrl = resolveLegacyAppRedirect(window.location.href);
-
-if (legacyAppUrl !== null) {
-  window.location.replace(legacyAppUrl);
-} else {
-  startLanding();
-}
+startLanding();

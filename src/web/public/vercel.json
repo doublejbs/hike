@@ -7,114 +7,9 @@
   "trailingSlash": true,
   "redirects": [
     {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "subscribe"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "billing"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "interval"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "authKey"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "customerKey"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "code"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "message"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "error"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "error_code"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "error_description"
-        }
-      ],
-      "destination": "/app/",
-      "permanent": false
+      "source": "/app/:path(.*)",
+      "destination": "/:path",
+      "permanent": true
     }
   ],
   "headers": [
@@ -167,7 +62,7 @@
       ]
     },
     {
-      "source": "/app/",
+      "source": "/about/",
       "headers": [
         {
           "key": "Cache-Control",
@@ -176,7 +71,7 @@
       ]
     },
     {
-      "source": "/app/index.html",
+      "source": "/about/index.html",
       "headers": [
         {
           "key": "Cache-Control",
