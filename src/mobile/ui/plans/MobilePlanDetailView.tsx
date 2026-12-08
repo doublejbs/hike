@@ -1,68 +1,124 @@
 import type { RoutePlan } from '@shared/model/RoutePlan';
-import { MobilePlanMapView } from './MobilePlanMapView';
+import { HikingBottomCard } from '@mobile/model/HikingBottomCard';
+import { HikingOverlay } from '@mobile/model/HikingOverlay';
+import type { HikingDevicePorts } from '@mobile/port/HikingDevicePorts';
+import { MobileHikingBannersView } from '@mobile/ui/hiking/MobileHikingBannersView';
+import { MobileHikingElevationView } from '@mobile/ui/hiking/MobileHikingElevationView';
+import { MobileHikingFooterView } from '@mobile/ui/hiking/MobileHikingFooterView';
+import { MobileHikingLocationNoticeView } from '@mobile/ui/hiking/MobileHikingLocationNoticeView';
+import { MobileHikingMapView } from '@mobile/ui/hiking/MobileHikingMapView';
+import { MobileHikingProgressCardView } from '@mobile/ui/hiking/MobileHikingProgressCardView';
+import { MobileOffRouteThresholdSheetView } from '@mobile/ui/hiking/MobileOffRouteThresholdSheetView';
+import { useHikingBottomStackState } from '@mobile/ui/hiking/useHikingBottomStackState';
+import { useMobileHikingViewState } from '@mobile/ui/hiking/useMobileHikingViewState';
+import { MobilePlanDetailHeaderView } from './MobilePlanDetailHeaderView';
+import { MobilePlanSummaryCardView } from './MobilePlanSummaryCardView';
 import { useMobilePlanDetailState } from './useMobilePlanDetailState';
 
 interface Props {
   plan: RoutePlan;
+  ports: HikingDevicePorts;
+  /** 열린 창 (셸이 관리 — Android 뒤로 버튼이 닫는다) */
+  overlay: HikingOverlay;
   onBack: () => void;
-  /** "산행 시작" — 위치 권한은 산행 화면이 요청한다 */
-  onStartHike: () => void;
+  onOpenThresholdSheet: () => void;
+  onCloseOverlay: () => void;
 }
 
-/** 계획 상세: 뒤로·이름, 통계(거리·오르막·내리막·예상 시간, 출발 일시 기준 도착), "산행 시작"·"GPX 내보내기", 경로 지도 */
-export const MobilePlanDetailView = ({ plan, onBack, onStartHike }: Props) => {
-  const { summary, routeKey, isExporting, handleExportGpx } = useMobilePlanDetailState(plan);
+/**
+ * 계획 상세 = 현재 위치 화면 (docs/MobileSpec.md 12.6·12.9·14): 전체 화면 지도, 왼쪽 위에 "‹ 목록"·계획 이름,
+ * 아래쪽에 정보를 한 덩어리로 쌓는다 (위에서 아래로 배너 → 위치 안내 → 진행 카드 또는 계획 요약 → 고도 그래프 →
+ * 이탈 기준·GPX 내보내기). 지도 버튼은 덩어리 바로 위 오른쪽, 지도의 따라가기 중심은 가리지 않는 영역의 가운데.
+ * 덩어리 높이는 화면 높이의 70%까지 — 넘치면 버튼을 뺀 정보 부분만 스크롤한다.
+ * 탭 바는 셸이 숨긴다. 이 화면이 내려가면(목록으로·다른 탭으로) 위치 감시·화면 꺼짐 방지가 모두 꺼진다.
+ */
+export const MobilePlanDetailView = ({
+  plan,
+  ports,
+  overlay,
+  onBack,
+  onOpenThresholdSheet,
+  onCloseOverlay,
+}: Props) => {
+  const {
+    card,
+    bottomCard,
+    summaryStatusText,
+    hasElevationChart,
+    isElevationChartOpen,
+    elevationChart,
+    banners,
+    locationNotice,
+    mapViewState,
+    hasFix,
+    thresholdMeters,
+    handleRetryPermission,
+    handleSelectThreshold,
+    handleUserPan,
+    handleFollowMe,
+    handleToggleHeadingUp,
+    handleToggleElevationChart,
+  } = useMobileHikingViewState(plan, ports);
+  const { summary, isExporting, handleExportGpx } = useMobilePlanDetailState(plan);
+  const { stackRef, stackHeight, stackStyle } = useHikingBottomStackState();
 
   return (
-    <section className="m-screen m-screen--detail" aria-labelledby="m-plan-detail-title">
-      <header className="m-header m-header--detail">
-        <button type="button" className="m-header__back" onClick={onBack} aria-label="계획 목록으로 돌아가기">
-          ‹ 목록
-        </button>
-        <h1 className="m-header__title m-header__title--detail" id="m-plan-detail-title">
-          {plan.name}
-        </h1>
-      </header>
-      <dl className="m-stats">
-        <div className="m-stats__cell">
-          <dt className="m-stats__label">거리</dt>
-          <dd className="m-stats__value num">{summary.distanceText}</dd>
+    <section className="m-hiking" aria-labelledby="m-plan-detail-title" style={stackStyle}>
+      <MobileHikingMapView
+        path={plan.path}
+        viewState={mapViewState}
+        bottomInset={stackHeight}
+        hasFix={hasFix}
+        onUserPan={handleUserPan}
+        onFollowMe={handleFollowMe}
+        onToggleHeadingUp={handleToggleHeadingUp}
+      />
+      <MobilePlanDetailHeaderView planName={plan.name} onBack={onBack} />
+      <div className="m-hiking-stack" ref={stackRef}>
+        <div className="m-hiking-stack__info">
+          <MobileHikingBannersView banners={banners} />
+          {locationNotice !== null && (
+            <MobileHikingLocationNoticeView
+              message={locationNotice.message}
+              onRetry={locationNotice.canRetry ? handleRetryPermission : null}
+            />
+          )}
+          {bottomCard === HikingBottomCard.PROGRESS ? (
+            <MobileHikingProgressCardView
+              card={card}
+              isElevationChartOpen={isElevationChartOpen}
+              onToggleElevationChart={handleToggleElevationChart}
+            />
+          ) : (
+            <MobilePlanSummaryCardView
+              summary={summary}
+              statusText={summaryStatusText}
+              isElevationChartOpen={isElevationChartOpen}
+              hasElevationChart={hasElevationChart}
+              onToggleElevationChart={handleToggleElevationChart}
+            />
+          )}
+          {elevationChart !== null && (
+            <MobileHikingElevationView
+              profile={elevationChart.profile}
+              distanceAlong={elevationChart.distanceAlong}
+            />
+          )}
         </div>
-        <div className="m-stats__cell">
-          <dt className="m-stats__label">예상 시간</dt>
-          <dd className="m-stats__value num">{summary.durationText}</dd>
-        </div>
-        <div className="m-stats__cell">
-          <dt className="m-stats__label">누적 상승</dt>
-          <dd className="m-stats__value num">{summary.ascentText}</dd>
-        </div>
-        <div className="m-stats__cell">
-          <dt className="m-stats__label">누적 하강</dt>
-          <dd className="m-stats__value num">{summary.descentText}</dd>
-        </div>
-        <div className="m-stats__cell">
-          <dt className="m-stats__label">출발</dt>
-          <dd className="m-stats__value num">{summary.departureText}</dd>
-        </div>
-        <div className="m-stats__cell">
-          <dt className="m-stats__label">도착 예상</dt>
-          <dd className="m-stats__value num">{summary.arrivalText}</dd>
-        </div>
-      </dl>
-      <div className="m-detail-actions">
-        <button type="button" className="btn btn--primary m-detail-actions__start" onClick={onStartHike}>
-          산행 시작
-        </button>
-        <button
-          type="button"
-          className="btn m-detail-actions__export"
-          onClick={handleExportGpx}
-          disabled={isExporting}
-        >
-          {isExporting ? '내보내는 중…' : 'GPX 내보내기'}
-        </button>
+        <MobileHikingFooterView
+          thresholdMeters={thresholdMeters}
+          isExporting={isExporting}
+          onOpenThresholdSheet={onOpenThresholdSheet}
+          onExportGpx={handleExportGpx}
+        />
       </div>
-      <MobilePlanMapView path={plan.path} routeKey={routeKey} />
+      {overlay === HikingOverlay.THRESHOLD_SHEET && (
+        <MobileOffRouteThresholdSheetView
+          thresholdMeters={thresholdMeters}
+          onSelect={handleSelectThreshold}
+          onClose={onCloseOverlay}
+        />
+      )}
     </section>
   );
 };

@@ -13,8 +13,9 @@ const FALLBACK_CENTER: [number, number] = [127.75, 36.2];
 const FALLBACK_ZOOM = 6.3;
 /** 경로 맞춤 여백 (px) */
 const FIT_PADDING = 40;
-/** 짧은 경로에서 너무 가까이 들어가지 않게 한다 (데스크탑 fitToPath와 같은 상한) */
-const FIT_MAX_ZOOM = 15;
+
+/** 짧은 경로에서 너무 가까이 들어가지 않게 한다 (데스크탑 fitToPath와 같은 상한 — 계획 상세의 경로 맞춤도 같이 쓴다) */
+export const MOBILE_MAP_FIT_MAX_ZOOM = 15;
 /** MapLibre 접힌 출처 표기가 펼쳐진 상태임을 나타내는 클래스 */
 const ATTRIBUTION_EXPANDED_CLASS = 'maplibregl-compact-show';
 const LOCAL_IDEOGRAPH_FONT =
@@ -42,9 +43,9 @@ export interface MobileMapOptions {
 }
 
 /**
- * 모바일 2D 지도 (계획 상세·산행 화면 공용): pitch 0, 손으로 회전·기울이기 없음 (두 손가락 확대·이동만).
- * 산행 화면의 진행 방향 회전은 코드로만 bearing을 바꾼다. 경로가 있으면 경로 전체가 보이게 시작한다.
- * 출처 표기는 접힌 형태이며, attributionPosition을 주면 그 위치에 접힌 채로 붙인다 (산행 화면 — 오른쪽 위).
+ * 모바일 2D 지도 (계획 상세 = 현재 위치 화면): pitch 0, 손으로 회전·기울이기 없음 (두 손가락 확대·이동만).
+ * 진행 방향 회전은 코드로만 bearing을 바꾼다. 경로가 있으면 경로 전체가 보이게 시작한다.
+ * 출처 표기는 접힌 형태이며, attributionPosition을 주면 그 위치에 접힌 채로 붙인다 (계획 상세 — 오른쪽 위).
  * 호출한 쪽이 화면을 나갈 때 map.remove()로 제거한다.
  */
 export const createMobileMap = (
@@ -61,7 +62,7 @@ export const createMobileMap = (
     container,
     style: createMobileMapStyle(),
     ...(bounds
-      ? { bounds, fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM } }
+      ? { bounds, fitBoundsOptions: { padding: FIT_PADDING, maxZoom: MOBILE_MAP_FIT_MAX_ZOOM } }
       : { center: FALLBACK_CENTER, zoom: FALLBACK_ZOOM }),
     pitch: 0,
     maxPitch: 0,
@@ -89,17 +90,7 @@ export const createMobileMap = (
   return map;
 };
 
-/** 경로 선을 바꾼다. shouldFit이면 경로 전체가 보이게 맞춘다 (스타일을 불러온 뒤에만 호출) */
-export const showMobileRoute = (map: MaplibreMap, path: ElevatedPoint[], shouldFit: boolean): void => {
+/** 경로 선을 그린다 (스타일을 불러온 뒤에만 호출). 시점 맞춤은 부른 쪽이 한다 */
+export const showMobileRoute = (map: MaplibreMap, path: ElevatedPoint[]): void => {
   map.getSource<GeoJSONSource>(MapSourceId.ROUTE)?.setData(buildLineCollection(path));
-
-  if (!shouldFit) {
-    return;
-  }
-
-  const bounds = computePathBounds(path);
-
-  if (bounds) {
-    map.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, duration: 0 });
-  }
 };

@@ -1,38 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import { App } from '@capacitor/app';
-import type { RoutePlan } from '@shared/model/RoutePlan';
 import { refreshPlans } from '@renderer/service/PlanService';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { createHikingDeviceAdapter } from '@mobile/HikingDeviceAdapter';
 import { HikingOverlay } from '@mobile/model/HikingOverlay';
 import { MobileBackAction } from '@mobile/model/MobileBackAction';
 import { MobileTab } from '@mobile/model/MobileTab';
-import { DEFAULT_MOBILE_TAB } from '@mobile/model/MobileTabItem';
 import { resolveMobileBackAction } from '@mobile/util/MobileBackNavigation';
 import { shouldRefreshPlans } from '@mobile/util/MobilePlanRefresh';
+import {
+  INITIAL_SHELL_NAVIGATION,
+  closeHikingOverlay,
+  closeMissingPlanDetail,
+  closePlanDetail,
+  openHikingOverlay,
+  openPlanDetail,
+  selectShellTab,
+} from '@mobile/util/MobileShellNavigation';
 import { useMobileBackButton } from './useMobileBackButton';
 
 /**
- * 모바일 셸: 선택한 탭과 열어 둔 계획 상세, 산행 화면(로컬 상태).
+ * 모바일 셸: 선택한 탭과 열어 둔 계획 상세(현재 위치 화면), 상세 위의 시트(로컬 상태 — MobileShellNavigation).
  * 마운트되면(로그인 직후·계정 전환) 데스크탑 셸과 같이 계정의 계획 목록을 불러온다.
  * 이후 앱이 다시 앞으로 오거나(visibilitychange) 계획 탭을 누르면 다시 불러온다 — 마지막으로 불러온 뒤 30초가 지났을 때만.
- * 산행 중에는 시작할 때의 계획을 그대로 쓴다(목록을 다시 읽어도 산행이 끊기지 않게). 종료하면 그 계획 상세로 돌아간다.
- * Android 뒤로 버튼: 산행 화면 → 종료 확인, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 12.6).
+ * 상세는 목록에서 찾은 최신 계획을 쓴다 — 다시 읽어 바뀌면 셸이 상세를 다시 마운트하고, 목록에서 사라지면 목록으로 돌아간다.
+ * Android 뒤로 버튼: 시트 → 닫기, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 14.2).
  * 구독 상태는 로그인 세션을 열 때 AccountController가 읽는다 (데스크탑과 같다).
  */
 export const useMobileShellState = () => {
-  const [activeTab, setActiveTab] = useState<MobileTab>(DEFAULT_MOBILE_TAB);
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
-  const [hikingPlan, setHikingPlan] = useState<RoutePlan | null>(null);
-  const [hikingOverlay, setHikingOverlay] = useState(HikingOverlay.NONE);
-  // 산행 화면이 쓰는 기기 기능 (Capacitor 플러그인) — 셸마다 한 번 만든다
+  const [navigation, setNavigation] = useState(INITIAL_SHELL_NAVIGATION);
+  const { activeTab, selectedPlanId, hikingOverlay } = navigation;
+  // 계획 상세가 쓰는 기기 기능 (Capacitor 플러그인) — 셸마다 한 번 만든다
   const [hikingPorts] = useState(createHikingDeviceAdapter);
   // 마지막으로 계획 목록을 불러온 시각 (ms). 아직 불러오지 않았으면 null
   const lastRefreshRef = useRef<number | null>(null);
-  // 다시 읽은 목록에 없는 계획(다른 기기에서 삭제)이면 목록으로 돌아간다
-  const selectedPlan = usePlanStore((state) =>
-    selectedPlanId === null ? null : (state.plans.find((plan) => plan.id === selectedPlanId) ?? null),
-  );
+  const plans = usePlanStore((state) => state.plans);
+  const selectedPlan =
+    selectedPlanId === null ? null : (plans.find((plan) => plan.id === selectedPlanId) ?? null);
+
+  // 다시 읽은 목록에 없는 계획(다른 기기에서 삭제)이면 상세를 닫고 목록으로 돌아간다
+  useEffect(() => {
+    setNavigation((state) => closeMissingPlanDetail(state, plans));
+  }, [plans]);
 
   /** 마지막 읽기로부터 30초가 지났을 때만 계획 목록을 다시 읽는다 */
   const refreshPlansIfStale = () => {
@@ -62,56 +71,33 @@ export const useMobileShellState = () => {
     };
   }, []);
 
-  /** 이미 선택한 계획 탭을 다시 누르면 상세에서 목록으로 돌아간다 */
+  /** 탭을 바꾸면 상세가 닫힌다 (상세에서는 탭 바가 숨으므로 뒤로 버튼으로 계획 탭에 올 때) */
   const handleSelectTab = (tab: MobileTab) => {
-    if (tab === activeTab && tab === MobileTab.PLANS) {
-      setSelectedPlanId(null);
-    }
-
     if (tab === MobileTab.PLANS) {
       refreshPlansIfStale();
     }
 
-    setActiveTab(tab);
+    setNavigation((state) => selectShellTab(state, tab));
   };
 
   const handleOpenPlan = (planId: string) => {
-    setSelectedPlanId(planId);
+    setNavigation((state) => openPlanDetail(state, planId));
   };
 
   const handleClosePlan = () => {
-    setSelectedPlanId(null);
-  };
-
-  const handleStartHike = () => {
-    if (selectedPlan === null) {
-      return;
-    }
-
-    setHikingOverlay(HikingOverlay.NONE);
-    setHikingPlan(selectedPlan);
-  };
-
-  const handleRequestEndHike = () => {
-    setHikingOverlay(HikingOverlay.END_CONFIRM);
+    setNavigation(closePlanDetail);
   };
 
   const handleOpenThresholdSheet = () => {
-    setHikingOverlay(HikingOverlay.THRESHOLD_SHEET);
+    setNavigation((state) => openHikingOverlay(state, HikingOverlay.THRESHOLD_SHEET));
   };
 
   const handleCloseHikingOverlay = () => {
-    setHikingOverlay(HikingOverlay.NONE);
-  };
-
-  const handleConfirmEndHike = () => {
-    setHikingOverlay(HikingOverlay.NONE);
-    setHikingPlan(null);
+    setNavigation(closeHikingOverlay);
   };
 
   const handleBackButton = () => {
     const action = resolveMobileBackAction({
-      isHiking: hikingPlan !== null,
       hikingOverlay,
       activeTab,
       hasSelectedPlan: selectedPlan !== null,
@@ -119,12 +105,6 @@ export const useMobileShellState = () => {
 
     if (action === MobileBackAction.CLOSE_HIKING_OVERLAY) {
       handleCloseHikingOverlay();
-
-      return;
-    }
-
-    if (action === MobileBackAction.CONFIRM_END_HIKE) {
-      handleRequestEndHike();
 
       return;
     }
@@ -150,16 +130,12 @@ export const useMobileShellState = () => {
   return {
     activeTab,
     selectedPlan,
-    hikingPlan,
     hikingOverlay,
     hikingPorts,
     handleSelectTab,
     handleOpenPlan,
     handleClosePlan,
-    handleStartHike,
-    handleRequestEndHike,
     handleOpenThresholdSheet,
     handleCloseHikingOverlay,
-    handleConfirmEndHike,
   };
 };

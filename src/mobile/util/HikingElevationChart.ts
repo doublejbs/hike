@@ -18,8 +18,8 @@ export interface ElevationChartSample {
 export interface ElevationChartInput {
   /** 경로 전체의 거리–고도 프로파일 (거리 오름차순) */
   profile: ElevationChartSample[];
-  /** 현재 진행 거리 (m) — [0, 전체]로 맞춘다 */
-  distanceAlong: number;
+  /** 현재 진행 거리 (m) — [0, 전체]로 맞춘다. 위치 전이면 null (경로 전체를 남은 영역으로, 진행 표시 없음) */
+  distanceAlong: number | null;
   /** 그래프 폭 (px) */
   width: number;
   /** 그래프 높이 (px) */
@@ -31,7 +31,9 @@ export interface ElevationChartGeometry {
   passedAreaPath: string;
   /** 남은 영역(진행 지점 ~ 도착) SVG 경로. 끝이면 빈 문자열 */
   remainingAreaPath: string;
-  /** 현재 진행 지점 x (px) */
+  /** 진행 거리가 있으면 true — 현재 진행 지점에 세로선과 점을 그린다 */
+  hasProgress: boolean;
+  /** 현재 진행 지점 x (px). 진행 거리가 없으면 출발점 */
   currentX: number;
   /** 현재 진행 지점의 경로 고도 y (px) */
   currentY: number;
@@ -146,7 +148,8 @@ const toAreaPath = (points: ChartPoint[], height: number): string => {
 /**
  * 산행 고도 그래프 (docs/MobileSpec.md 12.9): 경로 프로파일을 지나온 영역·남은 영역으로 나눈 SVG 경로와
  * 현재 위치(x·y), 최소·최고 고도를 구한다. 고도 범위가 0이면 가운데 선, 표본이 많으면 폭 픽셀 수 정도로 간추린다.
- * 분할 지점은 간추리기 전 프로파일에서 보간한 정확한 위치다. 그릴 수 없으면(2점 미만·전체 거리 0·크기 0) null
+ * 분할 지점은 간추리기 전 프로파일에서 보간한 정확한 위치다. 진행 거리가 없으면(위치 전) 출발점에서 나눠
+ * 경로 전체가 남은 영역이 되고 hasProgress가 false다. 그릴 수 없으면(2점 미만·전체 거리 0·크기 0) null
  */
 export const computeElevationChart = ({
   profile,
@@ -189,9 +192,11 @@ export const computeElevationChart = ({
     return ELEVATION_CHART_PADDING_Y + (1 - (elevation - minElevation) / range) * plotHeight;
   };
 
-  const splitDistance = Number.isFinite(distanceAlong)
-    ? clamp(distanceAlong, startDistance, last.distance)
-    : startDistance;
+  const hasProgress = distanceAlong !== null;
+  const splitDistance =
+    distanceAlong !== null && Number.isFinite(distanceAlong)
+      ? clamp(distanceAlong, startDistance, last.distance)
+      : startDistance;
   const currentElevation = interpolateElevation(profile, splitDistance);
   const splitPoint: ChartPoint = [toX(splitDistance), toY(currentElevation)];
   const samples = downsampleProfile(profile, width, startDistance, totalDistance);
@@ -202,6 +207,7 @@ export const computeElevationChart = ({
   return {
     passedAreaPath: splitDistance > startDistance ? toAreaPath(passedPoints, height) : '',
     remainingAreaPath: splitDistance < last.distance ? toAreaPath(remainingPoints, height) : '',
+    hasProgress,
     currentX: splitPoint[0],
     currentY: splitPoint[1],
     currentElevation,

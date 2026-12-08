@@ -4,10 +4,20 @@ import type { EaseToOptions, GeoJSONSource, Map as MaplibreMap, PaddingOptions }
 import { Marker } from 'maplibre-gl';
 import type { ElevatedPoint } from '@shared/model/GeoPoint';
 import type { LocationFix } from '@shared/model/LocationFix';
+import { HikingCameraMode } from '@mobile/model/HikingCameraMode';
 import { MobileMapLayerId } from '@mobile/model/MobileMapLayerId';
 import { MobileMapSourceId } from '@mobile/model/MobileMapSourceId';
+import {
+  HIKING_FOLLOW_ZOOM,
+  computeRouteFitPadding,
+  resolveHikingCameraMode,
+  shouldApplyFollowZoom,
+  shouldRefitRoute,
+} from '@mobile/util/HikingMapCamera';
+import type { RouteFitPadding } from '@mobile/util/HikingMapCamera';
 import { buildAccuracyCircle, createEmptyAccuracyCircle } from '@mobile/util/HikingMapGeometry';
-import { createMobileMap, showMobileRoute } from './MobileMapSetup';
+import { computePathBounds } from '@mobile/util/MobilePlanDetail';
+import { MOBILE_MAP_FIT_MAX_ZOOM, createMobileMap, showMobileRoute } from './MobileMapSetup';
 
 /** 산행 지도에 넘기는 화면 상태 */
 export interface HikingMapViewState {
@@ -21,8 +31,6 @@ export interface HikingMapViewState {
   isHeadingUp: boolean;
 }
 
-/** 따라가기를 처음 켤 때 들어가는 줌 (등산로가 보이는 축척) */
-const FOLLOW_ZOOM = 16;
 const CAMERA_DURATION_MS = 400;
 /** 이 각도(°) 미만의 방향 변화로는 지도를 돌리지 않는다 (흔들림 방지) */
 const MIN_BEARING_CHANGE_DEGREES = 2;
@@ -41,12 +49,15 @@ const computeBearingDelta = (a: number, b: number): number => {
   return Math.min(delta, 360 - delta);
 };
 
-/** 상태 막대·다이내믹 아일랜드 높이(px): CSS 변수 --m-safe-top(env)을 실제 길이로 풀어 잰다 */
-const measureSafeTopInset = (container: HTMLElement): number => {
+/**
+ * 지도 위쪽을 가리는 높이(px): 상태 막대·다이내믹 아일랜드 + 계획 상세 머리.
+ * CSS 변수 --m-map-top-inset(없으면 --m-safe-top, Mobile.css)을 실제 길이로 풀어 잰다
+ */
+const measureTopInset = (container: HTMLElement): number => {
   const probe = document.createElement('div');
 
   probe.style.cssText =
-    'position:absolute;top:0;left:0;width:0;height:var(--m-safe-top, 0px);visibility:hidden;';
+    'position:absolute;top:0;left:0;width:0;height:var(--m-map-top-inset, var(--m-safe-top, 0px));visibility:hidden;';
   container.append(probe);
 
   const inset = probe.getBoundingClientRect().height;
@@ -106,11 +117,14 @@ const addAccuracyLayers = (map: MaplibreMap): void => {
 };
 
 /**
- * 산행 화면 지도 (docs/MobileSpec.md 12.6).
- * - 계획 상세와 같은 2D 지도·경로 선(MobileMapSetup)에 정확도 원(GeoJSON)과 내 위치 점·방향(Marker)을 더한다.
- * - 따라가기면 내 위치를 중심에 두고, 진행 방향 회전이면 bearing을 진행 방향으로 돌린다.
- * - 아래 정보 덩어리(bottomInset px)와 상태 막대를 지도 padding으로 빼서, 따라가기 중심을 가리지 않는 위쪽 영역 가운데로 맞춘다.
- * - 사용자가 지도를 끌면(dragstart) onUserPan — 화면 상태가 따라가기를 끈다.
+ * 계획 상세(현재 위치 화면) 지도 (docs/MobileSpec.md 12.6·14.1).
+ * - 2D 지도·경로 선(MobileMapSetup)에 정확도 원(GeoJSON)과 내 위치 점·방향(Marker)을 더한다.
+ * - 위치 전(권한 거부·기다리는 중)에는 머리·정보 덩어리에 가리지 않는 영역에 경로 전체를 맞추고, 덩어리 높이가 바뀌면 다시 맞춘다.
+ * - 따라가기면 내 위치를 중심에 두고, 진행 방향 회전이면 bearing을 진행 방향으로 돌린다. 사용자가 움직였으면 시점을 바꾸지 않는다.
+ * - 아래 정보 덩어리(bottomInset px)와 상태 막대·상세 머리를 지도 padding으로 빼서, 따라가기 중심을 가리지 않는 위쪽 영역 가운데로 맞춘다.
+ * - 사용자가 지도를 끌거나(dragstart) 두 손가락으로 확대·회전하면(originalEvent가 있는 zoomstart·rotatestart) onUserPan —
+ *   화면 상태가 따라가기를 끄고, 경로 다시 맞추기도 멈춘다.
+ * - 처음 따라가기로 넘어가면(첫 위치) 따라가기 줌까지 들어가고, 그 뒤로는 사용자의 줌을 그대로 둔다(shouldApplyFollowZoom).
  * - 언마운트하면 map.remove()로 마커·리스너까지 제거한다.
  */
 export const useMobileHikingMap = (
@@ -124,11 +138,15 @@ export const useMobileHikingMap = (
   const markerRef = useRef<Marker | null>(null);
   const isLoadedRef = useRef(false);
   const isMarkerShownRef = useRef(false);
-  const hasZoomedToFixRef = useRef(false);
+  // 직전 동기화의 시점과 첫 따라가기 줌을 아직 다 들어가지 못했는지 (shouldApplyFollowZoom)
+  const lastCameraModeRef = useRef<HikingCameraMode | null>(null);
+  const isFollowZoomPendingRef = useRef(false);
+  // 마지막으로 경로를 맞춘 여백 — 같으면 다시 맞추지 않는다 (정보 덩어리 높이가 바뀌면 다시 맞춘다)
+  const lastRouteFitRef = useRef<RouteFitPadding | null>(null);
   const pathRef = useRef(path);
   const viewStateRef = useRef(viewState);
   const bottomInsetRef = useRef(bottomInset);
-  const safeTopInsetRef = useRef(0);
+  const topInsetRef = useRef(0);
   const onUserPanRef = useRef(onUserPan);
 
   useEffect(() => {
@@ -138,16 +156,9 @@ export const useMobileHikingMap = (
     onUserPanRef.current = onUserPan;
   });
 
-  /** 최신 화면 상태를 지도에 반영한다 (불러오기 전이면 load 처리가 반영한다) */
-  const syncLocationRef = useRef(() => {
-    const map = mapRef.current;
-    const marker = markerRef.current;
-
-    if (map === null || marker === null || !isLoadedRef.current) {
-      return;
-    }
-
-    const { fix, heading, isFollowing, isHeadingUp } = viewStateRef.current;
+  /** 내 위치 점·정확도 원 (스타일을 불러온 뒤에만) */
+  const syncMarker = (map: MaplibreMap, marker: Marker): void => {
+    const { fix, heading } = viewStateRef.current;
 
     map
       .getSource<GeoJSONSource>(MobileMapSourceId.LOCATION_ACCURACY)
@@ -168,18 +179,75 @@ export const useMobileHikingMap = (
 
     marker.setRotation(heading ?? 0);
     marker.getElement().classList.toggle(MARKER_NO_HEADING_CLASS, heading === null);
+  };
+
+  /**
+   * 최신 화면 상태를 지도에 반영한다. 시점은 스타일을 불러오기 전에도 맞춘다 — 지도를 만들자마자 가림 영역을 뺀
+   * 경로 맞춤을 해서 첫 화면이 튀지 않게 한다. 점·원은 불러온 뒤 load 처리가 반영한다
+   */
+  const syncLocationRef = useRef(() => {
+    const map = mapRef.current;
+    const marker = markerRef.current;
+
+    if (map === null || marker === null) {
+      return;
+    }
+
+    if (isLoadedRef.current) {
+      syncMarker(map, marker);
+    }
+
+    const { fix, heading, isFollowing, isHeadingUp } = viewStateRef.current;
+    const cameraMode = resolveHikingCameraMode({ hasFix: fix !== null, isFollowing });
+    const isFollowZoomNeeded = shouldApplyFollowZoom({
+      previousMode: lastCameraModeRef.current,
+      mode: cameraMode,
+      isPending: isFollowZoomPendingRef.current,
+      currentZoom: map.getZoom(),
+    });
+
+    lastCameraModeRef.current = cameraMode;
+    isFollowZoomPendingRef.current = isFollowZoomNeeded;
+
+    // 위치 전: 머리·정보 덩어리에 가리지 않는 영역 안에 경로 전체를 맞춘다 (여백이 바뀔 때만 다시)
+    if (cameraMode === HikingCameraMode.FIT_ROUTE) {
+      const fitPadding = computeRouteFitPadding({
+        topInset: topInsetRef.current,
+        bottomInset: bottomInsetRef.current,
+      });
+      const lastFit = lastRouteFitRef.current;
+      const bounds = computePathBounds(pathRef.current);
+
+      if (bounds !== null && shouldRefitRoute(lastFit, fitPadding)) {
+        // 그리기 전(불러오기 전·첫 맞춤)에는 바로, 보이는 중에 덩어리 높이가 바뀌면 부드럽게
+        map.fitBounds(bounds, {
+          padding: fitPadding,
+          absolutePadding: true,
+          maxZoom: MOBILE_MAP_FIT_MAX_ZOOM,
+          bearing: NORTH_UP_BEARING,
+          linear: true,
+          duration: lastFit === null || !isLoadedRef.current ? 0 : CAMERA_DURATION_MS,
+        });
+        lastRouteFitRef.current = fitPadding;
+      }
+
+      return;
+    }
+
+    // 맞춤이 끝나면(위치를 받음·사용자가 움직임) 다음에 위치가 없어질 때 다시 맞춘다
+    lastRouteFitRef.current = null;
 
     const targetBearing = isHeadingUp ? (heading ?? map.getBearing()) : NORTH_UP_BEARING;
     const camera: EaseToOptions = { duration: CAMERA_DURATION_MS };
     const padding: Required<PaddingOptions> = {
-      top: safeTopInsetRef.current,
+      top: topInsetRef.current,
       bottom: bottomInsetRef.current,
       left: 0,
       right: 0,
     };
     let shouldMove = false;
 
-    const isCentering = isFollowing && fix !== null;
+    const isCentering = cameraMode === HikingCameraMode.FOLLOW;
 
     // 정보 덩어리 높이가 바뀌면 padding도 바꾼다: 따라가는 중이면 중심과 함께 옮기고(가리지 않게),
     // 아니면 사용자가 보던 화면이 밀리지 않게 제자리에서 바꾼다
@@ -197,13 +265,12 @@ export const useMobileHikingMap = (
       shouldMove = true;
     }
 
-    if (isFollowing && fix !== null) {
+    if (isCentering && fix !== null) {
       camera.center = [fix.lng, fix.lat];
       shouldMove = true;
 
-      if (!hasZoomedToFixRef.current) {
-        hasZoomedToFixRef.current = true;
-        camera.zoom = Math.max(map.getZoom(), FOLLOW_ZOOM);
+      if (isFollowZoomNeeded) {
+        camera.zoom = HIKING_FOLLOW_ZOOM;
       }
     }
 
@@ -231,12 +298,14 @@ export const useMobileHikingMap = (
     markerRef.current = marker;
     isLoadedRef.current = false;
     isMarkerShownRef.current = false;
-    hasZoomedToFixRef.current = false;
-    safeTopInsetRef.current = measureSafeTopInset(container);
+    lastCameraModeRef.current = null;
+    isFollowZoomPendingRef.current = false;
+    lastRouteFitRef.current = null;
+    topInsetRef.current = measureTopInset(container);
 
     map.on('load', () => {
       isLoadedRef.current = true;
-      showMobileRoute(map, pathRef.current, true);
+      showMobileRoute(map, pathRef.current);
       addAccuracyLayers(map);
       syncLocationRef.current();
     });
@@ -245,6 +314,20 @@ export const useMobileHikingMap = (
     map.on('dragstart', () => {
       onUserPanRef.current();
     });
+
+    // 두 손가락 확대·회전도 사용자가 움직인 것으로 본다 — 경로 다시 맞추기·따라가기가 되돌리지 않게.
+    // 코드 이동(fitBounds·easeTo)에는 originalEvent가 없다
+    const handleUserGesture = (event: { originalEvent?: Event }) => {
+      if (event.originalEvent !== undefined) {
+        onUserPanRef.current();
+      }
+    };
+
+    map.on('zoomstart', handleUserGesture);
+    map.on('rotatestart', handleUserGesture);
+
+    // 가림 영역을 뺀 경로 맞춤을 그리기 전에 한다 (첫 화면이 튀지 않게)
+    syncLocationRef.current();
 
     return () => {
       mapRef.current = null;

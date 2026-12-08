@@ -1,65 +1,55 @@
 import { ToastStackView } from '@renderer/ui/common/ToastStackView';
 import { MobileTab } from '@mobile/model/MobileTab';
-import { MobileHikingView } from '@mobile/ui/hiking/MobileHikingView';
 import { MobilePlanDetailView } from '@mobile/ui/plans/MobilePlanDetailView';
 import { MobilePlansTabView } from '@mobile/ui/plans/MobilePlansTabView';
 import { MobileSettingsTabView } from '@mobile/ui/settings/MobileSettingsTabView';
 import { MobileTabBarView } from './MobileTabBarView';
 import { useMobileShellState } from './useMobileShellState';
 
-/** 모바일 본 화면: 탭 내용(계획 목록·계획 상세·설정) + 하단 탭 + 토스트, 산행 중이면 전체 화면 산행 화면 (로그인한 뒤에만 마운트) */
+/**
+ * 모바일 본 화면: 탭 내용(계획 목록·설정) + 하단 탭 + 토스트.
+ * 계획 상세(현재 위치 화면)는 탭 바 없이 전체 화면 (로그인한 뒤에만 마운트)
+ */
 export const MobileShellView = () => {
   const {
     activeTab,
     selectedPlan,
-    hikingPlan,
     hikingOverlay,
     hikingPorts,
     handleSelectTab,
     handleOpenPlan,
     handleClosePlan,
-    handleStartHike,
-    handleRequestEndHike,
     handleOpenThresholdSheet,
     handleCloseHikingOverlay,
-    handleConfirmEndHike,
   } = useMobileShellState();
 
-  // 산행 화면은 탭 바 없이 전체 화면 (상세 지도는 내려가고 산행 화면이 자기 지도를 만든다)
-  if (hikingPlan !== null) {
+  // 계획 id·수정일이 바뀌면 key가 달라져 상세를 새 계획으로 다시 마운트한다 (진행 상태도 새로 시작 — 14.1)
+  if (activeTab === MobileTab.PLANS && selectedPlan !== null) {
     return (
       <div className="m-shell">
-        <MobileHikingView
-          plan={hikingPlan}
+        <MobilePlanDetailView
+          key={`${selectedPlan.id}:${selectedPlan.updatedAt}`}
+          plan={selectedPlan}
           ports={hikingPorts}
           overlay={hikingOverlay}
-          onRequestEnd={handleRequestEndHike}
+          onBack={handleClosePlan}
           onOpenThresholdSheet={handleOpenThresholdSheet}
           onCloseOverlay={handleCloseHikingOverlay}
-          onConfirmEnd={handleConfirmEndHike}
         />
         <ToastStackView />
       </div>
     );
   }
 
-  const renderContent = () => {
-    if (activeTab === MobileTab.SETTINGS) {
-      return <MobileSettingsTabView />;
-    }
-
-    if (selectedPlan) {
-      return (
-        <MobilePlanDetailView plan={selectedPlan} onBack={handleClosePlan} onStartHike={handleStartHike} />
-      );
-    }
-
-    return <MobilePlansTabView onOpenPlan={handleOpenPlan} />;
-  };
-
   return (
     <div className="m-shell">
-      <div className="m-shell__content">{renderContent()}</div>
+      <div className="m-shell__content">
+        {activeTab === MobileTab.SETTINGS ? (
+          <MobileSettingsTabView />
+        ) : (
+          <MobilePlansTabView onOpenPlan={handleOpenPlan} />
+        )}
+      </div>
       <MobileTabBarView activeTab={activeTab} onSelectTab={handleSelectTab} />
       <ToastStackView />
     </div>

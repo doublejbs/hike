@@ -2,22 +2,25 @@ import { formatThresholdOption } from '@mobile/util/HikingDisplay';
 
 interface Props {
   thresholdMeters: number;
-  onRequestEnd: () => void;
+  /** GPX 공유 시트가 열려 있는 동안 true — 버튼을 비활성화한다 */
+  isExporting: boolean;
   onOpenThresholdSheet: () => void;
+  onExportGpx: () => void;
 }
 
-/** 산행 화면 맨 아래(정보 덩어리의 끝): 이탈 기준 설정 버튼, "산행 종료" 버튼 (홈 인디케이터 위) */
-export const MobileHikingFooterView = ({ thresholdMeters, onRequestEnd, onOpenThresholdSheet }: Props) => (
+/** 계획 상세 맨 아래(정보 덩어리의 끝): 이탈 기준 설정 버튼, "GPX 내보내기" 버튼 (홈 인디케이터 위) */
+export const MobileHikingFooterView = ({
+  thresholdMeters,
+  isExporting,
+  onOpenThresholdSheet,
+  onExportGpx,
+}: Props) => (
   <footer className="m-hiking-footer">
     <button type="button" className="m-hiking-footer__button" onClick={onOpenThresholdSheet}>
       이탈 기준 {formatThresholdOption(thresholdMeters)}
     </button>
-    <button
-      type="button"
-      className="m-hiking-footer__button m-hiking-footer__button--end"
-      onClick={onRequestEnd}
-    >
-      산행 종료
+    <button type="button" className="m-hiking-footer__button" onClick={onExportGpx} disabled={isExporting}>
+      {isExporting ? '내보내는 중…' : 'GPX 내보내기'}
     </button>
   </footer>
 );

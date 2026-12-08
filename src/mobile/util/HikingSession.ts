@@ -13,7 +13,7 @@ import { computeBearing, computeDistance } from '@shared/domain/geo/GeoMath';
 import type { LocationFix } from '@shared/model/LocationFix';
 import type { RouteProgress } from '@shared/model/RouteProgress';
 
-/** 산행 화면 메모리 상태 (앱을 다시 시작하면 사라진다 — 기록·복구는 M3) */
+/** 계획 상세(현재 위치 화면) 메모리 상태 (앱을 다시 시작하면 사라진다 — 기록·복구는 하지 않는다) */
 export interface HikingSession {
   /** 마지막으로 받은 위치 — 거른 점도 포함 (지도의 내 위치 점·정확도 원) */
   latestFix: LocationFix | null;

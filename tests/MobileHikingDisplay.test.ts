@@ -4,6 +4,7 @@ import { OffRouteState } from '@shared/model/OffRouteState';
 import type { RouteProgress } from '@shared/model/RouteProgress';
 import { SunsetRiskLevel } from '@shared/model/SunsetRiskLevel';
 import { HikingBannerKind } from '@mobile/model/HikingBannerKind';
+import { HikingBottomCard } from '@mobile/model/HikingBottomCard';
 import { HikingBannerTone } from '@mobile/model/HikingBannerTone';
 import { HikingLocationStatus } from '@mobile/model/HikingLocationStatus';
 import { LocationWatchErrorKind } from '@mobile/model/LocationWatchErrorKind';
@@ -18,11 +19,13 @@ import {
   describeLocationNotice,
   describeLocationWatchError,
   describeOffRouteBanner,
+  describePlanSummaryStatus,
   describeProgressCard,
   describeSunsetBanner,
   describeWeakSignal,
   formatArrival,
   formatThresholdOption,
+  resolveHikingBottomCard,
   toProgressPercent,
 } from '@mobile/util/HikingDisplay';
 
@@ -46,32 +49,14 @@ const createProgress = (overrides: Partial<RouteProgress> = {}): RouteProgress =
 /** 경로 위·GPS 고도 없음 (고도 칸 외 테스트의 기본값) */
 const ON_ROUTE_INPUT = { offRouteState: OffRouteState.ON_ROUTE, gpsAltitude: null };
 
-describe('describeProgressCard (산행 상단 진행 카드)', () => {
-  it('진행률이 없으면 "위치를 찾는 중…"만 보인다', () => {
-    const card = describeProgressCard({
-      progress: null,
-      sunset: null,
-      nowMs: NOW_MS,
-      hasRoute: true,
-      ...ON_ROUTE_INPUT,
-    });
+describe('describeProgressCard (진행 카드)', () => {
+  it('진행률이 없으면 칸을 모두 비운다 (화면은 계획 요약을 보인다)', () => {
+    const card = describeProgressCard({ progress: null, sunset: null, nowMs: NOW_MS, ...ON_ROUTE_INPUT });
 
-    expect(card.isLocating).toBe(true);
-    expect(card.statusText).toBe(LOCATING_TEXT);
-    expect(card.statusText).toBe('위치를 찾는 중…');
+    expect(card.percentText).toBe('—');
     expect(card.barPercent).toBe(0);
-  });
-
-  it('경로가 2점 미만이면 진행률을 계산할 수 없다고 알린다', () => {
-    const card = describeProgressCard({
-      progress: null,
-      sunset: null,
-      nowMs: NOW_MS,
-      hasRoute: false,
-      ...ON_ROUTE_INPUT,
-    });
-
-    expect(card.statusText).toBe(NO_ROUTE_TEXT);
+    expect(card.remainingDistanceText).toBe('—');
+    expect(card.isElevationVisible).toBe(false);
   });
 
   it('진행률·남은 거리·남은 오르막·도착 예상·일몰까지 남은 시간', () => {
@@ -79,12 +64,10 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       progress: createProgress(),
       sunset: { level: SunsetRiskLevel.SAFE, sunsetMs: SUNSET_MS },
       nowMs: NOW_MS,
-      hasRoute: true,
       ...ON_ROUTE_INPUT,
     });
 
     expect(card).toMatchObject({
-      isLocating: false,
       percentText: '42%',
       barPercent: 42,
       remainingDistanceText: '5.68 km',
@@ -102,8 +85,7 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
         progress: createProgress(),
         sunset: { level, sunsetMs: SUNSET_MS },
         nowMs: NOW_MS,
-        hasRoute: true,
-      ...ON_ROUTE_INPUT,
+        ...ON_ROUTE_INPUT,
       });
 
       expect(card.sunsetLabel).toBe('일몰 경고');
@@ -117,7 +99,6 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       progress: createProgress(),
       sunset: { level: SunsetRiskLevel.AFTER_SUNSET, sunsetMs: SUNSET_MS },
       nowMs: NOW_MS,
-      hasRoute: true,
       ...ON_ROUTE_INPUT,
     });
 
@@ -131,7 +112,6 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       progress: createProgress(),
       sunset: { level: SunsetRiskLevel.SAFE, sunsetMs: null },
       nowMs: NOW_MS,
-      hasRoute: true,
       ...ON_ROUTE_INPUT,
     });
 
@@ -143,7 +123,6 @@ describe('describeProgressCard (산행 상단 진행 카드)', () => {
       progress: createProgress({ fraction: 1, remainingDistance: -0.2, remainingAscent: -1 }),
       sunset: null,
       nowMs: NOW_MS,
-      hasRoute: true,
       ...ON_ROUTE_INPUT,
     });
 
@@ -158,7 +137,7 @@ describe('describeProgressCard 현재 고도 칸 (docs/MobileSpec.md 12.9)', () 
     progress: RouteProgress | null,
     offRouteState: OffRouteState,
     gpsAltitude: number | null,
-  ) => describeProgressCard({ progress, sunset: null, nowMs: NOW_MS, hasRoute: true, offRouteState, gpsAltitude });
+  ) => describeProgressCard({ progress, sunset: null, nowMs: NOW_MS, offRouteState, gpsAltitude });
 
   it('경로 위에서는 경로 고도를 formatElevation 형식(정수, 천 단위 쉼표)으로 보인다', () => {
     const card = describeWith(createProgress({ elevation: 1234.4 }), OffRouteState.ON_ROUTE, 980);
@@ -353,5 +332,46 @@ describe('위치 안내 (describeLocationNotice)', () => {
       '정확한 위치를 허용해야 경로 진행을 계산할 수 있습니다. 설정에서 정확한 위치를 켜 주세요.',
     );
     expect(LOCATION_WATCH_FAILED_MESSAGE).toContain('위치 서비스가 켜져 있는지');
+  });
+});
+
+describe('하단 카드 선택 (docs/MobileSpec.md 14.1)', () => {
+  it('진행률이 있으면 진행 카드', () => {
+    expect(resolveHikingBottomCard(createProgress())).toBe(HikingBottomCard.PROGRESS);
+  });
+
+  it('진행률이 없으면(위치 전·권한 없음) 계획 요약', () => {
+    expect(resolveHikingBottomCard(null)).toBe(HikingBottomCard.PLAN_SUMMARY);
+  });
+});
+
+describe('계획 요약 카드 상태 문구 (describePlanSummaryStatus)', () => {
+  it('경로가 짧으면 진행률을 계산할 수 없다고 알린다', () => {
+    expect(describePlanSummaryStatus({ hasRoute: false, locationNotice: null })).toBe(NO_ROUTE_TEXT);
+    expect(
+      describePlanSummaryStatus({
+        hasRoute: false,
+        locationNotice: { message: LOCATION_PERMISSION_DENIED_MESSAGE, canRetry: true },
+      }),
+    ).toBe(NO_ROUTE_TEXT);
+  });
+
+  it('위치를 기다리는 중이면 "위치를 찾는 중…"', () => {
+    expect(describePlanSummaryStatus({ hasRoute: true, locationNotice: null })).toBe(LOCATING_TEXT);
+    expect(
+      describePlanSummaryStatus({
+        hasRoute: true,
+        locationNotice: { message: LOCATION_SIGNAL_ERROR_MESSAGE, canRetry: false },
+      }),
+    ).toBe(LOCATING_TEXT);
+  });
+
+  it('권한 거부·대략 위치·감시 실패로 위치를 받을 수 없으면 문구 없이 위치 안내에 맡긴다', () => {
+    expect(
+      describePlanSummaryStatus({
+        hasRoute: true,
+        locationNotice: { message: LOCATION_PERMISSION_DENIED_MESSAGE, canRetry: true },
+      }),
+    ).toBeNull();
   });
 });

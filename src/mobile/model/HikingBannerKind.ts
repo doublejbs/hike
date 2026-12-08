@@ -1,4 +1,4 @@
-/** 산행 화면 배너 종류 (목록 key — 문구는 거리·시각에 따라 바뀐다) */
+/** 계획 상세(현재 위치 화면) 배너 종류 (목록 key — 문구는 거리·시각에 따라 바뀐다) */
 export enum HikingBannerKind {
   /** 경로 이탈 */
   OFF_ROUTE = 'off-route',

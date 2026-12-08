@@ -30,7 +30,7 @@ const parsePoints = (path: string): [number, number][] => {
 
 const requireChart = (
   profile: ElevationChartSample[],
-  distanceAlong: number,
+  distanceAlong: number | null,
   width = WIDTH,
   height = HEIGHT,
 ): ElevationChartGeometry => {
@@ -157,6 +157,23 @@ describe('computeElevationChart (산행 고도 그래프)', () => {
     expect(chart.currentX).toBe(WIDTH);
     expect(chart.currentElevation).toBe(150);
     expect(parsePoints(chart.passedAreaPath).at(-1)).toEqual([WIDTH, HEIGHT]);
+  });
+
+  it('진행 거리가 있으면 진행 표시(세로선·점)를 그린다', () => {
+    expect(requireChart(PROFILE, 250).hasProgress).toBe(true);
+    expect(requireChart(PROFILE, 0).hasProgress).toBe(true);
+  });
+
+  it('진행 거리가 없으면(위치 전) 경로 전체를 남은 영역으로 그리고 진행 표시는 없다 (docs/MobileSpec.md 14.1)', () => {
+    const chart = requireChart(PROFILE, null);
+    const remaining = parsePoints(chart.remainingAreaPath);
+
+    expect(chart.hasProgress).toBe(false);
+    expect(chart.passedAreaPath).toBe('');
+    expect(remaining[0]).toEqual([0, HEIGHT]);
+    expect(remaining.at(-1)).toEqual([WIDTH, HEIGHT]);
+    expect(chart.minElevation).toBe(100);
+    expect(chart.maxElevation).toBe(200);
   });
 
   it('진행 거리는 [0, 전체]로 맞춘다', () => {

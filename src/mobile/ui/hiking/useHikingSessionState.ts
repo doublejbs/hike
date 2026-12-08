@@ -38,8 +38,8 @@ export const HIKING_TICK_MS = 5_000;
  * 기기 기능은 ports로 주입받는다(실제 앱: Capacitor 어댑터).
  */
 export const useHikingSessionState = (plan: RoutePlan, ports: HikingDevicePorts) => {
-  // 계획은 산행 시작 때 고정한 값이므로 경로 색인은 한 번만 만든다
-  const routeIndex = useMemo(() => createRouteProgressIndex(plan.path), [plan.path]);
+  // 계획이 바뀌면(id·수정일) 셸이 상세를 다시 마운트하므로 경로 색인은 마운트할 때 한 번만 만든다
+  const [routeIndex] = useState(() => createRouteProgressIndex(plan.path));
   const [thresholdMeters, setThresholdMeters] = useState(() => loadOffRouteThreshold(getThresholdStorage()));
   const [locationStatus, setLocationStatus] = useState(HikingLocationStatus.REQUESTING);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export const useHikingSessionState = (plan: RoutePlan, ports: HikingDevicePorts)
     setLocationError(describeLocationWatchError(kind));
   }, []);
 
-  // 산행 화면에 있는 동안 화면 꺼짐 방지
+  // 상세가 열려 있는 동안 화면 꺼짐 방지 (목록·다른 탭으로 가면 언마운트되며 끈다)
   useEffect(() => {
     const keepAwakePort = ports.keepAwake;
 
