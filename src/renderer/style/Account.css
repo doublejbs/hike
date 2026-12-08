@@ -1,4 +1,4 @@
-/* 계정(F12): 로그인 전 화면 · 타이틀바 계정 메뉴 · 기기 계획 가져오기 배너 · 즐겨찾기 별 */
+/* 계정(F12): 로그인 전 화면 · 로그인 창 · 타이틀바 계정 메뉴 · 기기 계획 가져오기 배너 · 즐겨찾기 별 */
 
 /* 로그인 전 화면 공통 틀 */
 .account-screen {
@@ -135,6 +135,20 @@
 .setup-variables__row dd {
   color: var(--text-muted);
   word-break: keep-all;
+}
+
+/* 로그인 창 (F12-A): 틀은 Base.css의 .modal-overlay · .modal-dialog */
+.login-dialog {
+  gap: 14px;
+  width: min(380px, 100%);
+  padding: 16px 24px 24px;
+  overflow-y: auto;
+}
+
+.login-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* 로그인 */

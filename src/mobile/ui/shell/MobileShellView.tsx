@@ -8,7 +8,7 @@ import { useMobileShellState } from './useMobileShellState';
 
 /**
  * 모바일 본 화면: 탭 내용(계획 목록·설정) + 하단 탭 + 토스트.
- * 계획 상세(현재 위치 화면)는 탭 바 없이 전체 화면 (로그인한 뒤에만 마운트)
+ * 계획 상세(현재 위치 화면)는 탭 바 없이 전체 화면 (세션 확인이 끝나면 로그인 여부와 상관없이 마운트)
  */
 export const MobileShellView = () => {
   const {

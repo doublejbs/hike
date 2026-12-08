@@ -55,7 +55,7 @@ export type SignInResult =
 
 export interface RestoreResult {
   user: AccountUser | null;
-  /** 로그인 화면에 보여 줄 한글 안내 (웹 콜백 오류·교환 실패) */
+  /** 로그인 창에 보여 줄 한글 안내 (웹 콜백 오류·교환 실패) */
   errorMessage: string | null;
 }
 

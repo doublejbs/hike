@@ -1,29 +1,6 @@
 /* 구독 결제(F14): 구독 관리 대화상자 · 잠긴 기능 안내 · Plus 배지 (다크 전용, 디자인 토큰만 사용) */
 
-/* 대화상자 */
-.subscription-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: var(--backdrop);
-}
-
-.subscription-dialog {
-  display: flex;
-  flex-direction: column;
-  width: min(480px, 100%);
-  max-height: calc(100vh - 32px);
-  border: var(--hairline-strong);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
-  outline: none;
-}
-
+/* 대화상자 (틀은 Base.css의 .modal-overlay · .modal-dialog) */
 .subscription-dialog__header {
   display: flex;
   flex: none;

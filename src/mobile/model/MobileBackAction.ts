@@ -1,5 +1,7 @@
 /** Android 하드웨어 뒤로 버튼을 눌렀을 때 할 일 */
 export enum MobileBackAction {
+  /** 로그인 창을 닫는다 (진행 중인 로그인 시도는 취소 — F12-A) */
+  CLOSE_LOGIN_DIALOG = 'close-login-dialog',
   /** 계획 상세의 이탈 기준 시트를 닫는다 */
   CLOSE_HIKING_OVERLAY = 'close-hiking-overlay',
   /** 계획 상세 → 목록 */

@@ -15,12 +15,14 @@ import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
 import type { CloudSession } from '@renderer/cloud/CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from '@renderer/cloud/CloudSession';
+import { PLAN_LOGIN_REASON } from '@renderer/cloud/LoginReason';
 import { ensureFeatureAvailable, isFeatureAvailable, showFreePlanLimit } from '@renderer/cloud/SubscriptionService';
 import { MOUNTAINS } from '@renderer/data/Mountains';
 import { LoadState } from '@renderer/model/LoadState';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { fitToPath } from '@renderer/map/CameraMoves';
+import { useAccountStore } from '@renderer/state/AccountStore';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
@@ -50,14 +52,13 @@ const isAnalysisPending = (): boolean => {
   return true;
 };
 
-const SIGN_IN_REQUIRED_MESSAGE = '로그인한 뒤 이용해 주세요.';
 const LIST_FAILED_MESSAGE = '저장된 계획 목록을 불러오지 못했습니다.';
 const SAVE_FAILED_MESSAGE = '계획을 저장하지 못했습니다.';
 const DELETE_FAILED_MESSAGE = '계획을 삭제하지 못했습니다.';
 
 /**
  * 계정 저장소 실패 안내. 저장소가 호출마다 돌려준 분류(한도 초과·만료 등)를 쓰고,
- * 인증 만료면 로그아웃(로그인 화면)으로 보낸다(null). 서버 오류가 아니면(입력 검증 실패 등) 원래 문구.
+ * 인증 만료면 로그아웃(비로그인 상태 + 로그인 창)으로 보낸다(null). 서버 오류가 아니면(입력 검증 실패 등) 원래 문구.
  */
 const describePlanFailure = (error: unknown, fallback: string): string | null => {
   if (!(error instanceof CloudRequestError)) {
@@ -150,12 +151,12 @@ const buildCurrentPlan = (): RoutePlan | null => {
   };
 };
 
-/** 로그인 세션. 없으면 안내하고 null */
+/** 로그인 세션. 없으면 맥락 안내와 함께 로그인 창을 열고 null (F12-A) */
 const requireSession = (): CloudSession | null => {
   const session = getActiveCloudSession();
 
   if (!session) {
-    showToast(SIGN_IN_REQUIRED_MESSAGE, ToastLevel.WARNING);
+    useAccountStore.getState().openLoginDialog(PLAN_LOGIN_REASON);
   }
 
   return session;

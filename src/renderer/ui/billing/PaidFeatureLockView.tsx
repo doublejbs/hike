@@ -1,5 +1,4 @@
 import type { PaidFeature } from '@shared/billing/PaidFeature';
-import { LoadState } from '@renderer/model/LoadState';
 import { PaidFeatureLockVariant } from '@renderer/model/PaidFeatureLockVariant';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
@@ -13,9 +12,21 @@ interface Props {
   className?: string;
 }
 
-/** 잠긴 유료 기능 자리: "Plus 전용" 안내와 구독 화면 열기 버튼 */
-export const PaidFeatureLockView = ({ feature, variant = PaidFeatureLockVariant.PANEL, className = '' }: Props) => {
-  const { loadState, handleOpenSubscription, handleRetry } = usePaidFeature(feature);
+/** 잠긴 유료 기능 자리: "Plus 전용" 안내와 구독 화면 열기 버튼 (비로그인이면 로그인 창) */
+export const PaidFeatureLockView = ({
+  feature,
+  variant = PaidFeatureLockVariant.PANEL,
+  className = '',
+}: Props) => {
+  const {
+    isSignedOut,
+    isLoadFailed,
+    isChecking,
+    openButtonLabel,
+    openActionLabel,
+    handleOpenSubscription,
+    handleRetry,
+  } = usePaidFeature(feature);
   const label = PAID_FEATURE_LABELS[feature];
 
   if (variant === PaidFeatureLockVariant.INLINE) {
@@ -23,7 +34,7 @@ export const PaidFeatureLockView = ({ feature, variant = PaidFeatureLockVariant.
       <button
         type="button"
         className={`btn btn--sm paid-lock-button ${className}`.trim()}
-        aria-label={`${label} — Plus 전용. 구독 화면 열기`}
+        aria-label={`${label} — Plus 전용. ${openActionLabel}`}
         onClick={handleOpenSubscription}
       >
         <IconView name={IconName.LOCK} size={11} />
@@ -43,7 +54,10 @@ export const PaidFeatureLockView = ({ feature, variant = PaidFeatureLockVariant.
         <span className="chip chip--accent">Plus 전용</span>
       </div>
       <p className="paid-lock__text">{PAID_FEATURE_DESCRIPTIONS[feature]}</p>
-      {loadState === LoadState.ERROR ? (
+      {isSignedOut ? (
+        <p className="paid-lock__note">로그인하면 Plus 구독 상태를 확인하고 이용할 수 있습니다.</p>
+      ) : null}
+      {isLoadFailed ? (
         <p className="paid-lock__note" role="status">
           구독 상태를 불러오지 못해 잠가 두었습니다.{' '}
           <button type="button" className="paid-lock__retry" onClick={handleRetry}>
@@ -51,14 +65,14 @@ export const PaidFeatureLockView = ({ feature, variant = PaidFeatureLockVariant.
           </button>
         </p>
       ) : null}
-      {loadState === LoadState.IDLE || loadState === LoadState.LOADING ? (
+      {isChecking ? (
         <p className="paid-lock__note" role="status">
           구독 상태를 확인하는 중입니다…
         </p>
       ) : null}
       <div>
         <button type="button" className="btn btn--sm btn--primary" onClick={handleOpenSubscription}>
-          구독 보기
+          {openButtonLabel}
         </button>
       </div>
     </section>

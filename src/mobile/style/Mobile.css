@@ -38,6 +38,25 @@ html[data-platform='mobile'] .account-screen .btn {
   min-height: var(--m-touch);
 }
 
+/* 모달(로그인 창): 안전 영역 안에 두고 버튼을 터치 크기로 */
+html[data-platform='mobile'] .modal-overlay {
+  padding: calc(var(--m-safe-top) + 16px) calc(var(--m-safe-right) + 16px) calc(var(--m-safe-bottom) + 16px)
+    calc(var(--m-safe-left) + 16px);
+}
+
+html[data-platform='mobile'] .modal-dialog {
+  max-height: 100%;
+}
+
+html[data-platform='mobile'] .login-dialog .btn,
+html[data-platform='mobile'] .login-dialog .icon-btn {
+  min-height: var(--m-touch);
+}
+
+html[data-platform='mobile'] .login-dialog .icon-btn {
+  min-width: var(--m-touch);
+}
+
 /* 셸: 탭 내용 + 하단 탭 */
 .m-shell {
   display: flex;

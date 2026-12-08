@@ -86,6 +86,19 @@ export const takePendingBillingCallback = (): PendingBillingCallback | null => {
   return callback;
 };
 
+/** `?subscribe=1`로 들어왔는지 보기만 한다 (지우지 않는다 — 비로그인 시작 때 로그인 창을 Plus 안내로 열지 정할 때) */
+export const hasSubscribeIntent = (): boolean => {
+  if (hasMemoryIntent) {
+    return true;
+  }
+
+  try {
+    return intentStorageRef?.getItem(SUBSCRIBE_INTENT_STORAGE_KEY) === SUBSCRIBE_INTENT_VALUE;
+  } catch {
+    return false;
+  }
+};
+
 /** `?subscribe=1`로 들어왔는지 한 번만 꺼낸다 (꺼내면 지운다) */
 export const takeSubscribeIntent = (): boolean => {
   const storage = intentStorageRef;
@@ -105,10 +118,15 @@ export const takeSubscribeIntent = (): boolean => {
   return hasIntent;
 };
 
+/** 구독 표지를 버린다 (로그인하지 않고 로그인 창을 닫았을 때 — 나중의 로그인이 뜻밖에 구독 화면을 열지 않게) */
+export const discardSubscribeIntent = (): void => {
+  takeSubscribeIntent();
+};
+
 /**
  * 로그인하지 않은 채 결제창에서 돌아왔을 때: 받은 결과(authKey 포함)를 메모리에서 바로 버린다.
  * 같은 페이지 수명에서 나중에(다른 계정으로) 로그인해 확정이 나가지 않게 — 확정은 복귀 시점의 로그인 사용자에게만 한다.
- * 버린 결과가 결제 성공이면 true (로그인 화면에서 "로그인 후 다시 구독" 안내).
+ * 버린 결과가 결제 성공이면 true (로그인 창에서 "로그인 후 다시 구독" 안내).
  */
 export const discardPendingBillingCallback = (): boolean => {
   const callback = takePendingBillingCallback();

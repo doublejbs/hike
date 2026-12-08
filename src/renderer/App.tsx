@@ -1,35 +1,35 @@
 import { lazy, Suspense } from 'react';
-import { AccountStatus } from './model/AccountStatus';
 import { AccountSplashView } from './ui/account/AccountSplashView';
-import { LoginView } from './ui/account/LoginView';
+import { LoginDialogView } from './ui/account/LoginDialogView';
 import { SetupGuideView } from './ui/account/SetupGuideView';
 import { useAccountGateState } from './ui/account/useAccountGateState';
 
-// 지도(MapLibre·three.js)를 포함한 본 화면은 로그인한 뒤에만 불러온다
+// 지도(MapLibre·three.js)를 포함한 본 화면은 세션 확인이 끝난 뒤 불러온다
 const AppShellView = lazy(async () => ({ default: (await import('./ui/shell/AppShellView')).AppShellView }));
 
 /**
- * 앱 게이트: 서버 설정 오류 → 설정 안내, 세션 확인 중 → 대기 화면, 세션 없음 → 로그인 화면, 로그인됨 → 본 화면.
- * 로그인 전에는 본 화면(지도·데이터 요청)을 마운트하지 않는다. 계정이 바뀌면 본 화면을 새로 마운트한다.
+ * 앱 게이트 (F12-A): 서버 설정 오류 → 설정 안내, 세션 확인 중 → 대기 화면, 그 밖(비로그인·로그인 중·로그인됨) → 본 화면.
+ * 로그인은 본 화면 위 로그인 창에서 한다. 로그아웃·계정 전환이면 본 화면을 새로 마운트하고, 비로그인 → 로그인은 유지한다.
  */
 export const App = () => {
-  const { status, userId, configResult } = useAccountGateState();
+  const { isChecking, shellKey, isShellInert, configResult } = useAccountGateState();
 
   if (!configResult.ok) {
     return <SetupGuideView issues={configResult.issues} />;
   }
 
-  if (status === AccountStatus.CHECKING) {
+  if (isChecking) {
     return <AccountSplashView message="로그인 상태를 확인하는 중입니다" />;
   }
 
-  if (status === AccountStatus.SIGNED_IN && userId !== null) {
-    return (
-      <Suspense fallback={<AccountSplashView message="화면을 준비하는 중입니다" />}>
-        <AppShellView key={userId} />
-      </Suspense>
-    );
-  }
-
-  return <LoginView />;
+  return (
+    <>
+      <div className="shell-host" inert={isShellInert}>
+        <Suspense fallback={<AccountSplashView message="화면을 준비하는 중입니다" />}>
+          <AppShellView key={shellKey} />
+        </Suspense>
+      </div>
+      <LoginDialogView />
+    </>
+  );
 };

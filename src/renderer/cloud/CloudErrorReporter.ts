@@ -6,7 +6,7 @@ type AuthExpiredHandler = () => void;
 let authExpiredHandler: AuthExpiredHandler | null = null;
 let hasReportedExpiry = false;
 
-/** 로그인 세션을 열 때 인증 만료 처리(로그아웃 → 로그인 화면)를 등록한다. null이면 해제 */
+/** 로그인 세션을 열 때 인증 만료 처리(로그아웃 → 안내와 함께 로그인 창)를 등록한다. null이면 해제 */
 export const registerAuthExpiredHandler = (handler: AuthExpiredHandler | null): void => {
   authExpiredHandler = handler;
   hasReportedExpiry = false;

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { App } from '@capacitor/app';
+import { dismissLoginDialog } from '@renderer/cloud/AccountService';
+import { onGuestSignIn } from '@renderer/cloud/GuestSignIn';
 import { refreshPlans } from '@renderer/service/PlanService';
+import { useAccountStore } from '@renderer/state/AccountStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { createHikingDeviceAdapter } from '@mobile/HikingDeviceAdapter';
 import { HikingOverlay } from '@mobile/model/HikingOverlay';
@@ -21,10 +24,10 @@ import { useMobileBackButton } from './useMobileBackButton';
 
 /**
  * 모바일 셸: 선택한 탭과 열어 둔 계획 상세(현재 위치 화면), 상세 위의 시트(로컬 상태 — MobileShellNavigation).
- * 마운트되면(로그인 직후·계정 전환) 데스크탑 셸과 같이 계정의 계획 목록을 불러온다.
+ * 마운트되면(앱 시작·로그아웃·계정 전환) 데스크탑 셸과 같이 계정의 계획 목록을 불러온다 (비로그인 → 로그인 알림에도 다시 불러온다).
  * 이후 앱이 다시 앞으로 오거나(visibilitychange) 계획 탭을 누르면 다시 불러온다 — 마지막으로 불러온 뒤 30초가 지났을 때만.
  * 상세는 목록에서 찾은 최신 계획을 쓴다 — 다시 읽어 바뀌면 셸이 상세를 다시 마운트하고, 목록에서 사라지면 목록으로 돌아간다.
- * Android 뒤로 버튼: 시트 → 닫기, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 14.2).
+ * Android 뒤로 버튼: 로그인 창 → 닫기, 시트 → 닫기, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 14.2).
  * 구독 상태는 로그인 세션을 열 때 AccountController가 읽는다 (데스크탑과 같다).
  */
 export const useMobileShellState = () => {
@@ -35,6 +38,7 @@ export const useMobileShellState = () => {
   // 마지막으로 계획 목록을 불러온 시각 (ms). 아직 불러오지 않았으면 null
   const lastRefreshRef = useRef<number | null>(null);
   const plans = usePlanStore((state) => state.plans);
+  const isLoginDialogOpen = useAccountStore((state) => state.isLoginDialogOpen);
   const selectedPlan =
     selectedPlanId === null ? null : (plans.find((plan) => plan.id === selectedPlanId) ?? null);
 
@@ -55,6 +59,12 @@ export const useMobileShellState = () => {
 
   useEffect(() => {
     refreshPlansIfStale();
+
+    // 비로그인 → 로그인은 셸을 다시 마운트하지 않으므로 그때 계획 목록을 다시 불러온다 (F12-A)
+    return onGuestSignIn(() => {
+      lastRefreshRef.current = Date.now();
+      void refreshPlans();
+    });
   }, []);
 
   useEffect(() => {
@@ -98,10 +108,17 @@ export const useMobileShellState = () => {
 
   const handleBackButton = () => {
     const action = resolveMobileBackAction({
+      isLoginDialogOpen,
       hikingOverlay,
       activeTab,
       hasSelectedPlan: selectedPlan !== null,
     });
+
+    if (action === MobileBackAction.CLOSE_LOGIN_DIALOG) {
+      dismissLoginDialog();
+
+      return;
+    }
 
     if (action === MobileBackAction.CLOSE_HIKING_OVERLAY) {
       handleCloseHikingOverlay();

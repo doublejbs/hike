@@ -21,6 +21,7 @@ import { reportCloudError } from './CloudErrorReporter';
 import { CloudRequestError } from './CloudRequestError';
 import type { CloudSession } from './CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from './CloudSession';
+import { PLUS_LOGIN_REASON } from './LoginReason';
 import { onUserDataReset } from './UserDataReset';
 
 /** 창 포커스로 다시 읽는 최소 간격 (데스크탑: 브라우저에서 결제하고 돌아올 때, ms) */
@@ -149,7 +150,7 @@ const runLoad = async (session: CloudSession): Promise<void> => {
       return;
     }
 
-    // 인증 만료면 로그아웃(로그인 화면)으로 보낸다. 그 밖은 무료로 보고 다시 시도를 보여 준다
+    // 인증 만료면 로그아웃(비로그인 상태 + 로그인 창)으로 보낸다. 그 밖은 무료로 보고 다시 시도를 보여 준다
     reportCloudError(error);
     getStore().setLoadFailed();
     clearRefreshTimer();
@@ -507,8 +508,17 @@ export const startSubscriptionSession = async (): Promise<void> => {
   await loadSubscription();
 };
 
-/** 구독 화면을 연다 (잠긴 기능·계정 메뉴·계획 한도). 지난 안내·오류는 지우고, notice가 있으면 그 맥락 안내와 함께 */
+/**
+ * 구독 화면을 연다 (잠긴 기능·계정 메뉴·계획 한도). 지난 안내·오류는 지우고, notice가 있으면 그 맥락 안내와 함께.
+ * 비로그인이면 구독 화면 대신 Plus 안내와 함께 로그인 창을 연다 (F12-A)
+ */
 export const openSubscriptionDialog = (notice: SubscriptionNotice | null = null): void => {
+  if (!getActiveCloudSession()) {
+    useAccountStore.getState().openLoginDialog(PLUS_LOGIN_REASON);
+
+    return;
+  }
+
   getStore().openDialog(notice);
 };
 
@@ -525,7 +535,7 @@ export const showFreePlanLimit = (): void => {
 export const isFeatureAvailable = (feature: PaidFeature, nowMs: number = Date.now()): boolean =>
   canUseFeature(selectCurrentEntitlement(getStore(), nowMs), feature);
 
-/** 기능을 시작하기 직전의 검사. 쓸 수 없으면 구독 화면을 열고 false */
+/** 기능을 시작하기 직전의 검사. 쓸 수 없으면 구독 화면(비로그인이면 로그인 창)을 열고 false */
 export const ensureFeatureAvailable = (feature: PaidFeature): boolean => {
   if (isFeatureAvailable(feature)) {
     return true;

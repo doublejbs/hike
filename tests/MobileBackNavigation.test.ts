@@ -6,12 +6,25 @@ import { resolveMobileBackAction } from '@mobile/util/MobileBackNavigation';
 import type { MobileBackContext } from '@mobile/util/MobileBackNavigation';
 
 const BASE: MobileBackContext = {
+  isLoginDialogOpen: false,
   hikingOverlay: HikingOverlay.NONE,
   activeTab: MobileTab.PLANS,
   hasSelectedPlan: false,
 };
 
 describe('resolveMobileBackAction (Android 뒤로 버튼, docs/MobileSpec.md 14.2)', () => {
+  it('로그인 창이 열려 있으면 탭·상세·시트보다 먼저 로그인 창을 닫는다', () => {
+    expect(resolveMobileBackAction({ ...BASE, isLoginDialogOpen: true })).toBe(MobileBackAction.CLOSE_LOGIN_DIALOG);
+    expect(
+      resolveMobileBackAction({
+        isLoginDialogOpen: true,
+        activeTab: MobileTab.SETTINGS,
+        hasSelectedPlan: true,
+        hikingOverlay: HikingOverlay.THRESHOLD_SHEET,
+      }),
+    ).toBe(MobileBackAction.CLOSE_LOGIN_DIALOG);
+  });
+
   it('계획 상세에서 이탈 기준 시트가 열려 있으면 시트를 닫는다', () => {
     expect(
       resolveMobileBackAction({

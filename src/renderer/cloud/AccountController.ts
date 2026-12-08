@@ -9,11 +9,13 @@ import { useAccountStore } from '@renderer/state/AccountStore';
 import type { AuthPort } from './AuthPort';
 import type { AuthService } from './AuthService';
 import type { BillingGateway } from './BillingGateway';
-import { discardPendingBillingCallback } from './BillingReturn';
+import { discardPendingBillingCallback, hasSubscribeIntent } from './BillingReturn';
 import { registerAuthExpiredHandler } from './CloudErrorReporter';
 import type { CloudGateway } from './CloudGateway';
 import { createCloudSession, getActiveCloudSession, setActiveCloudSession } from './CloudSession';
 import { loadFavorites } from './FavoriteService';
+import { notifyGuestSignIn } from './GuestSignIn';
+import { PLUS_LOGIN_REASON } from './LoginReason';
 import { loadRecent } from './RecentService';
 import type { SettingsSync } from './SettingsSync';
 import { createSettingsSync } from './SettingsSync';
@@ -39,7 +41,7 @@ export interface AccountController {
   start: () => Promise<void>;
   signIn: (provider: AuthProvider) => Promise<void>;
   cancelSignIn: () => void;
-  /** 세션을 지우고 사용자 데이터를 초기화한 뒤 로그인 화면으로. message는 로그인 화면 안내 */
+  /** 세션을 지우고 사용자 데이터를 초기화한 뒤 비로그인 상태로. message가 있으면 그 안내와 함께 로그인 창을 연다 */
   signOut: (message?: string | null) => Promise<void>;
 }
 
@@ -48,6 +50,8 @@ export interface AccountController {
  * - 로그인되면 계정별 저장소 세션을 열고 설정 동기화·즐겨찾기·최근 본 산·구독 상태를 불러온다
  *   (결제창에서 돌아온 결과가 있으면 구독 확정까지).
  * - 로그아웃·다른 탭 로그아웃·토큰 만료·계정 전환이면 동기화를 멈추고 사용자 데이터를 모두 비운다.
+ *   명시적 로그아웃 외에는 안내 문구와 함께 로그인 창을 연다 (F12-A).
+ * - 비로그인 → 로그인은 본 화면을 다시 마운트하지 않으므로 계획 목록 다시 불러오기 등을 알린다 (notifyGuestSignIn).
  */
 export const createAccountController = ({
   authService,
@@ -92,6 +96,10 @@ export const createAccountController = ({
       return;
     }
 
+    // 본 화면이 이미 비로그인 상태로 떠 있었는지 — 첫 세션 확인이 끝났으면 본 화면이 떠 있다
+    // (첫 확인 전이면 본 화면이 아직 없어 마운트가 불러온다. 시작 실패 뒤 다시 시작해 세션을 복원한 경우도 알린다)
+    const isGuestSignIn = !getActiveCloudSession() && useAccountStore.getState().hasCheckedSession;
+
     closeSession();
 
     const session = createCloudSession(user.id, gateway, { billing });
@@ -106,6 +114,10 @@ export const createAccountController = ({
     void loadFavorites();
     void loadRecent();
     void startSubscriptionSession();
+
+    if (isGuestSignIn) {
+      notifyGuestSignIn();
+    }
   };
 
   /**
@@ -153,10 +165,18 @@ export const createAccountController = ({
       // 확정은 복귀 시점의 로그인 사용자에게만 한다 — 나중에 다른 계정으로 로그인해 확정이 나가지 않게 바로 버린다
       const hasDroppedBilling = discardPendingBillingCallback();
 
-      if (!getActiveCloudSession()) {
-        useAccountStore
-          .getState()
-          .setSignedOut(errorMessage ?? (hasDroppedBilling ? BILLING_RETURN_SIGNED_OUT_MESSAGE : null));
+      if (getActiveCloudSession()) {
+        return;
+      }
+
+      const message = errorMessage ?? (hasDroppedBilling ? BILLING_RETURN_SIGNED_OUT_MESSAGE : null);
+
+      // 안내 문구가 있으면 그 문구와 함께 로그인 창을 연다
+      useAccountStore.getState().setSignedOut(message);
+
+      // `?subscribe=1`로 들어왔으면 Plus 안내와 함께 로그인 창을 연다. 표지는 남겨 로그인 뒤 구독 화면을 연다
+      if (message === null && hasSubscribeIntent()) {
+        useAccountStore.getState().openLoginDialog(PLUS_LOGIN_REASON);
       }
     } catch (error) {
       unsubscribe();
