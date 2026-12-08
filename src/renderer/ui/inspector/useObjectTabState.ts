@@ -6,6 +6,7 @@ import { ToastLevel } from '@renderer/model/ToastLevel';
 import { flyToPoint } from '@renderer/map/CameraMoves';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useFavoriteStore } from '@renderer/state/FavoriteStore';
+import { useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
@@ -29,6 +30,12 @@ export const useObjectTabState = () => {
   const photosState = usePhotoStore((state) => state.photosState);
   const favorites = useFavoriteStore((state) => state.favorites);
   const pendingFavoriteIds = useFavoriteStore((state) => state.pendingIds);
+  // 현장 제보(F22)를 골랐으면 제보 전용 화면을 보여 준다 (지도 이동으로 목록에서 빠지면 null)
+  const fieldReport = useFieldReportStore((state) =>
+    selected?.type === ObjectType.FIELD_REPORT
+      ? (state.reports.find((report) => report.id === selected.id) ?? null)
+      : null,
+  );
 
   const description = useMemo(() => {
     // 선택이 없으면 현재 산을 보여준다
@@ -98,6 +105,7 @@ export const useObjectTabState = () => {
   };
 
   return {
+    fieldReport,
     description,
     favoriteMountain,
     isFavorite,

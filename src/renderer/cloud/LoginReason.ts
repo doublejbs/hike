@@ -2,3 +2,4 @@
 export const PLAN_LOGIN_REASON = '계획을 저장하려면 로그인해 주세요.';
 export const FAVORITE_LOGIN_REASON = '즐겨찾기는 로그인한 뒤 쓸 수 있습니다.';
 export const PLUS_LOGIN_REASON = 'Plus 기능은 로그인한 뒤 이용할 수 있습니다.';
+export const FIELD_REPORT_LOGIN_REASON = '제보하려면 로그인해 주세요.';

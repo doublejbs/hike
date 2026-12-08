@@ -12,4 +12,6 @@ export enum ObjectType {
   PARKING = 'parking',
   INFORMATION = 'information',
   PHOTO = 'photo',
+  /** 등산로 현장 제보 (F22) */
+  FIELD_REPORT = 'field-report',
 }

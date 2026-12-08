@@ -45,4 +45,11 @@ export const createSupabaseGateway = (client: SupabaseClient): CloudGateway => (
         .in(column, [...values]),
     );
   },
+  insertRow: async (table, row, returning) => {
+    const data = await runQuery(client.from(table).insert(row).select(returning.join(',')));
+    const first: unknown = Array.isArray(data) ? data[0] : data;
+
+    return isRecord(first) ? first : null;
+  },
+  callRpc: async (name, args) => runQuery(client.rpc(name, args)),
 });

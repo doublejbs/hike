@@ -4,6 +4,7 @@ import { LayerId } from '@renderer/model/LayerId';
 import { useLayerStore } from '@renderer/state/LayerStore';
 import { resolveBaseMapVisibility } from '@renderer/util/BaseMapVisibility';
 import { PLACE_LABEL_LAYER_IDS, STANDARD_MAP_LAYER_IDS } from './BaseMapLayers';
+import { FIELD_REPORT_LAYER_IDS } from './FieldReportLayers';
 import { MapLayerId } from './MapLayerId';
 import { MapSourceId } from './MapSourceId';
 import { SKY_OFF, SKY_ON } from './MapStyle';
@@ -24,6 +25,7 @@ export const LAYER_GROUPS: ReadonlyArray<readonly [LayerId, readonly MapLayerId[
   ],
   [LayerId.POIS, [MapLayerId.POI_SYMBOL]],
   [LayerId.PHOTOS, [MapLayerId.PHOTO_CLUSTER, MapLayerId.PHOTO_CLUSTER_COUNT, MapLayerId.PHOTO_SYMBOL]],
+  [LayerId.FIELD_REPORTS, FIELD_REPORT_LAYER_IDS],
 ];
 
 const setLayersVisible = (map: MaplibreMap, mapLayers: readonly MapLayerId[], isVisible: boolean): void => {

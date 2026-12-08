@@ -9,6 +9,8 @@ export enum MapSourceId {
   EAST_WEST_TRAIL = 'east-west-trail',
   POIS = 'pois',
   PHOTOS = 'photos',
+  /** 등산로 현장 제보 (F22, 클러스터) */
+  FIELD_REPORTS = 'field-reports',
   ROUTE = 'route',
   SELECTION = 'selection',
   TREES = 'trees',

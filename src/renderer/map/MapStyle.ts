@@ -12,6 +12,7 @@ import { TreePart } from '@renderer/model/TreePart';
 import { TRUNK_COLOR } from '@renderer/util/TreeAppearance';
 import { createBaseMapSource, createPlaceLabelLayers, createStandardMapLayers } from './BaseMapLayers';
 import { createEmptyCollection } from './FeatureBuilders';
+import { createFieldReportLayers, createFieldReportSource } from './FieldReportLayers';
 import { MapLayerId } from './MapLayerId';
 import { MapSourceId } from './MapSourceId';
 import { PHOTO_IMAGE_ID } from './PoiImages';
@@ -173,6 +174,7 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
       clusterMaxZoom: PHOTO_CLUSTER_MAX_ZOOM,
       clusterRadius: PHOTO_CLUSTER_RADIUS,
     },
+    [MapSourceId.FIELD_REPORTS]: createFieldReportSource(),
     [MapSourceId.ROUTE]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.SELECTION]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.TREES]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
@@ -446,5 +448,7 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
         'icon-padding': 0,
       },
     },
+    // 현장 제보 (F22): 맨 위 — 위험 안내가 사진·시설에 가리지 않게
+    ...createFieldReportLayers(LABEL_FONT),
   ],
 });

@@ -4,6 +4,7 @@ import { dismissLoginDialog } from '@renderer/cloud/AccountService';
 import { onGuestSignIn } from '@renderer/cloud/GuestSignIn';
 import { refreshPlans } from '@renderer/service/PlanService';
 import { useAccountStore } from '@renderer/state/AccountStore';
+import { hasOpenFieldReportLayer, useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { createHikingDeviceAdapter } from '@mobile/HikingDeviceAdapter';
 import { HikingOverlay } from '@mobile/model/HikingOverlay';
@@ -27,7 +28,7 @@ import { useMobileBackButton } from './useMobileBackButton';
  * 마운트되면(앱 시작·로그아웃·계정 전환) 데스크탑 셸과 같이 계정의 계획 목록을 불러온다 (비로그인 → 로그인 알림에도 다시 불러온다).
  * 이후 앱이 다시 앞으로 오거나(visibilitychange) 계획 탭을 누르면 다시 불러온다 — 마지막으로 불러온 뒤 30초가 지났을 때만.
  * 상세는 목록에서 찾은 최신 계획을 쓴다 — 다시 읽어 바뀌면 셸이 상세를 다시 마운트하고, 목록에서 사라지면 목록으로 돌아간다.
- * Android 뒤로 버튼: 로그인 창 → 닫기, 시트 → 닫기, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 14.2).
+ * Android 뒤로 버튼: 로그인 창 → 닫기, 현장 제보 창(십자선·작성·제보 시트) → 닫기, 시트 → 닫기, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 14.2).
  * 구독 상태는 로그인 세션을 열 때 AccountController가 읽는다 (데스크탑과 같다).
  */
 export const useMobileShellState = () => {
@@ -39,6 +40,7 @@ export const useMobileShellState = () => {
   const lastRefreshRef = useRef<number | null>(null);
   const plans = usePlanStore((state) => state.plans);
   const isLoginDialogOpen = useAccountStore((state) => state.isLoginDialogOpen);
+  const isFieldReportOpen = useFieldReportStore(hasOpenFieldReportLayer);
   const selectedPlan =
     selectedPlanId === null ? null : (plans.find((plan) => plan.id === selectedPlanId) ?? null);
 
@@ -110,12 +112,19 @@ export const useMobileShellState = () => {
     const action = resolveMobileBackAction({
       isLoginDialogOpen,
       hikingOverlay,
+      isFieldReportOpen,
       activeTab,
       hasSelectedPlan: selectedPlan !== null,
     });
 
     if (action === MobileBackAction.CLOSE_LOGIN_DIALOG) {
       dismissLoginDialog();
+
+      return;
+    }
+
+    if (action === MobileBackAction.CLOSE_FIELD_REPORT) {
+      useFieldReportStore.getState().closeTopLayer();
 
       return;
     }

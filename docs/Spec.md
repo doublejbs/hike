@@ -775,6 +775,64 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 
 **범위 밖**: 다국어, 설치 파일 다운로드(데스크탑 설치 파일 배포 위치가 정해지면 추가), 동영상 히어로.
 
+### F22. 등산로 현장 제보 (2026-12-08)
+
+등산로에서 본 상황(통제·위험·길 훼손·시설 고장 등)을 지도 위 위치에 남기고, 다른 사용자도 지도에서 본다. 데스크탑·웹·모바일 모두에서 제보하고 볼 수 있다.
+
+**제보 내용**
+
+- 종류(`FieldReportKind` enum, 하나 선택): `CLOSURE` 통제·출입 금지, `HAZARD` 위험(낙석·결빙·붕괴·급류 등), `TRAIL_DAMAGE` 길 훼손·유실, `FACILITY` 시설 고장(데크·로프·이정표·화장실 등), `WILDLIFE` 야생동물 출몰, `OTHER` 기타.
+- 위치: 위도·경도(필수, 한국 범위 밖도 허용하되 유효 좌표만), 그 지점의 DEM 고도(선택, 앱이 샘플링해 넣는다).
+- 메모: 1–300자(앞뒤 공백 제거 후, 제어문자 불가). 필수.
+- 작성 시각(서버 `now()`), 만료 시각: 작성 후 30일(`FIELD_REPORT_TTL_DAYS`). 만료된 제보는 목록·지도에서 보이지 않는다(서버 조회 조건).
+- 사진은 이번 범위 밖(공개 사진의 개인정보·검수 문제 — 나중에 Storage와 함께).
+
+**권한·공개**
+
+- 보기: 누구나(비로그인 포함). 조회 결과에는 작성자 식별 정보(`user_id`·이메일·이름)를 넣지 않고, 로그인한 경우 내 제보인지(`is_mine`)만 알려 준다.
+- 제보하기: 로그인 필요 — 비로그인이면 로그인 창(F12-A)을 "제보하려면 로그인해 주세요."로 연다. 구독(Plus)과 무관하게 무료.
+- 삭제: 작성자 본인만. 수정은 없다(지우고 다시 쓴다).
+- 남용 방지(서버에서 강제): 계정당 24시간에 20건까지(insert 트리거), 메모 길이·좌표 범위 check 제약. 운영자는 SQL Editor에서 행을 지운다(검수 UI는 범위 밖).
+
+**서버 (`supabase/migrations/0004_FieldReports.sql`, 멱등)**
+
+- 테이블 `public.field_reports`: `id uuid pk default gen_random_uuid()`, `user_id uuid not null default auth.uid() references auth.users on delete cascade`, `kind text not null check (kind in (...))`, `lat double precision check (-90..90)`, `lng double precision check (-180..180)`, `elevation_m double precision null check (유한·−500..9000)`, `note text not null check (char_length(note) between 1 and 300 and note = btrim(note, E' \n\t\r'))` — 앞뒤 공백·줄바꿈·탭·CR이 붙은 값과 공백만 있는 값은 거부(클라이언트는 trim한 값을 보낸다), `created_at timestamptz not null default now()`, `expires_at timestamptz not null default now() + interval '30 days'`. 인덱스: `(lat, lng)`, `(expires_at)`, `(user_id, created_at)`.
+- RLS: `authenticated`는 본인 행만 insert(`user_id = auth.uid()`)·delete. select 정책은 본인 행만(직접 조회는 막는다) — 공개 조회는 아래 함수로만.
+- `created_at`·`expires_at`은 BEFORE INSERT 트리거가 서버 시각으로 덮어쓴다(클라이언트 값 무시).
+- 개수 제한 트리거: 같은 `user_id`의 최근 24시간 행이 20개 이상이면 거부(오류 메시지로 분류 가능하게 고정 문구/코드). 계정 단위 advisory 잠금으로 동시 insert를 직렬화한다(READ COMMITTED 격리 수준 전제). 알려진 한계: 남아 있는 행만 세므로, 지우고 다시 올리면 24시간에 20건 넘게 올릴 수 있다(동시에 남는 제보는 20건 이하) — 의도적으로 그대로 둔다.
+- 조회 함수 `public.ridgeline_list_field_reports(min_lat, min_lng, max_lat, max_lng)`: security definer, `search_path = ''`, `anon`·`authenticated`에 execute. 만료되지 않은 행 중 경계 상자 안의 것을 최신순 최대 500개, 열은 `id, kind, lat, lng, elevation_m, note, created_at, expires_at, is_mine(= user_id = auth.uid())`. 경계 상자가 비정상(최소>최대, 범위 밖, 한 변 5° 초과 — 클라이언트 격자 값의 부동소수 오차를 위해 5.000000001까지 허용)이면 빈 결과.
+- `docs/ServerSetup.md`에 적용 절차·제보 지우기 SQL을 적는다.
+
+**클라이언트 공통 (`src/shared`·`src/renderer`)**
+
+- 순수 로직(`src/shared/report/` 등): `FieldReportKind` enum과 한글 라벨·아이콘 색, 입력 검증(`validateFieldReportDraft` — 메모 정규화·길이, 좌표), 서버 행 디코드(형식이 깨진 행은 버림), 경과 시간 표시("3시간 전", "2일 전"), 조회 경계 상자 계산(지도 화면 경계를 0.05° 격자 단위로 바깥쪽으로 넓히고 — 조금 움직여도 같은 상자 — 한 변이 5°를 넘으면 화면 가운데 기준 5°로 자르기).
+- 저장소: `CloudGateway`에 `callRpc`(rpc)·`insertRow`(insert 후 returning 행)를 더하고 `FieldReportRepository`(조회 rpc·insert·delete). insert 응답은 본인 행 select 정책으로 돌려받는다. 조회는 세션이 없어도 되므로 anon 클라이언트로도 부른다(Supabase 설정이 없으면 기능 전체를 숨긴다).
+- 상태: `FieldReportStore`(목록, 불러오기 상태, 선택한 제보, 작성 중 초안/모드).
+- 불러오기: 지도 이동이 멈춘 뒤(moveend) 0.8초 디바운스로 현재 경계 상자를 조회한다. 같은 상자 재조회는 30초 안에는 건너뛴다. 줌 9 미만이면 조회하지 않고 목록을 비운다. 늦게 온 응답은 버린다 — 제보·삭제가 끝나면 그 전에 보낸 조회 응답도 버리고(쓰기 전 목록으로 덮지 않게) 같은 화면을 다시 조회한다. 조회 실패 안내는 연속 실패 중 처음 한 번만, 조회에 성공하면 다시 알린다.
+- 오류는 기존 `CloudRequestError` 분류를 쓴다(인증 만료 → 로그아웃 처리, 한도 초과 → "하루 제보 한도(20건)를 넘었습니다. 내일 다시 시도해 주세요.", 네트워크 → 기존 문구).
+
+**지도 표시 (데스크탑·웹·모바일 공용)**
+
+- 레이어 `LayerId.FIELD_REPORTS`("현장 제보", 기본 켬, 레이어 패널 토글 — 설정 저장 규칙은 기존 레이어와 같다. 모바일은 레이어 패널이 없어 늘 켠다). 종류별 색 원형 마커 + 종류 아이콘 글자, 지면에 붙여 그린다(3D 지형 위). 같은 지점 근처는 클러스터.
+- 마커를 누르면 팝업/시트: 종류, 메모, "N시간 전 제보", 만료까지 남은 날, 내 제보면 "삭제"(확인 후). 데스크탑·웹은 인스펙터 객체 탭(`ObjectType.FIELD_REPORT`)에 같은 정보를 보여 준다.
+
+**제보하기**
+
+- 데스크탑·웹: 지도 툴바의 "제보" 버튼 → 제보 모드(지도 우클릭 메뉴는 앱에 우클릭 메뉴 틀이 없어 이번 범위 밖): 커서가 십자, 지도를 한 번 클릭해 위치를 정하면 작성 창(모달: 종류 선택 버튼들, 메모 textarea와 글자 수, "제보하기"/"취소"). Esc로 모드·창 취소(입력 칸에서 누른 Esc·다른 요소가 이미 처리한 Esc는 제외). 가상 등산이 시작되면 제보 모드·작성 창을 닫는다(제출 중 제외). 종류 버튼들은 radiogroup(roving tabindex, 화살표·Home·End로 이동), 메모 칸은 글자 수를 `aria-describedby`로 잇는다. 경로 계획 클릭과 겹치지 않게 제보 모드 동안 웨이포인트 추가를 막는다.
+- 모바일(계획 상세 = 현재 위치 화면): 하단에 "제보" 버튼 → 현재 위치(정확도 100 m 이내, 2분 안의 최근 위치)가 있으면 그 위치로, 없으면 지도 가운데 십자선 위치로 작성 시트(종류·메모). 시트에서 "지도에서 위치 고르기"로 십자선 모드로 바꿀 수 있다. 오프라인이면(`navigator.onLine` — 데스크탑·웹도 같다) "연결되면 다시 시도해 주세요." 안내(대기열 저장은 범위 밖).
+- 성공하면 지금 화면의 조회 상자 안일 때 목록에 바로 넣고(밖이면 다음 조회에서 받는다) 토스트 "제보했습니다. 30일 동안 표시됩니다." 데스크탑·웹은 레이어가 꺼져 있었으면 켠다(모바일은 늘 켜져 있어 레이어 설정을 건드리지 않는다). 실패하면 초안을 유지한다.
+- 연속 제출 방지: 제출 중 버튼 잠금.
+
+**테스트**
+
+- 순수 로직: 종류 enum·라벨, 초안 검증(경계값 0·1·300·301자, 공백만, 제어문자, 좌표 범위·NaN), 행 디코드(깨진 행 버림, 모르는 kind 버림), 경과 시간 표시, 경계 상자 계산(5° 자르기, 줌 9 미만).
+- 저장소: rpc 인자·insert 본문(user_id·시각을 보내지 않음)·delete, 오류 분류(한도 초과 문구).
+- 서비스·스토어: 디바운스·같은 상자 건너뛰기·늦은 응답 버림, 비로그인 제보 → 로그인 창, 성공 시 목록 추가, 삭제 후 제거, 로그아웃 시 `is_mine` 제거(다시 조회).
+- 모바일: 위치 선택 규칙(정확도·없음 → 지도 가운데).
+- 마이그레이션 SQL 정적 검사(기존 마이그레이션 테스트 방식이 있으면 따른다): RLS 켬, anon에 테이블 권한 없음, 함수 security definer + search_path.
+
+**범위 밖**: 사진, 제보 수정, "아직 그래요/해결됨" 확인 투표, 부적절 신고·검수 UI, 푸시 알림, 오프라인 대기열.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -820,6 +878,9 @@ src/
     validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`<사이트>/?subscribe=1`) 주소 조립·검증 (F13·F14), 기준 주소 검증(resolvePublicSiteBase)
     web/DevRedirectPath.ts             # dev·preview 서버의 `/app`·`/app/…` → `/`·`/…`, `/about` → `/about/` 넘기기 판정 (배포와 같은 최종 목적지 — F21)
     web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 HTML(앱·소개 페이지) 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
+    report/                   # 등산로 현장 제보 순수 로직 (F22): FieldReportKind(enum)·FieldReportKindMeta(라벨·색·글자), FieldReport(타입),
+                              #   FieldReportRules(검증·정규화·상수), FieldReportCodec(행 디코드·insert 본문), FieldReportTime(경과·만료 문구),
+                              #   FieldReportBounds(조회 경계 상자), FieldReportMessage(문구), FieldReportDraftError(enum)
     billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
                               #   Subscription, PlanIntervalGuard, BillingPricing, Entitlement(판정·새 구독/해지/재개 조건),
                               #   BillingCallback, CustomerKeyRule, TossClientKey,
@@ -845,6 +906,7 @@ src/
                               #   구독 (F14): SubscriptionRepository(구독 행 읽기), BillingGateway(Edge Function 포트)·SupabaseBillingGateway
                               #   (웹만 주입 — 데스크탑은 읽기 전용이라 결제 함수를 만들지 않는다), BillingFunction,
                               #   BillingReturn(결제 복귀·subscribe 표지 수집, 로그아웃 상태 복귀는 즉시 폐기), SubscriptionService
+                              #   현장 제보 (F22): FieldReportRepository(조회 rpc·insert·delete), CloudRpc(rpc 이름 enum)
                               #   베타 개방 (F14-B): BetaAccessRepository(app_settings.beta_open 읽기 — 실패·행 없음은 false, 인증 만료는 reject)
     service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등,
                               #   FlythroughLauncher(가상 등산 시작 — 구독 확인), PlanLimitMessage(한도 문구 템플릿),
@@ -852,9 +914,11 @@ src/
                               #   동서트레일 (F19): EastWestTrailLoader(JSON 지연 로드·형식 검사), EastWestTrailPlan(구간 → 임시 산·경로),
                               #   PlanService.openEastWestTrailSection(구간을 고정 경로로 열기)
                               #   MapSearchService(지도 위 지명 검색·선택·지우기, F1-B)
+                              #   FieldReportService(현장 제보 불러오기 디바운스·제보·삭제 — createFieldReportService로 만들고 앱 인스턴스 fieldReportService, F22)
     state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore,
                               #   동서트레일: EastWestTrailStore — 구간·불러오기 상태, 지도 위 지명 검색: MapSearchStore — F1-B)
     map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러 (useEastWestTrailLayerSync — 동서트레일 소스 반영·지연 로드, F19)
+                              #   FieldReportLayers(현장 제보 소스·레이어·피처)·useFieldReportLayerSync(목록 반영·moveend 조회 — 모바일 공용)·ClusterZoom(클러스터 확대, F22)
                               #   CameraMoves.moveCameraToPlace·usePlaceMarker(지명 검색 위치 이동·임시 표시, F1-B)
     ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
                               #   billing/ (F14): SubscriptionView(구독 대화상자 조립)·SubscriptionStatusView·SubscriptionPlanPickerView·
@@ -865,6 +929,8 @@ src/
                               #   explore/ 동서트레일 (F19): EastWestTrailSectionsView(불러오는 중·실패·목록), EastWestTrailRowView,
                               #   useEastWestTrailSectionsState(섹션을 처음 열 때 지연 로드)
                               #   map/ 지명 검색 (F1-B): MapPlaceSearchView(검색창)·MapPlaceResultsView(결과 드롭다운)·useMapPlaceSearchState
+                              #   report/ 현장 제보 (F22): FieldReportToolbarView(제보 버튼·모드 안내)·FieldReportComposeDialogView(작성 모달)·
+                              #   FieldReportObjectView(인스펙터)·FieldReportKindPickerView·FieldReportKindBadgeView, use*State(작성·상세·툴바·모달 — 모바일 시트와 공용)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
                               #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
@@ -897,7 +963,7 @@ src/
 vite.mobile.config.ts         # 모바일 빌드 (root src/mobile → dist-mobile/, 모바일 CSP meta)
 capacitor.config.ts           # Capacitor 설정 (appId·appName·webDir)
 ios/, android/                # Capacitor 네이티브 프로젝트 (빌드 산출물은 각 .gitignore로 제외)
-supabase/                     # 서버 (F14): migrations/(0001_Init·0002_Subscription·0003_BetaAccess), functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
+supabase/                     # 서버 (F14): migrations/(0001_Init·0002_Subscription·0003_BetaAccess·0004_FieldReports), functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘, RenderOgImage.mjs — 공유 미리보기 이미지·웹 아이콘 F20)
   trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,
                               #   TrailTilesVitePlugin.ts(웹 dev 서빙·build 복사), CheckTrailTiles.ts·TrailTileDirectoryCheck.ts(배포 전 타일 폴더 검사)

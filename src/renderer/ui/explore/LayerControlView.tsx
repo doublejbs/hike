@@ -1,6 +1,7 @@
 import type { ChangeEvent } from 'react';
 import { BaseMapId } from '@renderer/model/BaseMapId';
 import { LayerId } from '@renderer/model/LayerId';
+import { isFieldReportEnabled } from '@renderer/service/FieldReportService';
 import { MAX_EXAGGERATION, MIN_EXAGGERATION, useLayerStore } from '@renderer/state/LayerStore';
 import { BaseMapSwitchView } from './BaseMapSwitchView';
 import { SceneLayerControlView } from './SceneLayerControlView';
@@ -26,8 +27,14 @@ const LAYER_ROWS: LayerRow[] = [
   { id: LayerId.EAST_WEST_TRAIL, label: '동서트레일', source: '산림청 숲나들e' },
   { id: LayerId.POIS, label: '봉우리·시설', source: 'OSM · 산림청' },
   { id: LayerId.PHOTOS, label: '현장 사진', source: 'Wikimedia Commons' },
+  { id: LayerId.FIELD_REPORTS, label: '현장 제보', source: '사용자 제보' },
   { id: LayerId.SKY, label: '하늘·안개', source: 'Atmosphere' },
 ];
+
+/** 서버 설정이 없으면 현장 제보 행을 숨긴다 (F22) */
+const VISIBLE_LAYER_ROWS = isFieldReportEnabled()
+  ? LAYER_ROWS
+  : LAYER_ROWS.filter((row) => row.id !== LayerId.FIELD_REPORTS);
 
 export const LayerControlView = () => {
   const visibility = useLayerStore((state) => state.visibility);
@@ -47,7 +54,7 @@ export const LayerControlView = () => {
     <div className="layer-control">
       <BaseMapSwitchView />
       <ul className="list">
-        {LAYER_ROWS.map((row) => (
+        {VISIBLE_LAYER_ROWS.map((row) => (
           <li key={row.id}>
             <button
               type="button"

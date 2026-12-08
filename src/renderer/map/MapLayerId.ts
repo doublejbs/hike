@@ -56,4 +56,9 @@ export enum MapLayerId {
   PHOTO_CLUSTER = 'photo-cluster',
   PHOTO_CLUSTER_COUNT = 'photo-cluster-count',
   PHOTO_SYMBOL = 'photo-symbol',
+  /** 현장 제보 (F22): 사진 위 — 클러스터 원·개수, 종류별 색 원·아이콘 글자 */
+  FIELD_REPORT_CLUSTER = 'field-report-cluster',
+  FIELD_REPORT_CLUSTER_COUNT = 'field-report-cluster-count',
+  FIELD_REPORT_CIRCLE = 'field-report-circle',
+  FIELD_REPORT_GLYPH = 'field-report-glyph',
 }

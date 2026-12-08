@@ -3,6 +3,7 @@ import type { GeoJSONSource, Map as MaplibreMap } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { useExploreStore } from '@renderer/state/ExploreStore';
+import { useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
@@ -16,6 +17,7 @@ export const useSelectionHighlight = (map: MaplibreMap | null): void => {
   const mountain = useExploreStore((state) => state.mountain);
   const waypoints = useRouteStore((state) => state.waypoints);
   const photos = usePhotoStore((state) => state.photos);
+  const reports = useFieldReportStore((state) => state.reports);
 
   useEffect(() => {
     if (!map) {
@@ -38,6 +40,10 @@ export const useSelectionHighlight = (map: MaplibreMap | null): void => {
       const photo = photos.find((candidate) => candidate.id === selected.id);
 
       collection = photo ? { type: 'FeatureCollection', features: [buildPointFeature(photo.point)] } : collection;
+    } else if (selected?.type === ObjectType.FIELD_REPORT) {
+      const report = reports.find((candidate) => candidate.id === selected.id);
+
+      collection = report ? { type: 'FeatureCollection', features: [buildPointFeature(report.point)] } : collection;
     } else if (selected && selected.type !== ObjectType.ROUTE) {
       const poi = network?.pois.find((candidate) => candidate.id === selected.id);
 
@@ -45,5 +51,5 @@ export const useSelectionHighlight = (map: MaplibreMap | null): void => {
     }
 
     map.getSource<GeoJSONSource>(MapSourceId.SELECTION)?.setData(collection);
-  }, [map, selected, network, mountain, waypoints, photos]);
+  }, [map, selected, network, mountain, waypoints, photos, reports]);
 };

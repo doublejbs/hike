@@ -2,12 +2,9 @@ import { useEffect } from 'react';
 import type { Map as MaplibreMap } from 'maplibre-gl';
 import { FLYTHROUGH_STEP_METERS, useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
+import { isTypingTarget } from '@renderer/util/TypingTarget';
 import { fitToPath } from './CameraMoves';
 import { FlythroughController } from './FlythroughController';
-
-const isTypingTarget = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
 
 /** 가상 등산 활성화 시 컨트롤러를 시작하고, 종료·언마운트 시 RAF와 리스너를 정리한다 */
 export const useFlythroughController = (map: MaplibreMap | null): void => {

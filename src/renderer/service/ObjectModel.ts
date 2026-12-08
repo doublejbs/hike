@@ -518,6 +518,11 @@ export const describeObject = (ref: ObjectRef, context: ObjectContext): ObjectDe
     return photo ? describePhoto(photo, context) : null;
   }
 
+  // 현장 제보(F22)는 인스펙터가 제보 전용 화면(FieldReportObjectView)으로 보여 준다
+  if (ref.type === ObjectType.FIELD_REPORT) {
+    return null;
+  }
+
   const poi = context.network?.pois.find((candidate) => candidate.id === ref.id);
 
   return poi ? describePoi(poi, context) : null;
