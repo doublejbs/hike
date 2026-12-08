@@ -11,6 +11,8 @@ interface ExploreState {
   network: TrailNetwork | null;
   graph: TrailGraph | null;
   networkState: LoadState;
+  /** 화면 영역 등산로 조회 상태 (F24). networkState와 따로 둔다 — 지도 진행 바를 깜빡이지 않게 */
+  viewportTrailState: LoadState;
   weather: WeatherForecast | null;
   weatherState: LoadState;
   query: string;
@@ -19,6 +21,7 @@ interface ExploreState {
   setMountain: (mountain: Mountain | null) => void;
   setNetwork: (network: TrailNetwork | null, graph: TrailGraph | null, state: LoadState) => void;
   setNetworkState: (state: LoadState) => void;
+  setViewportTrailState: (state: LoadState) => void;
   setWeather: (weather: WeatherForecast | null, state: LoadState) => void;
   setQuery: (query: string) => void;
   setSearch: (results: GeocodeResult[], state: LoadState) => void;
@@ -31,6 +34,7 @@ const INITIAL_EXPLORE = {
   network: null,
   graph: null,
   networkState: LoadState.IDLE,
+  viewportTrailState: LoadState.IDLE,
   weather: null,
   weatherState: LoadState.IDLE,
   query: '',
@@ -43,8 +47,21 @@ export const useExploreStore = create<ExploreState>()((set) => ({
   setMountain: (mountain) => set({ mountain }),
   setNetwork: (network, graph, networkState) => set({ network, graph, networkState }),
   setNetworkState: (networkState) => set({ networkState }),
+  setViewportTrailState: (viewportTrailState) => set({ viewportTrailState }),
   setWeather: (weather, weatherState) => set({ weather, weatherState }),
   setQuery: (query) => set({ query }),
   setSearch: (searchResults, searchState) => set({ searchResults, searchState }),
   resetExplore: () => set(INITIAL_EXPLORE),
 }));
+
+type ExploreSnapshot = Pick<ExploreState, 'mountain' | 'graph' | 'networkState' | 'viewportTrailState'>;
+
+/**
+ * 경로 작성 가능 여부: 산을 골랐고 등산로 그래프가 있을 때만 (F24 — 화면 영역 등산로만으로는 경로 작성에 들어가지 않는다)
+ */
+export const selectCanEditRoute = (state: ExploreSnapshot): boolean =>
+  state.mountain !== null && (state.graph?.nodes.size ?? 0) > 0;
+
+/** 상태 바 OSM 표시: 산 영역 조회가 없으면(IDLE) 화면 영역 조회 상태를 보여 준다 (F24) */
+export const selectTrailSourceState = (state: ExploreSnapshot): LoadState =>
+  state.networkState === LoadState.IDLE ? state.viewportTrailState : state.networkState;

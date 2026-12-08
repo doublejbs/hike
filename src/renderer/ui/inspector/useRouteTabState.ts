@@ -5,14 +5,14 @@ import { rateDifficulty } from '@shared/domain/route/DifficultyRater';
 import { planDaylightSafely } from '@shared/domain/sun/DaylightPlanner';
 import { startFlythrough } from '@renderer/service/FlythroughLauncher';
 import { setEditing } from '@renderer/service/RouteService';
-import { useExploreStore } from '@renderer/state/ExploreStore';
+import { selectCanEditRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { fromLocalInputValue, toLocalInputValue } from '@renderer/util/DateInput';
 
 export const useRouteTabState = () => {
   const mountain = useExploreStore((state) => state.mountain);
-  const hasGraph = useExploreStore((state) => (state.graph?.nodes.size ?? 0) > 0);
+  const canEditRoute = useExploreStore(selectCanEditRoute);
   const route = useRouteStore();
   const { isAvailable: canUseFlythrough } = usePaidFeature(PaidFeature.FLYTHROUGH);
   const { isAvailable: canUseWeather } = usePaidFeature(PaidFeature.WEATHER);
@@ -60,7 +60,7 @@ export const useRouteTabState = () => {
 
   return {
     mountain,
-    hasGraph,
+    canEditRoute,
     route,
     difficulty,
     daylight,

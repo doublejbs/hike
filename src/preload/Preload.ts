@@ -3,7 +3,12 @@ import { BillingErrorCode } from '@shared/billing/BillingErrorCode';
 import { BillingRequestError } from '@shared/billing/BillingRequestError';
 import { IpcChannel } from '@shared/ipc/IpcChannel';
 import type { HikeApi } from '@shared/ipc/HikeApi';
-import { buildPrivacyPolicyUrl, buildSubscribePageUrl, buildTermsUrl } from '@shared/validation/PublicSiteUrl';
+import {
+  buildPrivacyPolicyUrl,
+  buildSubscribePageUrl,
+  buildTermsUrl,
+  buildTrailTileBaseUrl,
+} from '@shared/validation/PublicSiteUrl';
 import { contextBridge, ipcRenderer } from 'electron';
 
 /** ipcRenderer.invoke가 붙이는 "Error invoking remote method '...': Error: " 접두사 */
@@ -22,6 +27,8 @@ const invoke = async <T>(channel: IpcChannel, ...args: unknown[]): Promise<T> =>
 
 const api: HikeApi = {
   fetchTrailNetwork: async (bounds) => invoke(IpcChannel.FETCH_TRAIL_NETWORK, bounds),
+  // main(IpcRegistry)과 같은 규칙으로 빌드 시 값에서 판단한다 — IPC가 필요 없다
+  hasTrailTiles: () => buildTrailTileBaseUrl(import.meta.env.VITE_PUBLIC_SITE_URL) !== null,
   fetchWeather: async (point, elevation) => invoke(IpcChannel.FETCH_WEATHER, point, elevation),
   searchPlace: async (query) => invoke(IpcChannel.SEARCH_PLACE, query),
   fetchPhotos: async (bounds) => invoke(IpcChannel.FETCH_PHOTOS, bounds),

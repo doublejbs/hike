@@ -252,6 +252,12 @@ describe('국내 등산로 타일 조회 (F17)', () => {
     expect(calls.map((call) => call.url)).toEqual([OVERPASS_ENDPOINT]);
   });
 
+  it('타일 기준 주소가 있을 때만 hasTrailTiles가 true (F24 화면 영역 조회 여부)', () => {
+    expect(setUp().gateway.hasTrailTiles()).toBe(true);
+    expect(setUp(defaultRespond, null).gateway.hasTrailTiles()).toBe(false);
+    expect(setUp(defaultRespond, '').gateway.hasTrailTiles()).toBe(false);
+  });
+
   it('겹치는 칸이 매니페스트에 하나도 없으면 칸을 요청하지 않고 빈 결과', async () => {
     const { gateway, calls } = setUp();
 

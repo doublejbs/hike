@@ -7,7 +7,7 @@ import type { RoutePlan } from '../model/RoutePlan';
 import { isRecord } from '../util/TypeGuard';
 
 /** 한 변의 최대 크기 (도). 과도한 Overpass 요청을 막는다 */
-const MAX_BOUNDS_SPAN_DEGREES = 0.5;
+export const MAX_BOUNDS_SPAN_DEGREES = 0.5;
 /** 검색어 길이 상한 (GeocodeService도 같은 값으로 자른다) */
 const MAX_QUERY_LENGTH = 100;
 const MAX_URL_LENGTH = 2048;

@@ -18,7 +18,7 @@ import { useRouteTabState } from './useRouteTabState';
 export const RouteTabView = () => {
   const {
     mountain,
-    hasGraph,
+    canEditRoute,
     route,
     difficulty,
     daylight,
@@ -57,7 +57,7 @@ export const RouteTabView = () => {
             type="button"
             className={`btn${route.isEditing ? ' btn--active' : ''}`}
             aria-pressed={route.isEditing}
-            disabled={!hasGraph}
+            disabled={!canEditRoute}
             onClick={handleToggleEditing}
           >
             <IconView name={IconName.PENCIL} size={12} />
