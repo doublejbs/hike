@@ -17,6 +17,7 @@ import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
 import { formatCoordinate, formatDateTime, formatDistance, formatDuration, formatElevation } from '@renderer/util/Format';
 import { SAMPLE_STEP_METERS, findSampleIndex } from '@renderer/util/ProfileMath';
 import { formatPhotoAttribution, formatPhotoAuthor, formatPhotoLicense, formatPhotoResolution } from '@renderer/util/PhotoText';
+import { findParentMountain } from '@renderer/service/ParentMountain';
 
 export interface ObjectProperty {
   key: string;
@@ -58,6 +59,8 @@ interface ObjectDescription {
 
 interface ObjectContext {
   mountain: Mountain | null;
+  /** 등산로·POI의 상위 산 후보 (F25) */
+  mountains: Mountain[];
   network: TrailNetwork | null;
   waypoints: SnappedWaypoint[];
   profile: ProfileSample[];
@@ -96,6 +99,10 @@ const OSM_COORDINATE_DIGITS = 5;
 
 const toMapUrl = (point: GeoPoint): string =>
   `${OSM_BASE}/#map=${OSM_MAP_ZOOM}/${point.lat.toFixed(OSM_COORDINATE_DIGITS)}/${point.lng.toFixed(OSM_COORDINATE_DIGITS)}`;
+
+/** 상위 산이 있으면 부제목 앞에 산 이름을 붙인다 (F25) */
+const prefixMountainName = (parent: Mountain | null, subtitle: string): string =>
+  parent ? `${parent.name} · ${subtitle}` : subtitle;
 
 const describePoiName = (poi: Poi): string => poi.name ?? `이름 없는 ${OBJECT_TYPE_META[POI_OBJECT_TYPE[poi.kind]].label}`;
 
@@ -253,28 +260,30 @@ const describeMountain = (mountain: Mountain, context: ObjectContext): ObjectDes
 const describePoi = (poi: Poi, context: ObjectContext): ObjectDescription => {
   const nearestTrails = findNearestTrailLinks(poi.point, context);
   const type = POI_OBJECT_TYPE[poi.kind];
+  const parent = findParentMountain({ points: [poi.point] }, context.mountains, context.mountain);
   const linkGroups: ObjectLinkGroup[] = [
     { title: '가까운 등산로', links: nearestTrails },
     { title: '인근 객체', links: findNearestPoiLinks(poi.point, context.network?.pois ?? [], NEARBY_POI_METERS, poi.id) },
   ];
 
-  if (context.mountain) {
-    linkGroups.unshift({ title: '상위 산', links: [toMountainLink(context.mountain)] });
+  if (parent) {
+    linkGroups.unshift({ title: '상위 산', links: [toMountainLink(parent)] });
   }
 
   return {
     ref: { type, id: poi.id },
     title: describePoiName(poi),
-    subtitle: OBJECT_TYPE_META[type].label,
+    subtitle: prefixMountainName(parent, OBJECT_TYPE_META[type].label),
     point: poi.point,
     properties: [
       { key: 'OSM ID', value: poi.id, isMono: true },
       { key: '종류', value: `${OBJECT_TYPE_META[type].label} (${poi.kind})` },
+      { key: '산', value: parent?.name ?? '—' },
       { key: '좌표', value: formatCoordinate(poi.point.lat, poi.point.lng), isMono: true },
       { key: '고도 (OSM)', value: poi.elevation !== undefined ? formatElevation(poi.elevation) : '—', isMono: true },
       {
         key: '정상까지',
-        value: context.mountain ? formatDistance(computeDistance(poi.point, context.mountain.summit)) : '—',
+        value: parent ? formatDistance(computeDistance(poi.point, parent.summit)) : '—',
         isMono: true,
       },
     ],
@@ -298,23 +307,25 @@ const describeTrail = (trail: Trail, context: ObjectContext): ObjectDescription 
     .slice(0, MAX_LINKS)
     .map((entry) => toPoiLink(entry.poi, entry.distance));
   const sac = trail.sacScale ? SAC_SCALE_META[trail.sacScale] : null;
+  const parent = findParentMountain({ id: trail.id, points: trail.points }, context.mountains, context.mountain);
   const linkGroups: ObjectLinkGroup[] = [
     { title: '연결된 등산로', links: connected },
     { title: '등산로 인근 객체', links: nearPois },
   ];
 
-  if (context.mountain) {
-    linkGroups.unshift({ title: '상위 산', links: [toMountainLink(context.mountain)] });
+  if (parent) {
+    linkGroups.unshift({ title: '상위 산', links: [toMountainLink(parent)] });
   }
 
   return {
     ref: { type: ObjectType.TRAIL, id: trail.id },
     title: describeTrailName(trail),
-    subtitle: sac ? `${sac.code} ${sac.label}` : TRAIL_KIND_META[trail.kind].label,
+    subtitle: prefixMountainName(parent, sac ? `${sac.code} ${sac.label}` : TRAIL_KIND_META[trail.kind].label),
     point: trail.points[Math.floor(trail.points.length / 2)] ?? null,
     properties: [
       { key: 'OSM ID', value: trail.id, isMono: true },
       { key: '종류', value: `${TRAIL_KIND_META[trail.kind].label} (${trail.kind})` },
+      { key: '산', value: parent?.name ?? '—' },
       { key: 'sac_scale', value: trail.sacScale ? `${trail.sacScale} · ${sac?.code ?? ''}` : '미지정', isMono: true },
       { key: '길이', value: formatDistance(computePathLength(trail.points)), isMono: true },
       { key: '꼭짓점', value: `${trail.points.length}`, isMono: true },
