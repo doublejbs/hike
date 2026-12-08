@@ -72,10 +72,18 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 4px 10px;
   color: var(--text-muted);
   font-size: var(--text-sm);
+  /* 좁은 지도에서 한글이 글자 단위로 세로로 꺾이지 않게 단어 단위로 줄바꿈한다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.map-toolbar__hint .status-dot {
+  flex-shrink: 0;
 }
 
 /* 지도 위 지명 검색 (F1-B): 경로 작성 툴바 줄 맨 앞 */
