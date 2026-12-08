@@ -85,6 +85,10 @@ const ROUTE_PHOTO_METERS = 150;
 const NEARBY_PHOTO_METERS = 300;
 const NEARBY_PHOTO_LINKS = 6;
 
+/** 등산로 끝점 근처 지명으로 보여 줄 이름 있는 POI까지 최대 거리 (m, F26) */
+export const TRAIL_END_PLACE_METERS = 300;
+
+const NO_TRAIL_END_PLACE_TEXT = '이름 있는 지점 없음';
 const OSM_LABEL = 'OSM에서 보기';
 const COMMONS_LABEL = 'Commons에서 보기';
 const PHOTO_EMPTY_TEXT = '이 지역에는 좌표가 등록된 Commons 사진이 없습니다.';
@@ -293,14 +297,74 @@ const describePoi = (poi: Poi, context: ObjectContext): ObjectDescription => {
   };
 };
 
+/** 끝점에서 300 m 안의 이름 있는 POI 중 가장 가까운 것: `이름 · 종류 · 거리` (F26) */
+const describeTrailEndPlace = (point: GeoPoint | undefined, pois: Poi[]): string => {
+  if (!point) {
+    return NO_TRAIL_END_PLACE_TEXT;
+  }
+
+  const nearest = pois
+    .filter((poi) => poi.name)
+    .map((poi) => ({ poi, distance: computeDistance(point, poi.point) }))
+    .filter((entry) => entry.distance <= TRAIL_END_PLACE_METERS)
+    .reduce<{ poi: Poi; distance: number } | null>(
+      (best, entry) => (best === null || entry.distance < best.distance ? entry : best),
+      null,
+    );
+
+  if (!nearest) {
+    return NO_TRAIL_END_PLACE_TEXT;
+  }
+
+  const typeLabel = OBJECT_TYPE_META[POI_OBJECT_TYPE[nearest.poi.kind]].label;
+
+  return `${describePoiName(nearest.poi)} · ${typeLabel} · ${formatDistance(nearest.distance)}`;
+};
+
+interface ConnectedTrailGroups {
+  start: Trail[];
+  end: Trail[];
+  middle: Trail[];
+}
+
+/**
+ * 노드를 공유하는 다른 등산로를 끝별로 나눈다 (F26): 첫 노드 공유 → 시작 쪽, 마지막 노드 공유 → 끝 쪽, 그 밖 → 중간.
+ * 한 등산로는 한 그룹에만 넣고(시작 쪽 우선), 양 끝이 같은 노드(고리)면 시작 쪽에만 넣는다
+ */
+const groupConnectedTrails = (trail: Trail, trails: Trail[]): ConnectedTrailGroups => {
+  const startId = trail.nodeIds[0];
+  const endId = trail.nodeIds.at(-1);
+  const nodeSet = new Set(trail.nodeIds);
+  const groups: ConnectedTrailGroups = { start: [], end: [], middle: [] };
+
+  for (const candidate of trails) {
+    if (candidate.id === trail.id || !candidate.nodeIds.some((nodeId) => nodeSet.has(nodeId))) {
+      continue;
+    }
+
+    const candidateNodes = new Set(candidate.nodeIds);
+
+    if (startId !== undefined && candidateNodes.has(startId)) {
+      groups.start.push(candidate);
+    } else if (endId !== undefined && candidateNodes.has(endId)) {
+      groups.end.push(candidate);
+    } else {
+      groups.middle.push(candidate);
+    }
+  }
+
+  return groups;
+};
+
+const toConnectedTrailLinks = (trails: Trail[]): ObjectLink[] =>
+  trails.slice(0, MAX_LINKS).map((candidate) => toTrailLink(candidate, formatDistance(computePathLength(candidate.points))));
+
 const describeTrail = (trail: Trail, context: ObjectContext): ObjectDescription => {
   const trails = context.network?.trails ?? [];
-  const nodeSet = new Set(trail.nodeIds);
-  const connected = trails
-    .filter((candidate) => candidate.id !== trail.id && candidate.nodeIds.some((nodeId) => nodeSet.has(nodeId)))
-    .slice(0, MAX_LINKS)
-    .map((candidate) => toTrailLink(candidate, formatDistance(computePathLength(candidate.points))));
-  const nearPois = (context.network?.pois ?? [])
+  const pois = context.network?.pois ?? [];
+  const connected = groupConnectedTrails(trail, trails);
+  const connectedCount = connected.start.length + connected.end.length + connected.middle.length;
+  const nearPois = pois
     .map((poi) => ({ poi, distance: computeDistanceToTrail(poi.point, trail) }))
     .filter((entry) => entry.distance <= TRAIL_POI_METERS)
     .sort((a, b) => a.distance - b.distance)
@@ -309,7 +373,9 @@ const describeTrail = (trail: Trail, context: ObjectContext): ObjectDescription 
   const sac = trail.sacScale ? SAC_SCALE_META[trail.sacScale] : null;
   const parent = findParentMountain({ id: trail.id, points: trail.points }, context.mountains, context.mountain);
   const linkGroups: ObjectLinkGroup[] = [
-    { title: '연결된 등산로', links: connected },
+    { title: '시작 쪽 연결 등산로', links: toConnectedTrailLinks(connected.start) },
+    { title: '끝 쪽 연결 등산로', links: toConnectedTrailLinks(connected.end) },
+    { title: '중간에서 갈라지는 등산로', links: toConnectedTrailLinks(connected.middle) },
     { title: '등산로 인근 객체', links: nearPois },
   ];
 
@@ -328,8 +394,10 @@ const describeTrail = (trail: Trail, context: ObjectContext): ObjectDescription 
       { key: '산', value: parent?.name ?? '—' },
       { key: 'sac_scale', value: trail.sacScale ? `${trail.sacScale} · ${sac?.code ?? ''}` : '미지정', isMono: true },
       { key: '길이', value: formatDistance(computePathLength(trail.points)), isMono: true },
+      { key: '시작 지점', value: describeTrailEndPlace(trail.points[0], pois) },
+      { key: '끝 지점', value: describeTrailEndPlace(trail.points.at(-1), pois) },
       { key: '꼭짓점', value: `${trail.points.length}`, isMono: true },
-      { key: '연결 수', value: `${connected.length}`, isMono: true },
+      { key: '연결 수', value: `${connectedCount}`, isMono: true },
     ],
     linkGroups,
     externalLabel: OSM_LABEL,

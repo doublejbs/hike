@@ -16,6 +16,9 @@ export const ObjectTabView = () => {
     favoriteMountain,
     isFavorite,
     isFavoriteBusy,
+    isTrail,
+    canCreateRouteFromTrail,
+    handleCreateRouteFromTrail,
     handleToggleFavorite,
     handleSelectLink,
     handleFlyTo,
@@ -71,6 +74,20 @@ export const ObjectTabView = () => {
             </button>
           ) : null}
         </div>
+        {isTrail ? (
+          <div className="button-row">
+            <button
+              type="button"
+              className="btn btn--sm btn--primary"
+              disabled={!canCreateRouteFromTrail}
+              onClick={handleCreateRouteFromTrail}
+              title="등산로 시작·끝을 경유점으로 경로를 만듭니다. 작성 중인 경로가 있으면 끝에 이어 붙입니다"
+            >
+              <IconView name={IconName.ROUTE} size={12} />
+              이 등산로로 경로 만들기
+            </button>
+          </div>
+        ) : null}
       </div>
       {description.photo?.description ? (
         <PhotoDescriptionView key={`description:${description.photo.id}`} text={description.photo.description} />

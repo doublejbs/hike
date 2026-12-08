@@ -544,6 +544,24 @@ describe('화면 영역 등산로 서비스 (F24)', () => {
     expect(trailIds()).toEqual(['way/b']);
   });
 
+  it('산을 고를 때 화면 밖이라도 보호 좌표(경로 작성 산 자동 선택의 기준 등산로 — F26)가 지나는 칸은 남긴다', async () => {
+    const { service, requests, settle } = track(setup());
+
+    service.updateViewport(VIEW_B);
+    await settle();
+    requests[0]!.resolve(createNetwork(requests[0]!.bounds, [createTrail('way/b', 129.05, 35.15)]));
+    await flushPromises();
+    service.updateViewport(VIEW_A);
+    await settle();
+    requests[1]!.resolve(createNetwork(requests[1]!.bounds, [createTrail('way/a', 127.05, 37.65)]));
+    await flushPromises();
+    service.updateViewport(VIEW_C);
+    service.beginMountainSeed({ south: 36.0, west: 128.0, north: 36.08, east: 128.1 }, [{ lng: 129.05, lat: 35.15 }]);
+
+    expect(service.listLoadedCellKeys()).toEqual(['1290_351']);
+    expect(trailIds()).toEqual(['way/b']);
+  });
+
   it('퇴출할 때 선택한 산 영역 칸은 남긴다', async () => {
     const { service, requests, settle } = track(setup({ maxCells: 2 }));
 

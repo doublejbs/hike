@@ -64,8 +64,11 @@ export interface ViewportTrailService {
   updateViewport: (viewport: ViewportTrailViewport) => void;
   /** 지도가 내려갈 때: 예약한 조회를 취소한다 (진행 중인 응답은 받은 데이터가 유효하므로 합친다) */
   cancelViewport: () => void;
-  /** 산 선택: 네트워크를 그 산 영역으로 새로 시작한다. 지금 화면·작성 중인 경로가 지나는 칸만 남기고, 늦게 올 이전 응답은 버린다 */
-  beginMountainSeed: (bounds: BoundingBox) => void;
+  /**
+   * 산 선택: 네트워크를 그 산 영역으로 새로 시작한다. 지금 화면·작성 중인 경로·protectPoints가 지나는 칸만 남기고, 늦게 올 이전 응답은 버린다.
+   * protectPoints: 경로 작성 산 자동 선택 때 고른 등산로·POI 좌표 (화면 밖으로 옮겨 갔어도 남긴다 — F26)
+   */
+  beginMountainSeed: (bounds: BoundingBox, protectPoints?: GeoPoint[]) => void;
   /** 산 영역 네트워크가 도착했을 때 (호출 쪽이 선택 번호로 늦은 응답을 걸러 낸다) */
   applyMountainSeed: (network: TrailNetwork) => void;
   /** 지금 받아 둔 화면 영역 칸 키 (테스트·디버그용) */
@@ -409,16 +412,16 @@ export const createViewportTrailService = ({
     lastViewport = null;
   };
 
-  const beginMountainSeed: ViewportTrailService['beginMountainSeed'] = (bounds) => {
+  const beginMountainSeed: ViewportTrailService['beginMountainSeed'] = (bounds, protectPoints = []) => {
     startGeneration();
     seed = null;
     seedBounds = bounds;
 
-    // 지금 화면 안 칸과 작성 중인 경로가 지나는 칸만 남긴다
-    const routeKeys = listPointCellKeys(getRoutePoints());
+    // 지금 화면 안 칸과 작성 중인 경로·보호 좌표(F26)가 지나는 칸만 남긴다
+    const keptKeys = listPointCellKeys([...getRoutePoints(), ...protectPoints]);
 
     for (const key of [...lastSeenByCell.keys()]) {
-      if (!isOnScreen(key) && !routeKeys.has(key)) {
+      if (!isOnScreen(key) && !keptKeys.has(key)) {
         lastSeenByCell.delete(key);
       }
     }

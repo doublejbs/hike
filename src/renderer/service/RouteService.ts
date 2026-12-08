@@ -1,5 +1,6 @@
 import type { GeoPoint } from '@shared/model/GeoPoint';
 import type { ProfileSample } from '@shared/model/ProfileSample';
+import type { Trail } from '@shared/model/Trail';
 import { computePathLength, resamplePath } from '@shared/domain/geo/GeoMath';
 import { computeRouteStats } from '@shared/domain/route/RouteStats';
 import type { TrailGraph } from '@shared/domain/route/TrailGraph';
@@ -9,7 +10,7 @@ import { LoadState } from '@renderer/model/LoadState';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { ToastLevel } from '@renderer/model/ToastLevel';
-import { selectCanEditRoute, useExploreStore } from '@renderer/state/ExploreStore';
+import { selectCanEditRoute, selectCanStartRoute, useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import type { RouteAnalysis, RouteGeometry } from '@renderer/state/RouteStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
@@ -24,6 +25,7 @@ import {
 } from '@renderer/util/ProfileMath';
 import { elevationSampler } from './ElevationSampler';
 import { concatLegs, findRouteMaxSacScale, interpolateSourceElevations } from './RouteGeometry';
+import { ROUTE_MOUNTAIN_NOT_FOUND_MESSAGE, readSelectedRouteTarget, selectRouteMountain } from './RouteMountainPicker';
 
 /** 클릭 지점을 등산로 노드로 스냅하는 최대 거리 (m) */
 export const SNAP_RADIUS_METERS = 150;
@@ -192,22 +194,63 @@ const connectWaypoints = (graph: TrailGraph, waypoints: SnappedWaypoint[]): GeoP
   return legs;
 };
 
-/** 경로 작성 진입 안내 (산을 고르지 않았거나 등산로 그래프가 없을 때) */
+/** 경로 작성 진입 안내 (등산로 그래프가 없을 때) */
 export const ROUTE_NEEDS_MOUNTAIN_MESSAGE = '등산로 데이터가 아직 없습니다. 산을 먼저 선택하세요.';
+/** 마지막 경유점이 가져온 경로(노드 없음)라 이어 붙일 수 없을 때 */
+export const IMPORTED_ROUTE_APPEND_MESSAGE = '가져온 경로는 이어서 편집할 수 없습니다. 초기화 후 새로 작성하세요.';
+/** 이전 경유점에서 등산로로 이어지지 않을 때 */
+export const ROUTE_DISCONNECTED_MESSAGE = '이전 경유점과 등산로로 연결되지 않는 지점입니다.';
+/** 산을 자동으로 고른 뒤에도 그래프가 비어 있을 때 (산 영역 등산로를 받는 중 — F26) */
+export const ROUTE_GRAPH_LOADING_MESSAGE = '등산로를 불러오는 중입니다. 잠시 후 다시 시도하세요.';
+/** 등산로 시작·끝 노드가 그래프에 없을 때 (F26) */
+export const TRAIL_NOT_ROUTABLE_MESSAGE = '이 등산로는 경로로 쓸 수 없습니다.';
 
-/** 경로 작성은 산을 골랐고 그래프가 있을 때만 켠다 (끄기는 언제나). 화면 영역 등산로(F24)만으로는 켜지 않는다 */
-export const setEditing = (isEditing: boolean): void => {
-  if (isEditing && !selectCanEditRoute(useExploreStore.getState())) {
+const enableEditing = (): void => {
+  useRouteStore.getState().setEditing(true);
+  useFlythroughStore.getState().exit();
+};
+
+/**
+ * 경로 작성 켜기 (끄기는 언제나).
+ * 등산로 그래프가 있으면 켤 수 있고(F26), 산을 고르지 않았으면 target(없으면 지금 고른 등산로·POI, 그것도 없으면 화면 중심) 기준으로 산을 먼저 고른다.
+ * 경로 작성 상태 자체는 산 + 그래프(`selectCanEditRoute`)일 때만 켠다. 켰으면 true
+ */
+const startEditing = (target = readSelectedRouteTarget()): boolean => {
+  const explore = useExploreStore.getState();
+
+  if (!selectCanStartRoute(explore)) {
     showToast(ROUTE_NEEDS_MOUNTAIN_MESSAGE, ToastLevel.WARNING);
+
+    return false;
+  }
+
+  const isAutoPicking = !explore.mountain;
+
+  if (isAutoPicking && !selectRouteMountain(target)) {
+    showToast(ROUTE_MOUNTAIN_NOT_FOUND_MESSAGE, ToastLevel.WARNING);
+
+    return false;
+  }
+
+  if (!selectCanEditRoute(useExploreStore.getState())) {
+    showToast(isAutoPicking ? ROUTE_GRAPH_LOADING_MESSAGE : ROUTE_NEEDS_MOUNTAIN_MESSAGE, ToastLevel.WARNING);
+
+    return false;
+  }
+
+  enableEditing();
+
+  return true;
+};
+
+export const setEditing = (isEditing: boolean): void => {
+  if (isEditing) {
+    startEditing();
 
     return;
   }
 
-  useRouteStore.getState().setEditing(isEditing);
-
-  if (isEditing) {
-    useFlythroughStore.getState().exit();
-  }
+  useRouteStore.getState().setEditing(false);
 };
 
 /** 지도 클릭 지점을 가장 가까운 등산로 노드로 스냅해 경유점을 추가한다 */
@@ -240,7 +283,7 @@ export const addWaypointAt = (point: GeoPoint): void => {
   }
 
   if (!last.nodeId) {
-    showToast('가져온 경로는 이어서 편집할 수 없습니다. 초기화 후 새로 작성하세요.', ToastLevel.WARNING);
+    showToast(IMPORTED_ROUTE_APPEND_MESSAGE, ToastLevel.WARNING);
 
     return;
   }
@@ -252,12 +295,132 @@ export const addWaypointAt = (point: GeoPoint): void => {
   const leg = findShortestPath(graph, last.nodeId, nearest.nodeId);
 
   if (!leg) {
-    showToast('이전 경유점과 등산로로 연결되지 않는 지점입니다.', ToastLevel.WARNING);
+    showToast(ROUTE_DISCONNECTED_MESSAGE, ToastLevel.WARNING);
 
     return;
   }
 
   commitGeometry([...waypoints, next], [...legs, leg]);
+};
+
+const toTrailLeg = (points: GeoPoint[]): GeoPoint[] => points.map((point) => ({ lng: point.lng, lat: point.lat }));
+
+/** 그래프 노드에 붙은 경유점 (nodeId가 반드시 있다) */
+type NodeWaypoint = SnappedWaypoint & { nodeId: string };
+
+const toWaypoint = (graph: TrailGraph, nodeId: string): NodeWaypoint | null => {
+  const node = graph.nodes.get(nodeId);
+
+  return node ? { nodeId, point: { lng: node.point.lng, lat: node.point.lat } } : null;
+};
+
+/** 등산로 시작·끝 경유점 (어느 한쪽 노드라도 그래프에 없으면 null) */
+const findTrailEnds = (trailId: string): { trail: Trail; start: NodeWaypoint; end: NodeWaypoint } | null => {
+  const { network, graph } = useExploreStore.getState();
+  const trail = network?.trails.find((candidate) => candidate.id === trailId);
+  const startId = trail?.nodeIds[0];
+  const endId = trail?.nodeIds.at(-1);
+
+  if (!trail || !graph || !startId || !endId || trail.points.length < 2) {
+    return null;
+  }
+
+  const start = toWaypoint(graph, startId);
+  const end = toWaypoint(graph, endId);
+
+  return start && end ? { trail, start, end } : null;
+};
+
+/**
+ * 작성 중인 경로 끝에 등산로를 이어 붙인다 (F26).
+ * 마지막 경유점에서 두 끝까지 최단 경로가 더 짧은 쪽(같으면 시작)으로 들어가 반대쪽 끝까지 등산로를 따라간다
+ */
+const appendTrail = (trail: Trail, start: NodeWaypoint, end: NodeWaypoint): void => {
+  const { graph } = useExploreStore.getState();
+  const { waypoints, legs } = useRouteStore.getState();
+  const last = waypoints.at(-1);
+
+  if (!graph || !last) {
+    return;
+  }
+
+  if (!last.nodeId) {
+    showToast(IMPORTED_ROUTE_APPEND_MESSAGE, ToastLevel.WARNING);
+
+    return;
+  }
+
+  const toStart = findShortestPath(graph, last.nodeId, start.nodeId);
+  const toEnd = findShortestPath(graph, last.nodeId, end.nodeId);
+
+  const startLength = toStart ? computePathLength(toStart) : Number.POSITIVE_INFINITY;
+  const endLength = toEnd ? computePathLength(toEnd) : Number.POSITIVE_INFINITY;
+  const isEnteringAtStart = startLength <= endLength;
+  const approach = isEnteringAtStart ? toStart : toEnd;
+
+  // 두 끝 모두 이어지지 않으면 들어가는 쪽 경로도 없다
+  if (!approach) {
+    showToast(ROUTE_DISCONNECTED_MESSAGE, ToastLevel.WARNING);
+
+    return;
+  }
+
+  const entry = isEnteringAtStart ? start : end;
+  const exit = isEnteringAtStart ? end : start;
+  const trailLeg = toTrailLeg(isEnteringAtStart ? trail.points : [...trail.points].reverse());
+  const nextWaypoints = [...waypoints];
+  const nextLegs = [...legs];
+
+  if (last.nodeId !== entry.nodeId) {
+    nextWaypoints.push(entry);
+    nextLegs.push(approach);
+  }
+
+  nextWaypoints.push(exit);
+  nextLegs.push(trailLeg);
+  commitGeometry(nextWaypoints, nextLegs);
+};
+
+/**
+ * 이 등산로로 경로 만들기 (F26).
+ * 경로 작성 상태가 아니면 이 등산로 기준으로 산을 고르고 켠다. 경유점이 없으면 등산로 시작·끝으로 새 경로를, 있으면 끝에 이어 붙인다.
+ * 선택은 그 등산로로 둔다
+ */
+export const createRouteFromTrail = (trailId: string): void => {
+  const initialEnds = findTrailEnds(trailId);
+
+  if (!initialEnds) {
+    showToast(TRAIL_NOT_ROUTABLE_MESSAGE, ToastLevel.WARNING);
+
+    return;
+  }
+
+  if (!useRouteStore.getState().isEditing) {
+    const { trail } = initialEnds;
+
+    if (!startEditing({ id: trail.id, points: trail.points })) {
+      return;
+    }
+  }
+
+  // 산을 새로 고르면 그래프가 다시 만들어질 수 있어 다시 찾는다
+  const ends = findTrailEnds(trailId);
+
+  if (!ends) {
+    showToast(TRAIL_NOT_ROUTABLE_MESSAGE, ToastLevel.WARNING);
+
+    return;
+  }
+
+  const { trail, start, end } = ends;
+
+  if (useRouteStore.getState().waypoints.length === 0) {
+    commitGeometry([start, end], [toTrailLeg(trail.points)]);
+  } else {
+    appendTrail(trail, start, end);
+  }
+
+  useSelectionStore.getState().select({ type: ObjectType.TRAIL, id: trail.id });
 };
 
 export const removeWaypoint = (index: number): void => {
