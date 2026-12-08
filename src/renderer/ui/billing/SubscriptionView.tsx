@@ -13,7 +13,7 @@ import { useSubscriptionState } from './useSubscriptionState';
 const TITLE_ID = 'subscription-dialog-title';
 const DESCRIPTION_ID = 'subscription-dialog-description';
 
-/** 구독 관리 대화상자 (Ridgeline Plus): 상태·요금제·구독/해지/재개(웹)·웹에서 관리(데스크탑)·새로 고침·약관 */
+/** 구독 관리 대화상자 (Trail Studio Plus): 상태·요금제·구독/해지/재개(웹)·웹에서 관리(데스크탑)·새로 고침·약관 */
 export const SubscriptionView = () => {
   const state = useSubscriptionState();
 
@@ -42,7 +42,7 @@ export const SubscriptionView = () => {
       >
         <header className="subscription-dialog__header">
           <h2 className="subscription-dialog__title" id={TITLE_ID}>
-            Ridgeline Plus 구독 관리
+            Trail Studio Plus 구독 관리
           </h2>
           <button
             ref={state.closeButtonRef}

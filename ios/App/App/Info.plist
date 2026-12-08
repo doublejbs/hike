@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Ridgeline</string>
+        <string>Trail Studio</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,10 +22,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.ridgeline.app</string>
+			<string>app.trailstudio</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>ridgeline</string>
+				<string>trailstudio</string>
 			</array>
 		</dict>
 	</array>

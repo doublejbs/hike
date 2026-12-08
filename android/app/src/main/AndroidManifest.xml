@@ -22,12 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- 로그인 딥링크 ridgeline://auth/callback 수신 -->
+            <!-- 로그인 딥링크 trailstudio://auth/callback 수신 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="ridgeline" android:host="auth" />
+                <data android:scheme="trailstudio" android:host="auth" />
             </intent-filter>
 
         </activity>

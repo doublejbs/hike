@@ -16,11 +16,11 @@ const CALLBACK_METHOD = 'GET';
 const ADDRESS_IN_USE_CODE = 'EADDRINUSE';
 /** 브라우저에 보여줄 정적 완료 페이지. 스크립트가 없고, 콜백의 쿼리 값을 절대 넣지 않는다 */
 const toStaticHtml = (message: string): string =>
-  '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Ridgeline 로그인</title></head>' +
+  '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Trail Studio 로그인</title></head>' +
   `<body><p>${message}</p></body></html>`;
-const SUCCESS_HTML = toStaticHtml('로그인이 완료되었습니다. Ridgeline 앱으로 돌아가세요.');
+const SUCCESS_HTML = toStaticHtml('로그인이 완료되었습니다. Trail Studio 앱으로 돌아가세요.');
 /** 콜백에 오류 쿼리가 있거나 code도 error도 없을 때 (쿼리 값은 넣지 않는다) */
-const FAILURE_HTML = toStaticHtml('로그인을 완료하지 못했습니다. Ridgeline 앱으로 돌아가 다시 시도해 주세요.');
+const FAILURE_HTML = toStaticHtml('로그인을 완료하지 못했습니다. Trail Studio 앱으로 돌아가 다시 시도해 주세요.');
 /** 최상위 문서 이동만 받는다 (웹페이지의 img·fetch 등 하위 요청으로 수신을 소모시키는 방해 방지) */
 const DOCUMENT_DESTINATION = 'document';
 const NAVIGATE_MODE = 'navigate';

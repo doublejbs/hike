@@ -2,19 +2,19 @@ import { resolvePublicSiteBase } from '../validation/PublicSiteUrl';
 import type { HtmlTag } from './HtmlHead';
 import { HtmlTagName } from './HtmlTagName';
 
-/** 공유 미리보기 제목 (og:title·twitter:title이 함께 쓴다. 문서 <title>은 "Ridgeline" 그대로 둔다) */
-export const SITE_TITLE = 'Ridgeline — 3D 등산 계획';
+/** 공유 미리보기 제목 (og:title·twitter:title이 함께 쓴다. 문서 <title>은 "Trail Studio" 그대로 둔다) */
+export const SITE_TITLE = 'Trail Studio — 3D 등산 계획';
 /** 공유 미리보기 설명 (description·og:description·twitter:description이 함께 쓴다) */
 export const SITE_DESCRIPTION =
   '실제 위성영상과 지형 위에서 산을 미리 오르고, 경로·고도·기상·일몰까지 한 번에 계획하세요.';
-export const SITE_NAME = 'Ridgeline';
+export const SITE_NAME = 'Trail Studio';
 export const SITE_LOCALE = 'ko_KR';
 /** 웹 빌드 루트(dist-web/)에 복사되는 미리보기 이미지 (src/web/public/OgImage.png) */
 export const OG_IMAGE_FILE_NAME = 'OgImage.png';
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_TYPE = 'image/png';
-export const OG_IMAGE_ALT = 'Ridgeline 앱 아이콘과 3D 등산 계획 소개 문구가 담긴 이미지';
+export const OG_IMAGE_ALT = 'Trail Studio 앱 아이콘과 3D 등산 계획 소개 문구가 담긴 이미지';
 /** 파비콘·홈 화면 아이콘 (src/web/public, 페이지 기준 상대 주소) */
 export const FAVICON_FILE_NAME = 'Icon-32.png';
 export const APPLE_TOUCH_ICON_FILE_NAME = 'Icon-180.png';

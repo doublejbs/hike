@@ -87,29 +87,35 @@ describe('OAuth 루프백 상수', () => {
 });
 
 describe('모바일 딥링크 콜백', () => {
-  it('모바일 redirect URL은 ridgeline 스킴의 auth/callback', () => {
-    expect(OAUTH_MOBILE_SCHEME).toBe('ridgeline');
-    expect(OAUTH_MOBILE_REDIRECT_URL).toBe('ridgeline://auth/callback');
+  it('모바일 redirect URL은 trailstudio 스킴의 auth/callback', () => {
+    expect(OAUTH_MOBILE_SCHEME).toBe('trailstudio');
+    expect(OAUTH_MOBILE_REDIRECT_URL).toBe('trailstudio://auth/callback');
   });
 
   it('redirect URL 그대로이거나 바로 뒤에 쿼리·해시가 오면 콜백으로 본다', () => {
-    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback')).toBe(true);
-    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback?code=abc')).toBe(true);
-    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback#error=x')).toBe(true);
+    expect(isMobileOAuthCallbackUrl('trailstudio://auth/callback')).toBe(true);
+    expect(isMobileOAuthCallbackUrl('trailstudio://auth/callback?code=abc')).toBe(true);
+    expect(isMobileOAuthCallbackUrl('trailstudio://auth/callback#error=x')).toBe(true);
   });
 
   it('접두사만 비슷하거나 다른 경로·스킴이면 콜백이 아니다', () => {
-    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callbackx')).toBe(false);
-    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback/extra?code=abc')).toBe(false);
-    expect(isMobileOAuthCallbackUrl('ridgeline://evil/auth/callback')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('trailstudio://auth/callbackx')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('trailstudio://auth/callback/extra?code=abc')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('trailstudio://evil/auth/callback')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('trailstudio://other/callback?code=abc')).toBe(false);
     expect(isMobileOAuthCallbackUrl('evil://auth/callback?code=abc')).toBe(false);
-    expect(isMobileOAuthCallbackUrl(` ridgeline://auth/callback?code=abc`)).toBe(false);
+    expect(isMobileOAuthCallbackUrl(` trailstudio://auth/callback?code=abc`)).toBe(false);
     expect(isMobileOAuthCallbackUrl(`${OAUTH_LOOPBACK_REDIRECT_URL}?code=abc`)).toBe(false);
     expect(isMobileOAuthCallbackUrl('')).toBe(false);
   });
 
+  it('옛 스킴(ridgeline://)은 더 이상 콜백이 아니다 (F23 — 스토어 출시 전이라 남기지 않는다)', () => {
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback')).toBe(false);
+    expect(isMobileOAuthCallbackUrl('ridgeline://auth/callback?code=abc')).toBe(false);
+  });
+
   it('8192자까지만 허용한다', () => {
-    const prefix = 'ridgeline://auth/callback?code=';
+    const prefix = 'trailstudio://auth/callback?code=';
     const atLimit = `${prefix}${'a'.repeat(8192 - prefix.length)}`;
 
     expect(atLimit).toHaveLength(8192);

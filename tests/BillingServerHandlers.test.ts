@@ -276,7 +276,7 @@ describe('billing-confirm', () => {
         customerKey: CUSTOMER_KEY,
         amount: YEARLY_PRICE,
         orderId,
-        orderName: 'Ridgeline Plus 연 구독',
+        orderName: 'Trail Studio Plus 연 구독',
         idempotencyKey: `charge-${orderId}`,
       },
     ]);
@@ -781,7 +781,7 @@ describe('billing-renew', () => {
         customerKey: CUSTOMER_KEY,
         amount: MONTHLY_PRICE,
         orderId,
-        orderName: 'Ridgeline Plus 월 구독',
+        orderName: 'Trail Studio Plus 월 구독',
         idempotencyKey: `charge-${orderId}`,
       },
     ]);

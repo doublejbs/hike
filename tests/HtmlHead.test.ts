@@ -6,7 +6,7 @@ const SOURCE_HTML = [
   '<html lang="ko">',
   '  <head>',
   '    <meta charset="UTF-8" />',
-  '    <title>Ridgeline</title>',
+  '    <title>Trail Studio</title>',
   '  </head>',
   '  <body><script type="module" src="./a.js"></script></body>',
   '</html>',
@@ -36,7 +36,7 @@ describe('웹 index.html head 끼워 넣기 (F20)', () => {
   it('head 끝에는 </head> 바로 앞에 줄마다 들여 써 넣는다', () => {
     const html = insertBeforeHeadClose(SOURCE_HTML, '<a />\n<b />');
 
-    expect(html).toContain('    <title>Ridgeline</title>\n    <a />\n    <b />\n  </head>');
+    expect(html).toContain('    <title>Trail Studio</title>\n    <a />\n    <b />\n  </head>');
   });
 
   it('태그 값의 $& 등은 치환 패턴으로 해석하지 않는다', () => {

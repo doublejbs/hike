@@ -54,7 +54,7 @@ const ALWAYS_KEYS = [
 
 describe('공유 미리보기 태그 (F20)', () => {
   it('문구는 스펙의 제목·설명이다', () => {
-    expect(SITE_TITLE).toBe('Ridgeline — 3D 등산 계획');
+    expect(SITE_TITLE).toBe('Trail Studio — 3D 등산 계획');
     expect(SITE_DESCRIPTION).toBe(
       '실제 위성영상과 지형 위에서 산을 미리 오르고, 경로·고도·기상·일몰까지 한 번에 계획하세요.',
     );
@@ -91,7 +91,7 @@ describe('공유 미리보기 태그 (F20)', () => {
     const { tags } = buildOpenGraphTags('https://ridgeline.example.app/');
 
     expect(readValue(tags, 'og:type')).toBe('website');
-    expect(readValue(tags, 'og:site_name')).toBe('Ridgeline');
+    expect(readValue(tags, 'og:site_name')).toBe('Trail Studio');
     expect(readValue(tags, 'og:locale')).toBe('ko_KR');
     expect(readValue(tags, 'og:image:type')).toBe('image/png');
     expect(readValue(tags, 'og:image:width')).toBe('1200');

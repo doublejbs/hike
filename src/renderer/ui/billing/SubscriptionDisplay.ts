@@ -41,7 +41,7 @@ const INTERVAL_LABELS: Record<PlanInterval, string> = {
 };
 
 const NOTICE_MESSAGES: Record<SubscriptionNotice, string> = {
-  [SubscriptionNotice.CONFIRMED]: 'Ridgeline Plus 구독을 시작했습니다. 이제 Plus 기능을 모두 쓸 수 있습니다.',
+  [SubscriptionNotice.CONFIRMED]: 'Trail Studio Plus 구독을 시작했습니다. 이제 Plus 기능을 모두 쓸 수 있습니다.',
   [SubscriptionNotice.CANCELED]:
     '해지를 예약했습니다. 이용 기간이 끝날 때까지 Plus 기능을 쓸 수 있고, 다음 결제는 하지 않습니다.',
   [SubscriptionNotice.ENDED]: '구독을 해지했습니다. 구독이 바로 끝나 Plus 기능이 잠겼고, 남은 결제 재시도도 하지 않습니다.',
@@ -62,9 +62,9 @@ export const PAID_FEATURE_LABELS: Record<PaidFeature, string> = {
 /** 잠긴 기능 자리의 설명 */
 export const PAID_FEATURE_DESCRIPTIONS: Record<PaidFeature, string> = {
   [PaidFeature.EXTENDED_PLAN_LIMIT]: EXTENDED_PLAN_LIMIT_DESCRIPTION,
-  [PaidFeature.FLYTHROUGH]: '가상 등산(플라이스루)은 Ridgeline Plus 구독자만 쓸 수 있습니다.',
-  [PaidFeature.EXPORT]: 'GPX 내보내기는 Ridgeline Plus 구독자만 쓸 수 있습니다. GPX 가져오기는 무료입니다.',
-  [PaidFeature.WEATHER]: '48시간 기상 예보와 일출·일몰 여유 분석은 Ridgeline Plus 구독자만 볼 수 있습니다.',
+  [PaidFeature.FLYTHROUGH]: '가상 등산(플라이스루)은 Trail Studio Plus 구독자만 쓸 수 있습니다.',
+  [PaidFeature.EXPORT]: 'GPX 내보내기는 Trail Studio Plus 구독자만 쓸 수 있습니다. GPX 가져오기는 무료입니다.',
+  [PaidFeature.WEATHER]: '48시간 기상 예보와 일출·일몰 여유 분석은 Trail Studio Plus 구독자만 볼 수 있습니다.',
 };
 
 /** 자동 결제 고지 (구독 버튼 가까이에 둔다) */
@@ -82,7 +82,7 @@ export const LINK_ERROR_MESSAGE = '브라우저에서 페이지를 열지 못했
 
 /** 데스크탑 "웹에서 관리" 안내 */
 export const WEB_MANAGE_NOTICE =
-  '이 앱에서는 구독 상태만 확인할 수 있습니다. 구독·해지·재개는 Ridgeline 웹 버전에서 같은 계정으로 로그인해 진행해 주세요.';
+  '이 앱에서는 구독 상태만 확인할 수 있습니다. 구독·해지·재개는 Trail Studio 웹 버전에서 같은 계정으로 로그인해 진행해 주세요.';
 
 /** 해지 확인 단계의 문구와 확인 버튼 이름 */
 interface CancelConfirmation {
@@ -160,7 +160,7 @@ export const describeCheckoutUnavailable = (checkout: BillingCheckout): string |
   }
 
   if (checkout.mode === BillingCheckoutMode.EXTERNAL_SITE) {
-    return '이 앱에서는 웹 구독 화면을 열 수 없습니다(웹 버전 주소가 설정되지 않음). Ridgeline 웹 버전에서 같은 계정으로 로그인해 구독을 관리해 주세요.';
+    return '이 앱에서는 웹 구독 화면을 열 수 없습니다(웹 버전 주소가 설정되지 않음). Trail Studio 웹 버전에서 같은 계정으로 로그인해 구독을 관리해 주세요.';
   }
 
   return toBillingErrorMessage(BillingErrorCode.NOT_CONFIGURED);

@@ -5,8 +5,9 @@ import { buildContentSecurityPolicy } from '@shared/security/ContentSecurityPoli
 import { validateHttpsUrl } from '@shared/validation/InputValidator';
 import { getMainCloudOrigin } from './CloudEnv';
 import { registerIpcHandlers } from './IpcRegistry';
+import { resolveUserDataPath } from './UserDataPath';
 
-const APP_NAME = 'RIDGELINE';
+const APP_NAME = 'Trail Studio';
 const BACKGROUND_COLOR = '#111418';
 const PRELOAD_PATH = join(import.meta.dirname, '../preload/Preload.cjs');
 
@@ -102,6 +103,8 @@ const createMainWindow = (): BrowserWindow => {
 
 const bootstrap = async (): Promise<void> => {
   app.setName(APP_NAME);
+  // 이름이 바뀌어도 기존 userData 폴더(계획·캐시)를 그대로 쓴다 — 처음 읽기(whenReady 뒤) 전에 정한다 (F23)
+  app.setPath('userData', resolveUserDataPath(app.getPath('appData')));
   await app.whenReady();
   nativeTheme.themeSource = 'dark';
   installContentSecurityPolicy();

@@ -1,4 +1,4 @@
-package com.ridgeline.app;
+package app.trailstudio;
 
 import com.getcapacitor.BridgeActivity;
 

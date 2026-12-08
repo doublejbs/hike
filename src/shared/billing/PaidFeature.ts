@@ -1,4 +1,4 @@
-/** 구독자(Ridgeline Plus)에게만 여는 기능 */
+/** 구독자(Trail Studio Plus)에게만 여는 기능 */
 export enum PaidFeature {
   /** 서버 계획 저장 한도 확대 (무료 FREE_PLAN_LIMIT개 → SUBSCRIBER_PLAN_LIMIT개) */
   EXTENDED_PLAN_LIMIT = 'EXTENDED_PLAN_LIMIT',

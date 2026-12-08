@@ -1,6 +1,6 @@
 # 서버 설정 (Supabase)
 
-Ridgeline은 로그인과 계정 데이터(계획·설정·즐겨찾기·최근 본 산) 저장에 [Supabase](https://supabase.com)를 쓴다. 설정이 없거나 잘못되면 앱은 지도 대신 설정 안내 화면을 보여 준다. 이 문서는 처음 한 번 해야 하는 서버 준비 절차를 적는다.
+Trail Studio는 로그인과 계정 데이터(계획·설정·즐겨찾기·최근 본 산) 저장에 [Supabase](https://supabase.com)를 쓴다. 설정이 없거나 잘못되면 앱은 지도 대신 설정 안내 화면을 보여 준다. 이 문서는 처음 한 번 해야 하는 서버 준비 절차를 적는다.
 
 > Supabase 대시보드는 자주 바뀐다. 아래 메뉴 이름은 작성 시점 기준이며 버전에 따라 이름이나 위치가 다를 수 있다.
 
@@ -85,9 +85,9 @@ npx supabase db push
 | 용도 | 값 |
 | --- | --- |
 | 데스크탑 앱 (루프백 수신) | `http://127.0.0.1:47821/auth/callback` |
-| 모바일 앱 (딥링크, `docs/MobileSpec.md` 11.4) | `ridgeline://auth/callback` |
+| 모바일 앱 (딥링크, `docs/MobileSpec.md` 11.4) | `trailstudio://auth/callback` |
 | 웹 로컬 개발 | `https://localhost:5183/` (dev 서버 주소·포트에 맞춘다) |
-| 웹 배포 | 배포 주소, 예: `https://ridgeline.example.com/` |
+| 웹 배포 | 배포 주소, 예: `https://trail-studio.example.com/` |
 
 - 웹은 현재 페이지(origin + 경로)를 redirect URL로 쓴다. 앱은 사이트 루트(`/`)에 있으므로(F21 — 소개 페이지는 `/about/`) **`<사이트>/`를 끝 슬래시까지 그대로** 등록한다. 앱을 하위 경로에 배포했다면 그 경로까지 포함해 등록한다.
 - 앱을 잠깐 `/app/`에 두었을 때 등록한 `<사이트>/app/`은 남겨 두어도 무해하다(웹은 다시 `<사이트>/`로 돌아온다). `/app/…`으로 오는 예전 주소는 `vercel.json`이 쿼리를 유지한 채 `/…`로 넘긴다.
@@ -151,6 +151,7 @@ VITE_AUTH_PROVIDERS=google,kakao
    - 사이트 루트(`dist-web/index.html`, `https://<배포 주소>/`)는 웹 앱, 소개 페이지는 `dist-web/about/index.html`(`https://<배포 주소>/about/`)이다(F21). 두 HTML 모두 CSP·공유 미리보기 태그가 들어간다. 소개 페이지 이미지는 `src/web/public/landing/*.webp`(빌드 시 `dist-web/landing/`)이다.
    - `dist-web/vercel.json`(원본 `src/web/public/vercel.json`)이 보안 헤더(`X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options`·`Strict-Transport-Security`)와 캐시(`assets/` 1년 immutable, `/`·`/index.html`·`/about/`·`/about/index.html` no-cache)를 설정한다. CSP는 각 HTML의 meta 태그가 담당한다.
    - 예전 주소 호환: 앱을 잠깐 두었던 `/app`·`/app/`·`/app/…`(구독 화면 `/app/?subscribe=1`, 결제·로그인 복귀 쿼리 포함)으로 오면 `vercel.json` `redirects`의 규칙 하나(`/app/:path(.*)` → `/:path`)가 쿼리를 유지한 채 `/`·`/…`로 308(영구) 넘긴다. Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하므로 끝 슬래시 없는 `/app`은 `/app/`을 거쳐 `/`로 두 번 넘어간다. 끝 슬래시 없는 `/about`은 `trailingSlash: true`가 `/about/`으로 308 넘긴다.
+   - 옛 기본 주소 넘기기(F23): host가 `ridgeline-beige-chi.vercel.app`인 요청은 `vercel.json` `redirects` 맨 앞의 host 조건 규칙 두 개(`has: [{ type: 'host', value: 'ridgeline-beige-chi\\.vercel\\.app' }]` — Vercel은 `value`를 정규식으로 보므로 점을 이스케이프한다)가 같은 경로·쿼리를 유지한 채 `https://trail-studio.vercel.app/…`로 308 넘긴다. 옛 주소의 `/app/…`은 새 주소의 `/…`로 바로 간다(`/app/?subscribe=1` → `https://trail-studio.vercel.app/?subscribe=1`). 새 주소·미리보기 배포 주소로 온 요청에는 걸리지 않는다. 절차는 12절.
    - 개인정보처리방침은 `https://<배포 주소>/Privacy.html`로 열린다.
    - 공유 미리보기(F20): 앱(`index.html`)과 소개 페이지(`about/index.html`)에 OG·Twitter 태그가 들어간다(`canonical`·`og:url`은 각각 `/`·`/about/`). `og:url`·`og:image`·`canonical`은 절대 주소라 `.env.local`의 `VITE_PUBLIC_SITE_URL`(https 배포 주소)로 만든다. 값이 없거나 잘못되면 빌드가 경고를 내고 그 태그만 빠진다. 미리보기 이미지는 `https://<배포 주소>/OgImage.png`이며, 바꾸려면 `build/OgImage.html`을 고친 뒤 `npm run og-image`로 `src/web/public/OgImage.png`·`Icon-180.png`·`Icon-32.png`를 다시 만든다(이 파일들은 이름에 해시가 없어 캐시를 길게 두지 않는다).
    - 카카오톡은 스크랩 결과를 캐시한다. 배포 후 미리보기가 바뀌지 않으면 카카오 개발자 도구 [공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에 배포 주소를 넣고 **캐시 초기화**를 누른 뒤 다시 공유한다.
@@ -175,16 +176,16 @@ Google Cloud Console의 OAuth 동의 화면이 "테스트" 상태면 등록한 �
 npm run dist:mac   # = electron-vite build && electron-builder --mac
 ```
 
-- 결과: `release/Ridgeline-<버전>-arm64.dmg`(Apple Silicon), `release/Ridgeline-<버전>-x64.dmg`(Intel). 설정은 `electron-builder.yml`.
+- 결과: `release/Trail Studio-<버전>-arm64.dmg`(Apple Silicon), `release/Trail Studio-<버전>-x64.dmg`(Intel). 설정은 `electron-builder.yml`.
 - 앱 아이콘을 바꾸려면 `build/Icon.svg`를 고친 뒤 `npm run icon`으로 `build/Icon.png`·`build/Icon.icns`를 다시 만든다.
 - 패키지에는 `out/`과 `package.json`만 들어간다. `.env.local`은 들어가지 않으며 서버 설정은 빌드 시 번들에 박힌다.
 
 **서명 없는 앱 처음 열기** — Developer ID 서명·공증을 하지 않으므로 처음 열 때 macOS가 "확인되지 않은 개발자" 경고로 막는다.
 
-1. DMG를 열고 `Ridgeline.app`을 응용 프로그램 폴더로 끈다.
+1. DMG를 열고 `Trail Studio.app`을 응용 프로그램 폴더로 끈다.
 2. Finder에서 앱을 **우클릭(Control-클릭) → 열기** → 경고 창에서 **열기**를 누른다.
-3. 열기 버튼이 없으면(macOS 15 이상) 한 번 실행을 시도한 뒤 **시스템 설정 → 개인정보 보호 및 보안**의 "Ridgeline이(가) 차단되었습니다" 옆 **그래도 열기**를 누르고 암호로 확인한다.
-4. "손상되었기 때문에 열 수 없습니다"가 뜨면(서명이 없는 Apple Silicon 앱을 내려받았을 때) 터미널에서 격리 속성을 지운 뒤 다시 연다: `xattr -dr com.apple.quarantine /Applications/Ridgeline.app`.
+3. 열기 버튼이 없으면(macOS 15 이상) 한 번 실행을 시도한 뒤 **시스템 설정 → 개인정보 보호 및 보안**의 "Trail Studio이(가) 차단되었습니다" 옆 **그래도 열기**를 누르고 암호로 확인한다.
+4. "손상되었기 때문에 열 수 없습니다"가 뜨면(서명이 없는 Apple Silicon 앱을 내려받았을 때) 터미널에서 격리 속성을 지운 뒤 다시 연다: `xattr -dr com.apple.quarantine /Applications/Trail Studio.app`.
 
 한 번 허용하면 이후에는 그냥 열린다.
 
@@ -194,7 +195,7 @@ npm run dist:mac   # = electron-vite build && electron-builder --mac
 npm run dist:win   # = electron-vite build && electron-builder --win
 ```
 
-- 결과: `release/Ridgeline-Setup-<버전>-x64.exe`(NSIS 설치 마법사, 64비트). macOS에서도 Wine 없이 만들 수 있다. 설정은 `electron-builder.yml`의 `win`·`nsis`.
+- 결과: `release/Trail Studio-Setup-<버전>-x64.exe`(NSIS 설치 마법사, 64비트). macOS에서도 Wine 없이 만들 수 있다. 설정은 `electron-builder.yml`의 `win`·`nsis`.
 - 사용자 단위 설치라 관리자 권한이 필요 없고, 설치 폴더를 고를 수 있으며 바탕화면·시작 메뉴 바로가기를 만든다. 제거는 Windows 설정 → 앱에서 한다.
 - 아이콘은 `build/Icon.png`(1024px)에서 만든다.
 
@@ -202,7 +203,7 @@ npm run dist:win   # = electron-vite build && electron-builder --win
 
 ## 9. 구독 결제 (토스페이먼츠 자동결제)
 
-Ridgeline Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 해 주지 않으므로, 갱신 청구는 Supabase Edge Function(`billing-renew`)을 pg_cron이 한 시간마다 불러서 한다. 서버 쪽 구성은 다음과 같다.
+Trail Studio Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 해 주지 않으므로, 갱신 청구는 Supabase Edge Function(`billing-renew`)을 pg_cron이 한 시간마다 불러서 한다. 서버 쪽 구성은 다음과 같다.
 
 | 구성 | 위치 |
 | --- | --- |
@@ -522,3 +523,38 @@ delete from public.field_reports where expires_at < now();
 
 - 계정을 지우면(Authentication → Users) 그 계정의 제보도 함께 지워진다(`on delete cascade`).
 
+## 12. 서비스 이름 변경: Trail Studio (F23)
+
+서비스 이름을 Ridgeline에서 Trail Studio로 바꾸면서 코드 밖에서 해야 하는 일이다. **웹 배포 전에** 1~4를 마친다. 내부 식별자(DB 함수 `ridgeline_*`, 오류 코드 `RIDGELINE_*`, 저장소 키 `ridgeline.*`, IndexedDB 이름, 크론 작업·Vault 비밀 이름, Supabase `project_id`)는 바꾸지 않으므로 마이그레이션·크론은 손대지 않는다.
+
+| 항목 | 이전 | 이후 |
+| --- | --- | --- |
+| 기본 웹 주소 | `https://ridgeline-beige-chi.vercel.app` | `https://trail-studio.vercel.app` (옛 주소는 308로 넘긴다) |
+| 모바일 로그인 redirect URL | `ridgeline://auth/callback` | `trailstudio://auth/callback` |
+| 모바일 앱 ID (iOS·Android) | `com.ridgeline.app` | `app.trailstudio` |
+| 데스크탑 appId · productName | `app.ridgeline.desktop` · `Ridgeline` | `app.trailstudio.desktop` · `Trail Studio` |
+| 결제 주문명 | `Ridgeline Plus 월/연 구독` | `Trail Studio Plus 월/연 구독` |
+
+1. **Vercel 별칭 추가**: Vercel 프로젝트 → Settings → Domains에서 `trail-studio.vercel.app`을 추가한다. 옛 별칭 `ridgeline-beige-chi.vercel.app`은 **지우지 않는다**(옛 링크·북마크를 새 주소로 넘기는 데 쓴다).
+2. **`.env.local` 수정(직접)**: `VITE_PUBLIC_SITE_URL=https://trail-studio.vercel.app`. 공유 미리보기 절대 주소(`og:url`·`og:image`·`canonical`), 데스크탑·모바일의 처리방침·약관·구독 링크가 이 값으로 만들어진다.
+   - **2번 이후 모바일(`npm run mobile:sync`)·데스크탑 앱을 다시 빌드한다.** 이미 빌드된 번들에는 옛 `VITE_PUBLIC_SITE_URL`이 박혀 있어 등산로 타일·처리방침 링크가 옛 주소를 가리키고, 모바일 CSP `connect-src`도 옛 주소만 허용한다(WebView의 타일 요청이 새 주소로 넘겨지면 CSP에 막힌다).
+3. **Supabase Authentication → URL Configuration**:
+   - **Site URL**을 `https://trail-studio.vercel.app`으로 바꾼다.
+   - **Redirect URLs**에 `https://trail-studio.vercel.app/`(끝 슬래시까지)와 `trailstudio://auth/callback`을 추가한다.
+   - 옛 항목(`https://ridgeline-beige-chi.vercel.app/`, `ridgeline://auth/callback`)은 넘어가는 동안 남겨 둔다. 새 버전 배포와 모바일 앱 재설치가 끝나면 지운다.
+4. **결제 Edge Function**:
+   - 함수 비밀 `ALLOWED_ORIGINS`에 `https://trail-studio.vercel.app`을 추가한다(옛 주소는 넘어가는 동안 남겨 둔다): `npx supabase secrets set ALLOWED_ORIGINS=<기존 값>,https://trail-studio.vercel.app`.
+   - 주문명이 `Trail Studio Plus …`로 바뀌었으므로 함수를 다시 배포한다(9.3 `npx supabase functions deploy`). 클라이언트와 서버 주문명은 패리티 테스트로 묶여 있다.
+5. **웹 배포**: `npm run deploy:web`. 배포 뒤 확인한다.
+   - `curl -sI https://ridgeline-beige-chi.vercel.app/?code=x` → `308`, `location: https://trail-studio.vercel.app/?code=x`.
+   - `curl -sI "https://ridgeline-beige-chi.vercel.app/app/?subscribe=1"` → `308`, `location: https://trail-studio.vercel.app/?subscribe=1`.
+   - `curl -sI https://trail-studio.vercel.app/` → `200`(넘기지 않음).
+   - 308은 경로·쿼리를 유지하지만, 전환 **전에** 옛 주소에서 시작한 로그인·결제는 새 주소에서 끝나지 않는다(PKCE verifier·Supabase 세션이 옛 origin 저장소에 있다). 전환 뒤 새 주소에서 시작한 흐름만 정상 완료되므로, 그 사이 사용자는 새 주소에서 다시 시도해야 한다.
+   - 옛 주소의 브라우저 저장 데이터(기기에만 저장한 웹 계획, 로그인 세션)는 새 주소로 옮겨지지 않는다 — 알려진 한계로 받아들였다(스펙 F23). 로그인 사용자는 새 주소에서 다시 로그인하면 된다.
+   - 새 주소에서 로그인(구글·카카오)과 구독 화면(`/?subscribe=1`)이 열리는지, 공유 미리보기(카카오 공유 디버거 캐시 초기화 후)에 새 이름·이미지가 나오는지.
+6. **OAuth 공급자 화면(권장)**: Google OAuth 동의 화면의 앱 이름·홈페이지(8절 "Google OAuth 앱 게시"), Kakao 앱 이름·플랫폼(Web) 도메인에 새 이름·주소를 넣는다. 승인된 도메인에 `trail-studio.vercel.app`이 필요하면 추가한다.
+7. **소개 페이지 캡처 다시 만들기**: 경로 분석 등 앱 화면이 보이는 캡처(`src/web/public/landing/*.webp`)에는 옛 상단바 글자가 찍혀 있다. 새 주소 배포 뒤 `npm run capture-landing`으로 다시 만들고 한 번 더 배포한다.
+
+**데스크탑**: 설치 파일 이름이 `Trail Studio-<버전>-<arch>.dmg`·`Trail Studio-Setup-<버전>-x64.exe`로 바뀐다. appId가 바뀌므로 macOS·Windows는 다른 앱으로 보며, 사용자는 옛 앱(`Ridgeline.app`/Ridgeline 설치본)을 지우고 새로 설치한다. 계획 파일·캐시가 있는 userData 폴더는 이름과 관계없이 기존 `RIDGELINE` 폴더(macOS `~/Library/Application Support/RIDGELINE`, Windows `%APPDATA%\RIDGELINE`)를 그대로 쓴다(`src/main/UserDataPath.ts`).
+
+**모바일**: 스토어 출시 전이므로 옛 앱 ID·딥링크 스킴은 남기지 않는다. 앱 ID가 바뀌어 기기에는 새 앱으로 설치되므로, 테스트 기기의 옛 앱(`com.ridgeline.app`)은 지운다. 네이티브 프로젝트를 다시 맞추려면 `npm run mobile:sync`를 실행한다(생성 파일 `capacitor.config.json`도 새 appId로 바뀐다).

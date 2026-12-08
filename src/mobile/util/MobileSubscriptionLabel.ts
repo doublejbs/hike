@@ -1,6 +1,6 @@
 import { LoadState } from '@renderer/model/LoadState';
 
-export const SUBSCRIPTION_PLUS_LABEL = 'Ridgeline Plus 이용 중';
+export const SUBSCRIPTION_PLUS_LABEL = 'Trail Studio Plus 이용 중';
 export const SUBSCRIPTION_FREE_LABEL = '무료';
 export const SUBSCRIPTION_CHECKING_LABEL = '확인 중';
 /** 비로그인 (구독 상태는 로그인 뒤에 읽는다 — F12-A) */

@@ -21,7 +21,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 const OUTPUT_DIR = path.join(REPO_ROOT, 'src/web/public/landing');
 // 앱은 사이트 루트에 있다 (F21 — 소개 페이지는 /about/)
-const DEFAULT_CAPTURE_URL = 'https://ridgeline-beige-chi.vercel.app/';
+const DEFAULT_CAPTURE_URL = 'https://trail-studio.vercel.app/';
 const CAPTURE_URL = process.env.CAPTURE_URL || DEFAULT_CAPTURE_URL;
 const ONLY = (process.env.CAPTURE_ONLY || '')
   .split(',')

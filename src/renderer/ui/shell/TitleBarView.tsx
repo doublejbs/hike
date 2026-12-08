@@ -27,7 +27,7 @@ export const TitleBarView = () => {
       <div className="titlebar__traffic" aria-hidden="true" />
       <div className="titlebar__brand">
         <BrandMarkView />
-        <span className="titlebar__name">RIDGELINE</span>
+        <span className="titlebar__name">TRAIL STUDIO</span>
       </div>
       <nav className="titlebar__crumbs" aria-label="현재 위치">
         <span className="titlebar__crumb">산 탐색</span>

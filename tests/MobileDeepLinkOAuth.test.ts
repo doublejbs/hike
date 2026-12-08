@@ -8,7 +8,7 @@ import {
 import type { ListenerHandle } from '@mobile/DeepLinkOAuthAdapter';
 
 const ORIGIN = 'https://proj.supabase.co';
-const AUTHORIZE_URL = `${ORIGIN}/auth/v1/authorize?provider=google&redirect_to=ridgeline%3A%2F%2Fauth%2Fcallback`;
+const AUTHORIZE_URL = `${ORIGIN}/auth/v1/authorize?provider=google&redirect_to=trailstudio%3A%2F%2Fauth%2Fcallback`;
 const CALLBACK_URL = `${OAUTH_MOBILE_REDIRECT_URL}?code=secret-code`;
 const OPEN_FAILED_MESSAGE = '로그인 창을 열지 못했습니다. 다시 시도해 주세요.';
 
@@ -69,11 +69,11 @@ describe('DeepLinkOAuthAdapter (모바일 딥링크 로그인)', () => {
     vi.useRealTimers();
   });
 
-  it('redirect URL은 ridgeline://auth/callback, 시간 상한은 5분', async () => {
+  it('redirect URL은 trailstudio://auth/callback, 시간 상한은 5분', async () => {
     const { deps } = createFakeNative();
     const adapter = createDeepLinkOAuthAdapter(deps);
 
-    expect(await adapter.getOAuthRedirectUrl()).toBe('ridgeline://auth/callback');
+    expect(await adapter.getOAuthRedirectUrl()).toBe('trailstudio://auth/callback');
     expect(MOBILE_OAUTH_TIMEOUT_MS).toBe(300_000);
   });
 
@@ -130,9 +130,10 @@ describe('DeepLinkOAuthAdapter (모바일 딥링크 로그인)', () => {
 
     for (const url of [
       'https://example.com/auth/callback?code=x',
-      'ridgeline://other',
-      'ridgeline://auth/callbackx?code=x',
-      'ridgeline://evil/auth/callback?code=x',
+      'trailstudio://other',
+      'trailstudio://auth/callbackx?code=x',
+      'trailstudio://evil/auth/callback?code=x',
+      'ridgeline://auth/callback?code=x',
       tooLong,
     ]) {
       native.emitUrl(url);

@@ -67,7 +67,7 @@ const chargeRequest = {
   customerKey: CUSTOMER_KEY,
   amount: 4900,
   orderId: ORDER_ID,
-  orderName: 'Ridgeline Plus 월 구독',
+  orderName: 'Trail Studio Plus 월 구독',
 };
 
 describe('createTossApiClient 공통', () => {
@@ -242,7 +242,7 @@ describe('chargeBilling', () => {
       customerKey: CUSTOMER_KEY,
       amount: 4900,
       orderId: ORDER_ID,
-      orderName: 'Ridgeline Plus 월 구독',
+      orderName: 'Trail Studio Plus 월 구독',
       customerEmail: 'hiker@example.com',
     });
     expect(result).toEqual({

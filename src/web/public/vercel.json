@@ -8,6 +8,28 @@
   "redirects": [
     {
       "source": "/app/:path(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "ridgeline-beige-chi\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://trail-studio.vercel.app/:path",
+      "permanent": true
+    },
+    {
+      "source": "/:path(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "ridgeline-beige-chi\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://trail-studio.vercel.app/:path",
+      "permanent": true
+    },
+    {
+      "source": "/app/:path(.*)",
       "destination": "/:path",
       "permanent": true
     }

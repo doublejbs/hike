@@ -53,8 +53,8 @@ describe('BillingPricing', () => {
     expect(YEARLY_PRICE).toBe(49000);
     expect(resolvePrice(PlanInterval.MONTH)).toBe(4900);
     expect(resolvePrice(PlanInterval.YEAR)).toBe(49000);
-    expect(resolveOrderName(PlanInterval.MONTH)).toBe('Ridgeline Plus 월 구독');
-    expect(resolveOrderName(PlanInterval.YEAR)).toBe('Ridgeline Plus 연 구독');
+    expect(resolveOrderName(PlanInterval.MONTH)).toBe('Trail Studio Plus 월 구독');
+    expect(resolveOrderName(PlanInterval.YEAR)).toBe('Trail Studio Plus 연 구독');
   });
 
   it('원화를 세 자리 쉼표로 표시한다', () => {

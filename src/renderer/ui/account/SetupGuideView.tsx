@@ -48,7 +48,7 @@ const REQUIRED_VARIABLES: IssueText[] = [
 export const SetupGuideView = ({ issues }: Props) => (
   <AccountScreenView
     title="서버 설정이 필요합니다"
-    subtitle="Ridgeline은 로그인과 계정 저장에 Supabase를 씁니다. 아래 값을 고친 뒤 dev 서버를 다시 띄우거나 다시 빌드해 주세요."
+    subtitle="Trail Studio는 로그인과 계정 저장에 Supabase를 씁니다. 아래 값을 고친 뒤 dev 서버를 다시 띄우거나 다시 빌드해 주세요."
     isWide
   >
     {issues.includes(CloudConfigIssue.SECRET_KEY) ? (
