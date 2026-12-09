@@ -4,6 +4,7 @@ import type { ProfileSample } from '@shared/model/ProfileSample';
 import type { RouteStats } from '@shared/model/RouteStats';
 import type { SacScale } from '@shared/model/SacScale';
 import type { TimetableSettings } from '@shared/model/TimetableSettings';
+import type { TimetableWaypointSlots } from '@shared/model/TimetableWaypointSlots';
 import { createDefaultTimetableSettings } from '@shared/domain/route/TimetableSettingsRules';
 import { LoadState } from '@renderer/model/LoadState';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
@@ -32,10 +33,10 @@ export interface RouteAnalysis {
   hasElevationFailed: boolean;
 }
 
-/** 형상과 머묾 배열(F27)을 함께 담은 경로 스냅숏 (탈출로로 바꾸기 되돌리기 — F28) */
+/** 형상과 경유점 자리 배열(머묾 F27·숙박 F30)을 함께 담은 경로 스냅숏 (탈출로로 바꾸기 되돌리기 — F28) */
 export interface RouteSnapshot {
   geometry: RouteGeometry;
-  stayMinutes: number[];
+  slots: TimetableWaypointSlots;
 }
 
 interface RouteState extends RouteGeometry, RouteAnalysis {
@@ -49,7 +50,7 @@ interface RouteState extends RouteGeometry, RouteAnalysis {
   /** 산행 시간표 설정 (F27 — 계획에 함께 저장, 잠긴 계정에서도 지우지 않는다) */
   timetable: TimetableSettings;
   setEditing: (isEditing: boolean) => void;
-  /** 형상을 바꾼다. 시간표 설정(머묾 배열 등)을 함께 넘기면 한 번의 set으로 바꿔 길이가 어긋난 중간 상태를 내보내지 않는다 */
+  /** 형상을 바꾼다. 시간표 설정(머묾·숙박 배열 등)을 함께 넘기면 한 번의 set으로 바꿔 길이가 어긋난 중간 상태를 내보내지 않는다 */
   setGeometry: (geometry: RouteGeometry, timetable?: TimetableSettings) => void;
   setAnalysis: (analysis: RouteAnalysis, state: LoadState) => void;
   setAnalysisState: (state: LoadState) => void;

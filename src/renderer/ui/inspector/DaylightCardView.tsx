@@ -10,6 +10,8 @@ interface Props {
   daylight: DaylightPlan;
   /** 소요 시간이 시간표 기준(휴식·머묾 포함)인지 (F27-C) */
   includesBreaks: boolean;
+  /** 숙박이 있어 1일차 기준으로 계산했는지 (F30) */
+  isFirstDayBasis: boolean;
 }
 
 const TIMELINE_TICKS = [0, 6, 12, 18, 24];
@@ -24,7 +26,7 @@ const NIGHT_HIKE_MARGIN_TEXT = '야간';
 
 const toPercent = (fraction: number): string => `${(fraction * 100).toFixed(2)}%`;
 
-export const DaylightCardView = ({ daylight, includesBreaks }: Props) => {
+export const DaylightCardView = ({ daylight, includesBreaks, isFirstDayBasis }: Props) => {
   const {
     departure,
     arrival,
@@ -43,7 +45,7 @@ export const DaylightCardView = ({ daylight, includesBreaks }: Props) => {
     showsPreDawnNotice,
     tightNotice,
     durationNote,
-  } = useDaylightCardState(daylight, includesBreaks);
+  } = useDaylightCardState(daylight, includesBreaks, isFirstDayBasis);
   const darkDuration = formatDuration(daylight.darkMinutes * SECONDS_PER_MINUTE);
 
   return (

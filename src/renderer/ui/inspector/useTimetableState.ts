@@ -13,17 +13,20 @@ import type { LatestDepartureDisplayMode } from '@renderer/model/LatestDeparture
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { formatClock, formatClockWithDayOffset, formatDayOffset, formatDistance, formatDuration } from '@renderer/util/Format';
 import type { RouteSchedule } from '@renderer/util/RouteSchedule';
-import { describeLatestDeparture } from '@renderer/util/RouteSchedule';
-import type { TimetableDraft } from '@renderer/util/TimetableDisplay';
+import { describeLatestDeparture, isMultiDayTimetable } from '@renderer/util/RouteSchedule';
+import type { TimetableDayGroup, TimetableDraft } from '@renderer/util/TimetableDisplay';
 import {
-  LATEST_DEPARTURE_BASIS_TEXT,
-  LATEST_DEPARTURE_IMPOSSIBLE_DETAIL,
+  describeLatestDepartureBasis,
+  describeLatestDepartureImpossibleDetail,
   formatPauseBreakdown,
+  formatTripDays,
+  groupTimetableRowsByDay,
   labelTimetableRow,
   parseMinutesDraft,
   resolveLatestDepartureMode,
   resolveTimetableDraft,
 } from '@renderer/util/TimetableDisplay';
+import { useTimetableOvernightState } from './useTimetableOvernightState';
 
 /** 세 단 선택의 항목 */
 export interface TimetableOption<T> {
@@ -40,14 +43,32 @@ export interface TimetableRowDisplay {
   distance: string;
   /** 머묾 입력 칸에 보일 문자열 (입력 중이면 draft) */
   stayInput: string;
-  /** 머묾 입력은 중간 경유점만 */
+  /** 머묾 입력은 중간 경유점만 (숙박 지점은 머묾 대신 다음 날 출발 시각) */
   isStayEditable: boolean;
   isStart: boolean;
   isEnd: boolean;
+  /** 이 경유점에 도착하는 일차 (F30) */
+  day: number;
+  /** 숙박 지점인지 (다일 산행이 잠겼으면 늘 false) */
+  isOvernight: boolean;
+  /** 숙박 토글을 보일지 (중간 경유점 + 다일 산행 열림) */
+  isOvernightEditable: boolean;
+  /** 숙박 자리에 잠금 표시를 할지 (중간 경유점 + 다일 산행 잠김) */
+  isOvernightLocked: boolean;
+  /** 다음 날 출발 시각 입력 값 "HH:mm" */
+  overnightInput: string;
 }
+
+/** 일차별로 묶은 시간표 행 (숙박이 없으면 머리 행 없는 한 묶음) */
+export type TimetableRowGroupDisplay = TimetableDayGroup<TimetableRowDisplay>;
 
 /** 요약 표시 값 */
 export interface TimetableSummaryDisplay {
+  /** 숙박이 있어 여러 날인지 — KPI를 "전체 일정 / 걷는 시간 / 도착 예정"으로 바꾼다 (F30) */
+  isMultiDay: boolean;
+  /** 전체 일정 일수 ("2일") */
+  tripDays: string;
+  /** 이동 + 휴식 + 머묾 (숙박 대기 제외) */
   total: string;
   moving: string;
   arrival: string;
@@ -85,6 +106,7 @@ const COMMIT_KEY = 'Enter';
 
 /**
  * 경로 탭 "산행 시간표" 섹션 (F27-D): 설정 줄·시간표·요약, 잠긴 계정이면 잠금 뷰.
+ * 숙박(F30)이 있으면 표를 일차별로 묶고, 요약을 전체 일정 기준으로 바꾼다.
  * 휴식·머묾 숫자 입력은 입력 중 문자열(draft)을 들고 있다가 blur·Enter 때 정규화해 반영한다.
  * draft는 시작할 때의 기준(설정·경유점·잠금)과 함께 들고, 기준이 바뀌면 버린다(같은 인덱스의 다른 경유점에 반영되지 않게)
  */
@@ -99,36 +121,62 @@ export const useTimetableState = ({ schedule, isTimetableAvailable }: Params) =>
   const { timetable, latestDeparture } = schedule;
   const lastIndex = (timetable?.rows.length ?? 0) - 1;
   const departureDate = new Date(departure);
+  const isMultiDay = isMultiDayTimetable(timetable);
+  const {
+    isMultiDayAvailable,
+    overnightLockLabel,
+    readOvernightInput,
+    handleOvernightToggle,
+    handleOvernightTimeChange,
+    handleOvernightLockClick,
+  } = useTimetableOvernightState({ settings, waypointCount: waypoints.length });
 
   const formatRowClock = (iso: string | null): string =>
     iso ? formatClockWithDayOffset(new Date(iso), departureDate) : EMPTY_TEXT;
 
-  const rows: TimetableRowDisplay[] = (timetable?.rows ?? []).map((row) => ({
-    index: row.index,
-    label: labelTimetableRow(row.index, lastIndex),
-    arrival: formatRowClock(row.arrival),
-    departure: formatRowClock(row.departure),
-    distance: formatDistance(row.cumulativeDistance),
-    stayInput: draft.stays[row.index] ?? String(row.stayMinutes),
-    isStayEditable: row.index > 0 && row.index < lastIndex,
-    isStart: row.index === 0,
-    isEnd: row.index === lastIndex,
-  }));
+  const rows: TimetableRowDisplay[] = (timetable?.rows ?? []).map((row) => {
+    const isMiddle = row.index > 0 && row.index < lastIndex;
+
+    return {
+      index: row.index,
+      label: labelTimetableRow(row.index, lastIndex),
+      arrival: formatRowClock(row.arrival),
+      departure: formatRowClock(row.departure),
+      distance: formatDistance(row.cumulativeDistance),
+      stayInput: draft.stays[row.index] ?? String(row.stayMinutes),
+      isStayEditable: isMiddle && !row.isOvernight,
+      isStart: row.index === 0,
+      isEnd: row.index === lastIndex,
+      day: row.day,
+      isOvernight: row.isOvernight,
+      isOvernightEditable: isMiddle && isMultiDayAvailable,
+      isOvernightLocked: isMiddle && !isMultiDayAvailable,
+      overnightInput: readOvernightInput(row.index),
+    };
+  });
+
+  const groups: TimetableRowGroupDisplay[] = groupTimetableRowsByDay(
+    rows,
+    timetable?.days ?? [],
+    schedule.daySunsets,
+  );
 
   const finalArrival = timetable?.rows.at(-1)?.arrival ?? null;
   const finalArrivalDate = finalArrival ? new Date(finalArrival) : null;
 
   const summary: TimetableSummaryDisplay | null = timetable
     ? {
-        total: formatDuration(timetable.totals.totalSeconds),
+        isMultiDay,
+        tripDays: formatTripDays(timetable.days.length),
+        total: formatDuration(timetable.totals.activeSeconds),
         moving: formatDuration(timetable.totals.movingSeconds),
         arrival: finalArrivalDate ? formatClock(finalArrivalDate) : EMPTY_TEXT,
         arrivalDayOffset: (finalArrivalDate && formatDayOffset(finalArrivalDate, departureDate)) || undefined,
         pauseBreakdown: formatPauseBreakdown(timetable.totals),
         latestDepartureMode: resolveLatestDepartureMode(latestDeparture),
         latestDepartureText: describeLatestDeparture(latestDeparture, departureDate) ?? '',
-        latestDepartureBasis: LATEST_DEPARTURE_BASIS_TEXT,
-        latestDepartureImpossibleDetail: LATEST_DEPARTURE_IMPOSSIBLE_DETAIL,
+        latestDepartureBasis: describeLatestDepartureBasis(isMultiDay),
+        latestDepartureImpossibleDetail: describeLatestDepartureImpossibleDetail(isMultiDay),
       }
     : null;
 
@@ -212,7 +260,9 @@ export const useTimetableState = ({ schedule, isTimetableAvailable }: Params) =>
     restInput: draft.rest ?? String(settings.restMinutesPerHour),
     paceOptions: PACE_OPTIONS,
     packOptions: PACK_OPTIONS,
-    rows,
+    groups,
+    hasRows: rows.length > 0,
+    overnightLockLabel,
     summary,
     handlePaceChange,
     handlePackChange,
@@ -222,5 +272,8 @@ export const useTimetableState = ({ schedule, isTimetableAvailable }: Params) =>
     handleStayChange,
     handleStayBlur,
     handleStayKeyDown,
+    handleOvernightToggle,
+    handleOvernightTimeChange,
+    handleOvernightLockClick,
   };
 };

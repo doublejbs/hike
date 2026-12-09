@@ -9,6 +9,7 @@ import { useRouteStore } from '@renderer/state/RouteStore';
 import { usePaidFeature } from '@renderer/ui/billing/usePaidFeature';
 import { fromLocalInputValue, toLocalInputValue } from '@renderer/util/DateInput';
 import { useRouteScheduleState } from '@renderer/ui/route/useRouteScheduleState';
+import { isMultiDayTimetable } from '@renderer/util/RouteSchedule';
 
 export const useRouteTabState = () => {
   const mountain = useExploreStore((state) => state.mountain);
@@ -60,6 +61,8 @@ export const useRouteTabState = () => {
     isTimetableAvailable,
     daylight: schedule.daylight,
     daylightIncludesBreaks: schedule.timetable !== null,
+    // 숙박이 있으면 일조 카드는 1일차 기준이다 (F30)
+    daylightIsFirstDayBasis: isMultiDayTimetable(schedule.timetable),
     canUseFlythrough,
     canUseWeather,
     departureInput: toLocalInputValue(departure),

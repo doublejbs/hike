@@ -16,6 +16,7 @@ import { buildScheduleTimetable, resolveRouteElapsed } from '@renderer/util/Rout
 import { computeSceneDate, findForecastHour, hasSignificantSunChange } from '@renderer/util/SceneTime';
 
 const selectCanUseTimetable = selectCanUseFeature(PaidFeature.TIMETABLE);
+const selectCanUseMultiDay = selectCanUseFeature(PaidFeature.MULTI_DAY);
 
 const isSameTimetableInput = (left: ScheduleTimetableInput, right: ScheduleTimetableInput): boolean =>
   left.legStats === right.legStats &&
@@ -23,11 +24,13 @@ const isSameTimetableInput = (left: ScheduleTimetableInput, right: ScheduleTimet
   left.analysisState === right.analysisState &&
   left.departure === right.departure &&
   left.settings === right.settings &&
-  left.isTimetableAvailable === right.isTimetableAvailable;
+  left.isTimetableAvailable === right.isTimetableAvailable &&
+  left.isMultiDayAvailable === right.isMultiDayAvailable;
 
 /**
  * 가상 등산 중 `출발 시각 + 현재 지점까지의 예상 경과 시간`의 태양 위치·예보 칸을 SceneStore에 기록한다.
- * 경과는 HUD와 같은 기준이다 — 시간표를 쓸 수 있는 계정이면 시간표(휴식·머묾 포함), 잠김이면 Tobler 경과 (F27-C).
+ * 경과는 HUD와 같은 기준이다 — 시간표를 쓸 수 있는 계정이면 시간표(휴식·머묾 포함, 숙박 지점에서는 다음 날 아침으로 넘어간다 — F30),
+ * 잠김이면 Tobler 경과 (F27-C).
  * 진행 거리는 프레임마다 바뀌므로 React 렌더 없이 스토어를 구독하고,
  * 태양 위치 변화가 의미 있을 때·예보 칸이 바뀔 때만 스토어를 갱신한다(스로틀).
  */
@@ -70,6 +73,7 @@ export const useSceneClockSync = (): void => {
         departure,
         settings: route.timetable,
         isTimetableAvailable: selectCanUseTimetable(useSubscriptionStore.getState()),
+        isMultiDayAvailable: selectCanUseMultiDay(useSubscriptionStore.getState()),
       });
       const sample = sampleProfileAt(profile, times, distance);
       const elapsed = resolveRouteElapsed({ timetable, profile, times, waypointDistances, distance });

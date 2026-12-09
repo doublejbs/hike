@@ -6,11 +6,14 @@ import { buildProfile } from '@shared/domain/route/ProfileBuilder';
 import { computeRouteStats } from '@shared/domain/route/RouteStats';
 import type { TrailGraph } from '@shared/domain/route/TrailGraph';
 import { findNearestNode, findShortestPath } from '@shared/domain/route/TrailGraph';
+import type { TimetableWaypointSlots } from '@shared/model/TimetableWaypointSlots';
 import {
-  appendStayMinutes,
-  removeStayMinutesAt,
-  resizeStayMinutes,
-  reverseStayMinutes,
+  appendWaypointSlots,
+  createEmptyWaypointSlots,
+  pickWaypointSlots,
+  removeWaypointSlotsAt,
+  resizeWaypointSlots,
+  reverseWaypointSlots,
 } from '@shared/domain/route/TimetableSettingsRules';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { LoadState } from '@renderer/model/LoadState';
@@ -157,27 +160,32 @@ export const analyzeRoute = async (): Promise<void> => {
   );
 };
 
-/** 지금 경유점 수를 기준으로 머묾 배열(F27)을 바꾼 새 배열 — 형상을 바꾸기 전에 부른다 */
-const deriveStayMinutes = (transform: (stayMinutes: readonly number[], length: number) => number[]): number[] => {
+/**
+ * 지금 경유점 수를 기준으로 경유점 자리 배열(머묾 F27·숙박 F30)을 바꾼 새 배열 — 형상을 바꾸기 전에 부른다.
+ * 두 배열은 늘 같은 변환을 함께 받아 같은 자리를 따라 움직인다
+ */
+const deriveWaypointSlots = (
+  transform: (slots: TimetableWaypointSlots, length: number) => TimetableWaypointSlots,
+): TimetableWaypointSlots => {
   const { timetable, waypoints } = useRouteStore.getState();
 
-  return transform(timetable.stayMinutes, waypoints.length);
+  return transform(pickWaypointSlots(timetable), waypoints.length);
 };
 
-/** 경유점 addedCount개를 끝에 붙일 때의 머묾 배열 (추가된 자리는 0) */
-const appendedStayMinutes = (addedCount: number): number[] =>
-  deriveStayMinutes((stayMinutes, length) => appendStayMinutes(stayMinutes, length, addedCount));
+/** 경유점 addedCount개를 끝에 붙일 때의 자리 배열 (추가된 자리는 머묾 0·숙박 아님) */
+const appendedWaypointSlots = (addedCount: number): TimetableWaypointSlots =>
+  deriveWaypointSlots((slots, length) => appendWaypointSlots(slots, length, addedCount));
 
 /**
- * 편집된 경로 형상과 그에 맞춘 머묾 배열(F27)을 반영하고 다시 분석한다.
+ * 편집된 경로 형상과 그에 맞춘 자리 배열(머묾·숙박)을 반영하고 다시 분석한다.
  * 경유점 선택은 인덱스로 가리키므로, 목록이 바뀌면 다른 경유점을 가리키지 않게 선택을 해제한다.
  */
-const applyGeometry = (geometry: RouteGeometry, stayMinutes: number[]): void => {
+const applyGeometry = (geometry: RouteGeometry, slots: TimetableWaypointSlots): void => {
   const { selected, select } = useSelectionStore.getState();
   const { timetable, setGeometry } = useRouteStore.getState();
 
   useFlythroughStore.getState().exit();
-  setGeometry(geometry, { ...timetable, stayMinutes });
+  setGeometry(geometry, { ...timetable, stayMinutes: slots.stayMinutes, overnights: slots.overnights });
 
   if (selected?.type === ObjectType.WAYPOINT) {
     select(null);
@@ -186,34 +194,38 @@ const applyGeometry = (geometry: RouteGeometry, stayMinutes: number[]): void => 
   void analyzeRoute();
 };
 
-const commitGeometry = (waypoints: SnappedWaypoint[], legs: GeoPoint[][], stayMinutes: number[]): void => {
-  applyGeometry({ waypoints, legs, sourcePath: null }, stayMinutes);
+const commitGeometry = (
+  waypoints: SnappedWaypoint[],
+  legs: GeoPoint[][],
+  slots: TimetableWaypointSlots,
+): void => {
+  applyGeometry({ waypoints, legs, sourcePath: null }, slots);
 };
 
 /**
- * 경로 형상을 통째로 바꾼다 (탈출로로 바꾸기 — F28). 다른 편집과 같이 형상·머묾 배열을 한 번의 set으로 바꾸고
+ * 경로 형상을 통째로 바꾼다 (탈출로로 바꾸기 — F28). 다른 편집과 같이 형상·자리 배열을 한 번의 set으로 바꾸고
  * 원본 경로(sourcePath)는 버린다
  */
 export const replaceRouteGeometry = (
   geometry: Pick<RouteGeometry, 'waypoints' | 'legs'>,
-  stayMinutes: number[],
+  slots: TimetableWaypointSlots,
 ): void => {
-  commitGeometry(geometry.waypoints, geometry.legs, stayMinutes);
+  commitGeometry(geometry.waypoints, geometry.legs, slots);
 };
 
-/** 지금 경로의 스냅숏 (머묾 배열은 경유점 수에 맞춘 새 배열) — restoreRouteSnapshot으로 되살린다 */
+/** 지금 경로의 스냅숏 (자리 배열은 경유점 수에 맞춘 새 배열) — restoreRouteSnapshot으로 되살린다 */
 export const captureRouteSnapshot = (): RouteSnapshot => {
-  const { waypoints, legs, sourcePath, timetable } = useRouteStore.getState();
+  const { waypoints, legs, sourcePath } = useRouteStore.getState();
 
   return {
     geometry: { waypoints, legs, sourcePath },
-    stayMinutes: resizeStayMinutes(timetable.stayMinutes, waypoints.length),
+    slots: deriveWaypointSlots(resizeWaypointSlots),
   };
 };
 
-/** 스냅숏의 형상(원본 경로 sourcePath 포함)과 머묾 배열로 되돌린다 */
+/** 스냅숏의 형상(원본 경로 sourcePath 포함)과 자리 배열(머묾·숙박)로 되돌린다 */
 export const restoreRouteSnapshot = (snapshot: RouteSnapshot): void => {
-  applyGeometry(snapshot.geometry, snapshot.stayMinutes);
+  applyGeometry(snapshot.geometry, snapshot.slots);
 };
 
 /** 모든 연속 경유점을 최단 경로로 다시 잇는다. 연결이 끊기면 null */
@@ -323,7 +335,7 @@ export const addWaypointAt = (point: GeoPoint): void => {
   const next: SnappedWaypoint = { nodeId: nearest.nodeId, point: nearest.point };
 
   if (!last) {
-    commitGeometry([next], [], appendedStayMinutes(1));
+    commitGeometry([next], [], appendedWaypointSlots(1));
 
     return;
   }
@@ -346,7 +358,7 @@ export const addWaypointAt = (point: GeoPoint): void => {
     return;
   }
 
-  commitGeometry([...waypoints, next], [...legs, leg], appendedStayMinutes(1));
+  commitGeometry([...waypoints, next], [...legs, leg], appendedWaypointSlots(1));
 };
 
 const toTrailLeg = (points: GeoPoint[]): GeoPoint[] => points.map((point) => ({ lng: point.lng, lat: point.lat }));
@@ -424,7 +436,7 @@ const appendTrail = (trail: Trail, start: NodeWaypoint, end: NodeWaypoint): void
 
   nextWaypoints.push(exit);
   nextLegs.push(trailLeg);
-  commitGeometry(nextWaypoints, nextLegs, appendedStayMinutes(nextWaypoints.length - waypoints.length));
+  commitGeometry(nextWaypoints, nextLegs, appendedWaypointSlots(nextWaypoints.length - waypoints.length));
 };
 
 /**
@@ -461,7 +473,7 @@ export const createRouteFromTrail = (trailId: string): void => {
   const { trail, start, end } = ends;
 
   if (useRouteStore.getState().waypoints.length === 0) {
-    commitGeometry([start, end], [toTrailLeg(trail.points)], appendedStayMinutes(2));
+    commitGeometry([start, end], [toTrailLeg(trail.points)], appendedWaypointSlots(2));
   } else {
     appendTrail(trail, start, end);
   }
@@ -476,16 +488,16 @@ export const removeWaypoint = (index: number): void => {
     return;
   }
 
-  const stayMinutes = deriveStayMinutes((stay, length) => removeStayMinutesAt(stay, length, index));
+  const slots = deriveWaypointSlots((current, length) => removeWaypointSlotsAt(current, length, index));
 
   if (index === waypoints.length - 1) {
-    commitGeometry(waypoints.slice(0, -1), legs.slice(0, -1), stayMinutes);
+    commitGeometry(waypoints.slice(0, -1), legs.slice(0, -1), slots);
 
     return;
   }
 
   if (index === 0) {
-    commitGeometry(waypoints.slice(1), legs.slice(1), stayMinutes);
+    commitGeometry(waypoints.slice(1), legs.slice(1), slots);
 
     return;
   }
@@ -502,16 +514,16 @@ export const removeWaypoint = (index: number): void => {
     return;
   }
 
-  commitGeometry(nextWaypoints, [...legs.slice(0, index - 1), bridge, ...legs.slice(index + 1)], stayMinutes);
+  commitGeometry(nextWaypoints, [...legs.slice(0, index - 1), bridge, ...legs.slice(index + 1)], slots);
 };
 
 export const undoWaypoint = (): void => {
   removeWaypoint(useRouteStore.getState().waypoints.length - 1);
 };
 
-/** 전체 초기화: 머묾 배열은 비우고 페이스·짐·휴식 설정은 그대로 둔다 (F27) */
+/** 전체 초기화: 머묾·숙박 배열은 비우고 페이스·짐·휴식 설정은 그대로 둔다 (F27·F30) */
 export const clearRoute = (): void => {
-  commitGeometry([], [], []);
+  commitGeometry([], [], createEmptyWaypointSlots());
 };
 
 export const reverseRoute = (): void => {
@@ -527,7 +539,7 @@ export const reverseRoute = (): void => {
       legs: [...legs].reverse().map((leg) => [...leg].reverse()),
       sourcePath: sourcePath ? [...sourcePath].reverse() : null,
     },
-    deriveStayMinutes(reverseStayMinutes),
+    deriveWaypointSlots(reverseWaypointSlots),
   );
 };
 

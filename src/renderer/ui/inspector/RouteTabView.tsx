@@ -28,6 +28,7 @@ export const RouteTabView = () => {
     isTimetableAvailable,
     daylight,
     daylightIncludesBreaks,
+    daylightIsFirstDayBasis,
     canUseFlythrough,
     canUseWeather,
     departureInput,
@@ -160,7 +161,11 @@ export const RouteTabView = () => {
         {!canUseWeather ? (
           <PaidFeatureLockView feature={PaidFeature.WEATHER} variant={PaidFeatureLockVariant.INLINE} />
         ) : daylight ? (
-          <DaylightCardView daylight={daylight} includesBreaks={daylightIncludesBreaks} />
+          <DaylightCardView
+            daylight={daylight}
+            includesBreaks={daylightIncludesBreaks}
+            isFirstDayBasis={daylightIsFirstDayBasis}
+          />
         ) : (
           <div className="faint inspector-note">경로를 만들면 예상 하산 시각과 일몰 여유를 계산합니다.</div>
         )}

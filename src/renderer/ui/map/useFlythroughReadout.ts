@@ -31,7 +31,8 @@ export const useFlythroughReadout = () => {
         : 0;
   // 장면 시각(useSceneClockSync)·프로파일 hover와 같은 기준 (F27-C)
   const elapsed = resolveRouteElapsed({ timetable, profile, times, waypointDistances, distance }) ?? 0;
-  const totalTime = timetable ? timetable.totals.totalSeconds : (times.at(-1) ?? 0);
+  // 벽시계 경과 — 숙박이 있으면 숙박 대기까지 들어간 출발~최종 도착 (F30)
+  const totalTime = timetable ? timetable.totals.elapsedSeconds : (times.at(-1) ?? 0);
   const departureTime = new Date(departure).getTime();
   const eta = sample && Number.isFinite(departureTime) ? new Date(departureTime + elapsed * 1000) : null;
 

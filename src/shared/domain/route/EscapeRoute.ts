@@ -6,7 +6,8 @@ import type { Poi } from '../../model/Poi';
 import { PoiKind } from '../../model/PoiKind';
 import { computeDistance, computeDistanceToSegment, computePathLength, projectOntoSegment } from '../geo/GeoMath';
 import { MinHeap } from './MinHeap';
-import { resizeStayMinutes } from './TimetableSettingsRules';
+import type { TimetableWaypointSlots } from '../../model/TimetableWaypointSlots';
+import { appendWaypointSlots } from './TimetableSettingsRules';
 import type { TrailGraph } from './TrailGraph';
 import { expandBoundsByMeters, findNearestNode, listGridCellKeysInBounds, listNodeIdsInBounds } from './TrailGraph';
 
@@ -697,21 +698,21 @@ export const toEscapeCheckpointKey = (checkpoint: EscapeCheckpoint): string =>
 export interface EscapeGeometryInput {
   waypoints: readonly EscapeWaypoint[];
   legs: readonly GeoPoint[][];
-  /** 경유점별 머묾(F27). 경유점 수와 길이가 다르면 모자란 자리는 0 */
-  stayMinutes: readonly number[];
+  /** 경유점 자리 배열 — 머묾(F27)·숙박(F30). 경유점 수와 길이가 다르면 모자란 자리는 0·null */
+  slots: TimetableWaypointSlots;
   route: EscapeRoute;
 }
 
 export interface EscapeGeometry {
   waypoints: EscapeWaypoint[];
   legs: GeoPoint[][];
-  stayMinutes: number[];
+  slots: TimetableWaypointSlots;
 }
 
 interface KeptGeometry {
   waypoints: EscapeWaypoint[];
   legs: GeoPoint[][];
-  /** 남긴 원래 경유점 수 (그 뒤에 넣은 경유점의 머묾은 0) */
+  /** 남긴 원래 경유점 수 (그 뒤에 넣은 경유점의 머묾은 0·숙박 아님) */
   originalCount: number;
   /** 탈출 구간이 시작할 좌표 (마지막 경유점 좌표) */
   joinPoint: GeoPoint;
@@ -781,11 +782,11 @@ const keepUntilRoutePoint = (
 
 /**
  * "여기서 하산하는 경로로 바꾸기" (F28-D): 현재 경로를 확인 지점까지만 남기고 탈출 경로를 이어 붙인 형상.
- * 확인 지점이 경유점이 아니면 그 자리에 경유점을 넣는다. 머묾 배열은 잘린 경유점 값을 버리고 새 경유점은 0.
+ * 확인 지점이 경유점이 아니면 그 자리에 경유점을 넣는다. 머묾·숙박 배열은 잘린 경유점 값을 버리고 새 경유점은 0·숙박 아님.
  * 결과는 구간 수 = 경유점 수 − 1이고 각 구간의 끝은 다음 경유점 좌표다.
  * 하산 지점이 없거나 구간 위치가 지금 경로와 맞지 않으면 null
  */
-export const buildEscapeGeometry = ({ waypoints, legs, stayMinutes, route }: EscapeGeometryInput): EscapeGeometry | null => {
+export const buildEscapeGeometry = ({ waypoints, legs, slots, route }: EscapeGeometryInput): EscapeGeometry | null => {
   const { checkpoint, exit, path } = route;
 
   if (!exit || path.length === 0 || legs.length !== waypoints.length - 1) {
@@ -801,11 +802,11 @@ export const buildEscapeGeometry = ({ waypoints, legs, stayMinutes, route }: Esc
     return null;
   }
 
-  const keptStay = resizeStayMinutes(resizeStayMinutes(stayMinutes, kept.originalCount), kept.waypoints.length);
+  const keptSlots = appendWaypointSlots(slots, kept.originalCount, kept.waypoints.length - kept.originalCount);
 
   // 확인 지점이 곧 하산 지점이면 거기서 끝낸다
   if (path.length < 2 || exit.nodeId === checkpoint.nodeId) {
-    return { waypoints: kept.waypoints, legs: kept.legs, stayMinutes: keptStay };
+    return { waypoints: kept.waypoints, legs: kept.legs, slots: keptSlots };
   }
 
   const escapeLeg = path.map(copyPoint);
@@ -818,6 +819,6 @@ export const buildEscapeGeometry = ({ waypoints, legs, stayMinutes, route }: Esc
   return {
     waypoints: [...kept.waypoints, { nodeId: exit.nodeId, point: copyPoint(escapeLeg.at(-1)!) }],
     legs: [...kept.legs, escapeLeg],
-    stayMinutes: [...keptStay, 0],
+    slots: appendWaypointSlots(keptSlots, kept.waypoints.length, 1),
   };
 };
