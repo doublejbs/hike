@@ -136,6 +136,13 @@ select {
   background: var(--accent-hover);
 }
 
+/* 비활성 강조 버튼: 파란 바탕에 어두운 글자가 묻히지 않게 바탕을 옅게, 글자를 밝게 한다 */
+.btn--primary:disabled {
+  border-color: var(--accent-tint-strong);
+  background: var(--accent-tint);
+  color: var(--accent-soft);
+}
+
 .btn--active {
   border-color: var(--accent-bright);
   background: var(--accent-tint);
