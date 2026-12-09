@@ -5,7 +5,8 @@ import type {
   SkySpecification,
   StyleSpecification,
 } from 'maplibre-gl';
-import { OBJECT_TYPE_META } from '@renderer/data/ObjectCatalog';
+import { GradeBand } from '@shared/model/GradeBand';
+import { GRADE_BAND_META, OBJECT_TYPE_META } from '@renderer/data/ObjectCatalog';
 import { LightAnchor } from '@renderer/model/LightAnchor';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { TreePart } from '@renderer/model/TreePart';
@@ -49,6 +50,16 @@ const ESCAPE_ROUTE_COLOR = '#EC9A3C';
 const ESCAPE_EXIT_COLOR = '#238551';
 /** 탈출로 점선 무늬 (선 폭 배수) */
 const ESCAPE_ROUTE_DASH = [1.6, 1.2];
+/** 급경사 구간 선 색 (F29): 고도 프로파일 차트의 급경사 색과 같다 */
+const STEEP_SECTION_COLOR = GRADE_BAND_META[GradeBand.SEVERE].color;
+/** 급경사 구간 선 폭 (경로 선보다 굵게), 고른 구간은 더 굵게 */
+const STEEP_SECTION_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 4, 14, 6, 17, 9];
+const STEEP_SECTION_SELECTED_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 7, 14, 10, 17, 14];
+/** 비교 계획 경로 색 (F29): 중립 회청색 (Blueprint gray4) */
+const COMPARE_ROUTE_COLOR = '#8F99A8';
+const COMPARE_ROUTE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 1.6, 14, 2.4, 17, 3.4];
+/** 비교 계획 점선 무늬 (선 폭 배수) */
+const COMPARE_ROUTE_DASH = [2, 2];
 
 export const SATELLITE_ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics';
 export const DEM_ATTRIBUTION = 'Mapzen / AWS Terrain Tiles';
@@ -190,6 +201,8 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
     [MapSourceId.ROUTE]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.SELECTION]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.ESCAPE_ROUTE]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.STEEP_SECTIONS]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.COMPARE_ROUTE]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.TREES]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
     [MapSourceId.BUILDINGS]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
   },
@@ -317,6 +330,18 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
         'line-gap-width': 0,
       },
     },
+    // 비교할 저장 계획의 경로 (F29): 경로 선 아래 얇은 점선
+    {
+      id: MapLayerId.COMPARE_ROUTE_LINE,
+      type: 'line',
+      source: MapSourceId.COMPARE_ROUTE,
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': COMPARE_ROUTE_COLOR,
+        'line-width': COMPARE_ROUTE_WIDTH,
+        'line-dasharray': COMPARE_ROUTE_DASH,
+      },
+    },
     {
       id: MapLayerId.ROUTE_CASING,
       type: 'line',
@@ -350,7 +375,29 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
         'line-width': ROUTE_LINE_WIDTH,
       },
     },
-    // 고른 탈출로 (F28): 경로 선 위 점선
+    // 급경사 구간 (F29): 경로 선 위 굵은 선, 고른 구간은 더 굵게
+    {
+      id: MapLayerId.STEEP_SECTION_LINE,
+      type: 'line',
+      source: MapSourceId.STEEP_SECTIONS,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': STEEP_SECTION_COLOR,
+        'line-width': STEEP_SECTION_WIDTH,
+      },
+    },
+    {
+      id: MapLayerId.STEEP_SECTION_SELECTED_LINE,
+      type: 'line',
+      source: MapSourceId.STEEP_SECTIONS,
+      filter: ['==', ['get', 'selected'], true],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': STEEP_SECTION_COLOR,
+        'line-width': STEEP_SECTION_SELECTED_WIDTH,
+      },
+    },
+    // 고른 탈출로 (F28): 경로 선·급경사 구간 위 점선
     {
       id: MapLayerId.ESCAPE_ROUTE_LINE,
       type: 'line',

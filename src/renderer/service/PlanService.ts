@@ -7,6 +7,7 @@ import type { EastWestTrailSection } from '@shared/domain/eastwesttrail/EastWest
 import { toEastWestTrailMountainId } from '@shared/domain/eastwesttrail/EastWestTrail';
 import { computeDistance } from '@shared/domain/geo/GeoMath';
 import { parseGpx } from '@shared/domain/gpx/GpxCodec';
+import { hasPathElevation } from '@shared/domain/route/PathElevation';
 import { normalizeTimetableSettings } from '@shared/domain/route/TimetableSettingsRules';
 import { FREE_PLAN_LIMIT } from '@shared/billing/Entitlement';
 import { PaidFeature } from '@shared/billing/PaidFeature';
@@ -334,7 +335,7 @@ export const loadPlan = async (plan: RoutePlan): Promise<void> => {
       departure: plan.departure,
       path: plan.path,
       waypoints: plan.waypoints,
-      hasElevation: plan.path.some((point) => point.elevation !== 0),
+      hasElevation: hasPathElevation(plan.path),
       planId: plan.id,
       createdAt: plan.createdAt,
       timetable: plan.timetable,
@@ -426,7 +427,7 @@ export const importGpxRoute = async (): Promise<void> => {
       return;
     }
 
-    const hasElevation = parsed.path.some((point) => point.elevation !== 0);
+    const hasElevation = hasPathElevation(parsed.path);
 
     const isLoaded = await loadFixedRoute(
       {

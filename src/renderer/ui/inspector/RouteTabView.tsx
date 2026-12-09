@@ -13,6 +13,7 @@ import { DaylightCardView } from './DaylightCardView';
 import { EscapeSectionView } from './EscapeSectionView';
 import { LegTableView } from './LegTableView';
 import { RouteKpiGridView } from './RouteKpiGridView';
+import { SlopeSectionView } from './SlopeSectionView';
 import { TimetableSectionView } from './TimetableSectionView';
 import { WaypointListView } from './WaypointListView';
 import { useRouteTabState } from './useRouteTabState';
@@ -141,6 +142,8 @@ export const RouteTabView = () => {
           <LegTableView legStats={route.legStats} />
         </div>
       ) : null}
+
+      <SlopeSectionView />
 
       <TimetableSectionView schedule={schedule} isTimetableAvailable={isTimetableAvailable} />
 

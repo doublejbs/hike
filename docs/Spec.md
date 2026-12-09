@@ -972,8 +972,8 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 | 번호 | 기능 | 대상 | 상태 |
 | --- | --- | --- | --- |
 | F27 | 구간별 산행 시간표 | 데스크탑·웹 | 완료 |
-| F28 | 탈출로 분석 | 데스크탑·웹 | 이번 |
-| F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 예정 |
+| F28 | 탈출로 분석 | 데스크탑·웹 | 완료 |
+| F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 이번 |
 | F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 예정 |
 | F31 | 계획 공유(링크) + 초대한 사람이 수정 — 동시 수정은 나중 저장이 덮어씀(실시간 공동 편집 아님) | 데스크탑·웹(서버) | 예정 |
 | F32 | 오프라인 지도 팩 | 모바일(MobileSpec M2) | 예정 — 기본 지도 호스팅 결정 필요 |
@@ -1134,6 +1134,80 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 - `tests/EscapeRouteTiming.test.ts`: 시간 계산(시간표 배율 적용/미적용), 이전 계산 결과 폐기·취소, 행별 결측 채우기·결측 행 캐시 안 함, 그래프만 바뀐 재계산 건너뛰기·요청 유지, 디바운스, 경로 고도 분석 실패 시 NO_EXIT, 표시 형식·행 표시 값(고도 없음·aria-label).
 - 공용 fixture `tests/EscapeRouteFixtures.ts`(리샘플 경로·촘촘한 그래프 포함). `tests/BaseMap.test.ts`에 탈출로 레이어 순서·색·모바일 스타일 제외를 더했다. 경계 가짜 끝은 해당 없음 — 대신 타일이 선형을 자르지 않는다는 것을 `EscapeRouteCandidates.test.ts`에서 확인한다. 표시 문구·표시 방식은 `EscapeRouteTiming.test.ts`에 둔다.
 
+### F29. 경사·난이도 정밀 분석 (2026-12-09)
+
+경로의 경사를 "평균·최대" 두 숫자보다 자세히 보여 준다: 경사 구간별 거리 분포, 급경사 구간 목록과 지도 표시, 난이도 등급이 나온 근거, 저장한 다른 계획과의 수치 비교. 데스크탑·웹 렌더러에 적용한다(모바일은 범위 밖). 추가 네트워크 요청은 없다 — 경로 분석이 이미 만든 고도 프로파일과 저장된 계획의 `path`만 쓴다.
+
+**A. 경사 분포 (`computeSlopeDistribution`, 순수 함수 — `src/shared/domain/route/SlopeAnalysis.ts`)**
+
+- 고도 프로파일 차트와 **같은 경사 값·같은 구간 기준**을 쓴다: 프로파일 조각 i(표본 i → i+1)의 경사는 `computeGradeAt(profile, i)`(앞뒤 2표본 창), 구간은 `classifyGrade`(완만 <8% / 보통 8–15% / 가파름 15–25% / 급경사 ≥25%). 차트 색과 분포가 어긋나지 않게 두 함수와 `GradeBand` enum을 shared로 옮긴다(`src/shared/domain/route/Grade.ts`, `src/shared/model/GradeBand.ts` — re-export 없이 import를 모두 고친다). 조각별 경사 배열은 `computeSegmentGrades`로 만들어 차트·분포·급경사 구간이 함께 쓴다.
+- 조각마다 길이(표본 거리 차)를 그 조각의 구간·방향에 더한다. 방향은 `SlopeDirection` enum(`UP` — 경사 ≥ 0, `DOWN` — 경사 < 0).
+- 결과 `SlopeDistribution`: `totalDistance`와 구간 4개(항상 완만→급경사 순서, 거리가 0이어도 넣는다) 각각의 `upDistance`·`downDistance`·`distance`(합)·`share`(전체 대비 0–1). 길이 0 조각은 건너뛴다. 표본이 2개 미만이거나 전체 거리가 0이면 `null`.
+
+**B. 급경사 구간 (`findSteepSections`, 순수 함수 — 같은 파일)**
+
+- 급경사(`GradeBand.SEVERE`, |경사| ≥ 25%) 조각이 같은 방향으로 이어진 묶음이 급경사 구간이다.
+- 같은 방향의 두 묶음 사이 틈이 `STEEP_GAP_MERGE_METERS = 40` 이하면 틈을 포함해 하나로 합친다(DEM 노이즈로 한두 조각이 빠지는 것을 메운다). 방향이 다른 묶음은 합치지 않는다.
+- 합친 뒤 길이가 `STEEP_MIN_LENGTH_METERS = 40` 미만이면 버린다.
+- 구간 `SteepSection`: `key`(`시작 표본 인덱스`), `startDistance`·`endDistance`·`length`(m), `direction`, `elevationChange`(끝 고도 − 시작 고도, m), `averageGrade`(고도 변화/길이 ×100, 부호 있음 — 구간 순경사), `maxGrade`(구간 안 조각 |경사| 최댓값, % — 차트와 같은 창 경사라 구간 순경사보다 작을 수도 있다), `path`(구간에 든 표본 좌표 — 지도 선).
+- 틈 합치기는 최소 길이 버리기보다 먼저 한다 — 각각 40 m 미만인 묶음도 합쳐 40 m 이상이면 남는다.
+- 경로 순서대로 돌려준다. 요약 `summarizeSteepSections`: 개수, 오르막 합계 길이, 내리막 합계 길이.
+
+**C. 난이도 근거 (`explainDifficulty`, 순수 함수 — `DifficultyRater.ts`)**
+
+- 지금 난이도는 `부담 지수 = 거리(km) + 누적 상승(m)/100`으로 매긴 등급과 등산로 등급(sac_scale) 하한 중 높은 쪽이다. 이 계산의 중간값을 내보낸다: `effort`, `distanceEffort`(km), `ascentEffort`(상승/100), `effortGrade`, `sacFloorGrade`(sac_scale 없으면 `null`), `grade`(최종), `decidedBy`(`DifficultyFactor` enum — `EFFORT`: 부담 지수 등급이 더 높음, `SAC_SCALE`: 등산로 등급 하한이 더 높음, `BOTH`: 같음. sac_scale이 없으면 `EFFORT`).
+- `rateDifficulty`는 `explainDifficulty(...).grade`를 돌려주도록 바꿔 기준이 한 곳에만 있게 한다(등급 결과는 그대로).
+- 다음 등급까지 남은 부담 지수(`effortToNextGrade` — 최고 등급이면 `null`)도 함께 준다.
+
+**D. 경로 비교 (`compareRoutes`, 순수 함수 — `src/shared/domain/route/RouteComparison.ts`)**
+
+- 지금 경로와 **저장한 다른 계획 하나**를 수치로 나란히 본다. 비교 계획의 수치는 저장된 `path`(고도 포함)로 프로파일을 만들어(`buildProfile`) `computeRouteStats`·`findSteepSections`로 계산한다 — 고도를 다시 받지 않는다.
+- 항목(`RouteComparisonMetric` enum, 이 순서): 거리, 누적 상승, 누적 하강, 최고 고도, 평균 경사, 최대 경사, 예상 시간(Tobler·휴식 제외), 부담 지수, 급경사 거리(오르막+내리막 합).
+- 항목마다 `current`·`other`·`difference`(현재 − 비교)를 준다. 난이도 **등급**은 비교하지 않는다(저장된 계획에는 등산로 등급이 없어 공정하지 않다) — 부담 지수로 대신한다.
+- `path` 표본이 2개 미만인 계획, `path` 고도가 모두 0인 계획(고도를 받지 못한 채 저장 — `PlanService`의 고도 있음 판정과 같은 `hasPathElevation`)은 비교할 수 없다(`null`). 까닭은 `findRouteComparisonIssue`(`RouteComparisonIssue` enum: `SHORT_PATH`·`NO_ELEVATION`)로 가린다.
+- 비교 표의 평균·최대 경사는 `RouteStats` 값(20 m 조각 절대 경사 — KPI와 같은 값)으로, 급경사 표의 구간 경사(순경사)·차트 기준 최대 경사와 정의가 다르다.
+
+**E. 화면**
+
+- 경로 탭 "구간" 섹션 아래, 시간표 위에 "경사 분석" 섹션을 둔다. 표시 방식 `SlopeSectionMode` enum: `HIDDEN`(경로 없음), `LOCKED`, `WAITING`(경로 분석이 READY가 아님 — "고도 분석이 끝나면 경사를 분석합니다."), `NO_ELEVATION`(`hasElevationFailed` — "고도를 받지 못해 경사를 분석할 수 없습니다."), `READY`.
+- READY일 때 위에서부터:
+  1. **분포**: 구간 4색 가로 막대 한 줄(폭 = `share`, 차트와 같은 `GRADE_BAND_META` 색, `role="img"`와 `aria-label`에 구간별 비율) + 표(구간 · 오르막 · 내리막 · 비율). 거리는 `formatDistance`류 기존 형식, 비율은 정수 %(최대 나머지 방식 — 내림한 뒤 합이 100이 될 때까지 소수부가 큰 구간부터 1씩 더한다, 소수부가 같으면 구간 순서 앞쪽 우선). 급경사 범위 라벨은 `≥ 25%`(경계값은 위 구간 — 차트 범례도 같다).
+  2. **급경사 구간**: 요약 한 줄("급경사 3곳 · 오르막 240 m · 내리막 120 m") + 표(위치 "1.24 km 지점" · 방향 · 길이 · 구간 경사 · 고도 변화 — 구간 경사 칸 설명·스크린리더 설명에 "최대 경사(차트 기준)"). 없으면 "급경사(25% 이상) 구간이 없습니다." 행 고르기는 탈출로 표와 같은 방식(지점 칸 버튼, `aria-pressed`, 같은 행 다시 고르면 해제, 고를 때만 `fitToPath`).
+  3. **난이도 근거**: "부담 지수 12.4 = 거리 8.2 + 상승 4.2 → 보통", 등산로 등급이 있으면 "등산로 등급 T3 → 어려움 이상", 결정 요인 한 줄("등산로 등급 때문에 어려움입니다." / "거리·상승만으로 보통입니다." / 둘이 같으면 "거리·상승과 등산로 등급이 모두 보통입니다."), 다음 등급까지("부담 지수 3.6 더하면 어려움"). 거리·상승 몫과 부담 지수는 각각 소수 1자리로 반올림해 보이고, 표시한 두 몫의 합이 표시한 부담 지수와 다르면 "=" 대신 "≈"를 쓴다. 다음 등급까지는 0.1 단위로 올림한다("0.0 더하면"이 나오지 않게).
+  4. **경로 비교**: "비교할 계획" 선택 상자(저장 계획 목록에서 지금 계획 `planId`를 뺀 것, 첫 항목 "선택 안 함"). 고르면 표(항목 · 현재 · 비교 · 차이 — 차이는 부호 붙임, 표시 값이 0이면 "—", 평균·최대 경사 차이는 "%p"). 고른 계획을 비교할 수 없으면 표 대신 까닭 문구("이 계획은 경로가 짧아 비교할 수 없습니다." / "이 계획은 고도 정보가 없어 비교할 수 없습니다."). 저장한 다른 계획이 없으면 선택 상자 대신 "저장한 다른 계획이 없습니다." 고른 계획이 목록에서 사라지면 선택을 푼다. 선택은 저장하지 않는다(화면 상태).
+- 지도:
+  - 섹션이 READY인 동안 급경사 구간 전체를 경로 선 위에 급경사 색 굵은 선으로 겹쳐 그린다(`MapSourceId.STEEP_SECTIONS`, 레이어 `STEEP_SECTION_LINE`). 고른 구간은 더 굵게(`STEEP_SECTION_SELECTED_LINE`, 속성 `selected`).
+  - 비교 계획을 고르면 그 경로를 얇은 점선으로 그린다(`MapSourceId.COMPARE_ROUTE`, 레이어 `COMPARE_ROUTE_LINE`, 경로 선 아래, 색 `COMPARE_ROUTE_COLOR` — 중립 회청색). 고를 때 화면을 맞추지 않는다.
+  - 섹션이 사라지거나(다른 탭·산 해제·잠김) 경로가 바뀌어 다시 분석 중이면 지운다. 모바일 지도 스타일에는 넣지 않는다.
+- 화면 상태(고른 급경사 구간 key, 비교 계획 id)는 `SlopeAnalysisStore`에 둔다. 프로파일이 다시 만들어져 급경사 구간 목록이 새로 계산되면 고른 구간을 푼다. 화면·지도에는 지금 구간 목록에 있는 key·지금 계획 목록에 있는 계획만 선택으로 쓰고(`reconcileSlopeSelection`), 잠기거나 경로가 없어지면 둘 다 지운다.
+- 분포·급경사·난이도·비교 계산은 `useMemo`로 프로파일이 바뀔 때만 한다(프로파일은 20 m 표본이라 수천 개 수준 — 디바운스·워커 불필요).
+
+**F. Plus 잠금**
+
+- `PaidFeature.SLOPE_ANALYSIS`를 추가한다. 잠긴 계정에는 섹션 자리에 잠금 뷰를 보이고 지도에도 그리지 않는다. 베타 개방 중에는 모두 열린다.
+- 라벨 "경사·난이도 분석", 잠금 설명·Plus 요약 문구(`PLUS_SUMMARY_MESSAGE`)에 추가.
+- 기존 무료 수치(KPI의 평균·최대 경사, 난이도 칩, 프로파일 차트 색)는 그대로 무료다.
+
+**G. 테스트**
+
+- `tests/SlopeDistribution.test.ts`: 구간·방향별 거리(리터럴 기대값), share 합 1, 경계값(정확히 8·15·25%), 길이 0 조각, 표본 부족·거리 0 → null, 차트(`buildChartGeometry`)와 같은 구간 판정.
+- `tests/SteepSections.test.ts`: 묶음 찾기, 틈 합치기(40 m 이하 합침·초과 분리), 방향이 다르면 분리, 최소 길이 미만 버림, 필드 값(평균·최대 경사·고도 변화·path), 요약, 급경사 없음.
+- `tests/DifficultyExplain.test.ts`: 중간값, 결정 요인 3가지, sac_scale 없음, 다음 등급까지, 최고 등급, `rateDifficulty`와 결과 일치(기존 `DifficultyRater` 테스트 유지).
+- `tests/RouteComparison.test.ts`: 항목 순서·값·차이, path 부족 → null.
+- `tests/SlopeDisplay.test.ts`: 표시 문구(분포 비율 합 100, 급경사 요약·행, 난이도 근거 문장, 비교 차이 부호·단위), 섹션 표시 방식 판정.
+- `tests/BaseMap.test.ts`: 새 레이어 순서·색·모바일 스타일 제외.
+
+**구현 결정 (2026-12-09)**
+
+- `buildProfile`은 `compareRoutes`가 shared에서 쓰도록 `src/shared/domain/route/ProfileBuilder.ts`로 옮겼다(renderer `ProfileMath`에서 빼고 import를 고침).
+- `effortToNextGrade`는 **최종 등급**의 다음 등급 하한까지 남은 부담 지수다(등산로 등급으로 정해진 경우에도 "부담 지수가 얼마나 늘면 등급이 오르는지"). 문장에 쓸 다음 등급을 `nextGrade` 필드로 함께 준다. 부담 지수 식은 `computeEffort`로 내보내 비교에서도 쓴다.
+- 표시 방식은 `WAITING`(경로 분석 중)을 `NO_ELEVATION`보다 먼저 본다. "경로 있음"은 `legs.length > 0`.
+- 분포 표의 구간 칸은 이름(완만·보통·가파름·급경사) 옆에 차트 범례와 같은 범위(`GRADE_BAND_META.label`)를 붙인다. 급경사 표의 최대 경사(차트 기준)는 구간 경사 칸 설명(title)과 스크린리더 설명에 넣는다.
+- 지도 레이어 순서: 비교 경로 점선은 경로 테두리 바로 아래, 급경사 선·고른 급경사 선은 경로 선 바로 위이자 탈출로 점선(F28) 아래.
+- 급경사 표와 탈출로 표는 행 고르기 표 공용 클래스(`selectable-table*`)와 행 클래스 함수(`src/renderer/util/SelectableTable.ts`)를 함께 쓴다. `formatCheckpointLabel`("1.24 km 지점")은 `Format.ts`로 옮겨 F28·F29가 함께 쓴다.
+
+**범위 밖**: 프로파일 차트에 고른 급경사 구간 강조, 비교 계획 여러 개, 비교 계획의 경사 분포 나란히 보기, 경사 방위(사면 방향)·눈사태 위험, 모바일.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -1152,6 +1226,8 @@ src/
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
                               #   산행 시간표(F27): HikingPace·PackWeight(enum), TimetableSettings, Timetable
                               #   탈출로 분석(F28): ExitKind(enum), EscapeRoute(ExitCandidate·EscapeCheckpoint·EscapeRoute)
+                              #   경사 분석(F29): GradeBand·SlopeDirection·DifficultyFactor·RouteComparisonMetric·RouteComparisonIssue(enum),
+                              #   SlopeAnalysis(SlopeDistribution·SteepSection·SteepSectionSummary), DifficultyExplanation, RouteComparison(RouteComparisonRow)
                               #   산행 모드(모바일 M1): LocationFix, RouteProgress, OffRouteState(enum), SunsetRiskLevel(enum)
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
                               #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
@@ -1165,6 +1241,8 @@ src/
       route/TrailGraph.ts, RouteStats.ts, HikingTime.ts, DifficultyRater.ts, MinHeap.ts
       route/Timetable.ts, TimetableSettingsRules.ts, TimetableDaylight.ts   # 산행 시간표 계산·설정 정규화·경유점 동기화·일몰 역산 (F27)
       route/EscapeRoute.ts, EscapeRouteTiming.ts   # 탈출로 분석: 하산 지점 후보·확인 지점·다중 출발 최단 거리·경로 바꾸기 형상, 시간·하강 (F28)
+      route/Grade.ts, ProfileBuilder.ts, PathElevation.ts, SlopeAnalysis.ts, RouteComparison.ts   # 경사 값·구간 판정(차트 공용), 프로파일 만들기, 경로 고도 있음 판정, 경사 분포·급경사 구간, 경로 비교 (F29)
+                              #   DifficultyRater.explainDifficulty — 난이도 근거 (F29)
       gpx/GpxCodec.ts, GpxFileRules.ts
       scene/SunPosition.ts, SceneLighting.ts, WeatherEffect.ts, CloudCover.ts, TreeScatter.ts
       sun/DaylightPlanner.ts
@@ -1204,7 +1282,7 @@ src/
     index.html, Renderer.tsx, App.tsx
     assets/trees/             # 나무 스프라이트 아틀라스 (F10)
     data/                     # Mountains(큐레이션 + 산림청 산을 합친 MOUNTAINS), ObjectCatalog, SceneCatalog
-    model/                    # renderer 전용 enum·타입 (EscapeSectionMode — 탈출로 섹션 표시 방식, F28)
+    model/                    # renderer 전용 enum·타입 (EscapeSectionMode — 탈출로 섹션 표시 방식, F28; SlopeSectionMode — 경사 분석 섹션 표시 방식, F29)
     cloud/                    # 서버 연동 (F12): CloudEnv, CloudClient(supabase-js 지연 로드), CloudGateway·AuthPort(포트)와 Supabase 구현,
                               #   AuthService, AccountController, AccountService, Cloud*Repository, CloudSession, SettingsSync,
                               #   FavoriteService, RecentService, DevicePlanImport, UserDataReset
@@ -1224,11 +1302,13 @@ src/
                               #   EscapeRouteCache(탈출로 노드 고도·시간 캐시, F28)
     state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore,
                               #   동서트레일: EastWestTrailStore — 구간·불러오기 상태, 지도 위 지명 검색: MapSearchStore — F1-B,
-                              #   탈출로: EscapeRouteStore — 결과·행별 시간·고른 행·되돌리기, F28)
+                              #   탈출로: EscapeRouteStore — 결과·행별 시간·고른 행·되돌리기, F28,
+                              #   경사 분석: SlopeAnalysisStore — 지도에 그릴 급경사 구간·고른 구간·비교 계획, F29)
     map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러 (useEastWestTrailLayerSync — 동서트레일 소스 반영·지연 로드, F19)
                               #   FieldReportLayers(현장 제보 소스·레이어·피처)·useFieldReportLayerSync(목록 반영·moveend 조회 — 모바일 공용)·ClusterZoom(클러스터 확대, F22)
                               #   CameraMoves.moveCameraToPlace·usePlaceMarker(지명 검색 위치 이동·임시 표시, F1-B)
                               #   useEscapeRouteHighlight(고른 탈출로 점선·하산 지점 표시, F28)
+                              #   useSlopeAnalysisHighlight(급경사 구간 선·비교 계획 점선 표시, F29)
     ui/                       # *View.tsx 컴포넌트, use*State.ts 훅 (account/: 설정 안내·로그인·계정 메뉴·가져오기 배너)
                               #   billing/ (F14): SubscriptionView(구독 대화상자 조립)·SubscriptionStatusView·SubscriptionPlanPickerView·
                               #   SubscriptionManageView(웹: 해지·재개, 데스크탑: 웹에서 관리)·SubscriptionFooterView(약관 링크),
@@ -1241,11 +1321,14 @@ src/
                               #   route/ 산행 시간표 (F27): useRouteScheduleState(경로 일정 — 경로 탭·지도 HUD·프로파일·기상 탭 공용)
                               #   inspector/ 산행 시간표 (F27): TimetableSectionView·TimetableSettingsView·TimetableTableView·TimetableSummaryView, useTimetableState
                               #   inspector/ 탈출로 (F28): EscapeSectionView·EscapeTableView, useEscapeSectionState
+                              #   inspector/ 경사 분석 (F29): SlopeSectionView·SlopeDistributionView·SteepSectionTableView·DifficultyBasisView·RouteComparisonView, useSlopeSectionState
                               #   report/ 현장 제보 (F22): FieldReportToolbarView(제보 버튼·모드 안내)·FieldReportComposeDialogView(작성 모달)·
                               #   FieldReportObjectView(인스펙터)·FieldReportKindPickerView·FieldReportKindBadgeView, use*State(작성·상세·툴바·모달 — 모바일 시트와 공용)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
                               #   RouteSchedule — 경로 일정·시간표 경과, TimetableDisplay — 시간표 표시 문구·입력 정규화 (F27),
                               #   EscapeRouteDisplay — 탈출로 고정 문구·행 표시 값·섹션 표시 방식 (F28),
+                              #   SlopeDisplay — 경사 분석 고정 문구·분포·급경사·난이도 근거·비교 표시 값·섹션 표시 방식·선택 정리 (F29),
+                              #   SelectableTable — 행 고르기 표 공용 행 클래스·버튼 안 클릭 판정 (F28·F29),
                               #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터

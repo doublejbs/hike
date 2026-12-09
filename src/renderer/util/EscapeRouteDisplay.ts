@@ -5,7 +5,7 @@ import { resolveEscapeSeconds } from '@shared/domain/route/EscapeRouteTiming';
 import { EscapeSectionMode } from '@renderer/model/EscapeSectionMode';
 import { LoadState } from '@renderer/model/LoadState';
 import type { EscapeTimingEntry } from '@renderer/state/EscapeRouteStore';
-import { formatDistance, formatDuration, formatElevation } from './Format';
+import { formatCheckpointLabel, formatDistance, formatDuration, formatElevation } from './Format';
 
 /** 탈출로 분석(F28) 화면 문구 — 뷰·훅·서비스가 여기서만 가져다 쓴다 */
 
@@ -74,9 +74,6 @@ export interface EscapeRowDisplay {
   /** 지점 버튼의 스크린리더 설명 (하강·시간 포함) */
   ariaLabel: string;
 }
-
-/** 경유점이 아닌 확인 지점 이름: "1.45 km 지점" / "445 m 지점" */
-export const formatCheckpointLabel = (distanceMeters: number): string => `${formatDistance(distanceMeters)} 지점`;
 
 /** 경유점 확인 지점 이름: "2번 경유점" */
 export const formatWaypointName = (waypointNumber: number): string => `${waypointNumber}번 경유점`;

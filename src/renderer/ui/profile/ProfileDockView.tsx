@@ -1,5 +1,5 @@
+import { GradeBand } from '@shared/model/GradeBand';
 import { GRADE_BAND_META } from '@renderer/data/ObjectCatalog';
-import { GradeBand } from '@renderer/model/GradeBand';
 import { LoadState } from '@renderer/model/LoadState';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useUiStore } from '@renderer/state/UiStore';

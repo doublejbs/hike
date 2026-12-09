@@ -1,7 +1,7 @@
-import { computeRouteStats } from '@shared/domain/route/RouteStats';
 import type { ElevatedPoint } from '@shared/model/GeoPoint';
 import type { RouteStats } from '@shared/model/RouteStats';
-import { buildProfile } from '@renderer/util/ProfileMath';
+import { buildProfile } from '@shared/domain/route/ProfileBuilder';
+import { computeRouteStats } from '@shared/domain/route/RouteStats';
 
 const MIN_PATH_POINTS = 2;
 

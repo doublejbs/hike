@@ -7,6 +7,7 @@ import type { GeoPoint } from '@shared/model/GeoPoint';
 import type { Photo } from '@shared/model/Photo';
 import type { Poi } from '@shared/model/Poi';
 import { PoiKind } from '@shared/model/PoiKind';
+import type { SteepSection } from '@shared/model/SlopeAnalysis';
 import type { Trail } from '@shared/model/Trail';
 import { SAC_SCALE_META, TRAIL_KIND_META } from '@renderer/data/ObjectCatalog';
 import { toPoiImageId } from './PoiImages';
@@ -151,3 +152,18 @@ export const buildEscapeRouteCollection = (route: EscapeRoute | null): FeatureCo
     ],
   };
 };
+
+/** 급경사 구간 선 (F29): 구간마다 선 하나, 고른 구간은 selected = true */
+export const buildSteepSectionCollection = (
+  sections: readonly SteepSection[],
+  selectedKey: number | null,
+): FeatureCollection<LineString> => ({
+  type: 'FeatureCollection',
+  features: sections
+    .filter((section) => section.path.length >= 2)
+    .map((section) => ({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: section.path.map(toPosition) },
+      properties: { key: section.key, selected: section.key === selectedKey },
+    })),
+});

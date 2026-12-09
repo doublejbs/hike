@@ -1,4 +1,4 @@
-import { classifyGrade } from '@renderer/util/ProfileMath';
+import { classifyGrade } from '@shared/domain/route/Grade';
 import { GRADE_BAND_META } from '@renderer/data/ObjectCatalog';
 import { formatClock, formatDistance, formatElevation, formatSignedGrade } from '@renderer/util/Format';
 import { CHART_MARGIN } from './ProfileChartGeometry';

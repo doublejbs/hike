@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ElevatedPoint } from '@shared/model/GeoPoint';
 import type { RoutePlan } from '@shared/model/RoutePlan';
+import { buildProfile } from '@shared/domain/route/ProfileBuilder';
 import { computeRouteStats } from '@shared/domain/route/RouteStats';
 import { formatDateTime, formatDuration } from '@renderer/util/Format';
-import { buildProfile } from '@renderer/util/ProfileMath';
 import { computePathBounds, summarizePlanDetail } from '@mobile/util/MobilePlanDetail';
 
 const createPath = (elevations: number[]): ElevatedPoint[] =>

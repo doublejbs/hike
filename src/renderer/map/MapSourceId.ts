@@ -15,6 +15,10 @@ export enum MapSourceId {
   SELECTION = 'selection',
   /** 고른 탈출로와 하산 지점 (F28) */
   ESCAPE_ROUTE = 'escape-route',
+  /** 급경사 구간 (F29, 속성 selected) */
+  STEEP_SECTIONS = 'steep-sections',
+  /** 비교할 저장 계획의 경로 (F29) */
+  COMPARE_ROUTE = 'compare-route',
   TREES = 'trees',
   BUILDINGS = 'buildings',
 }
