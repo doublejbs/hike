@@ -22,6 +22,7 @@ import { useTreeLayerSync } from '@renderer/map/useTreeLayerSync';
 import { useViewportTrailSync } from '@renderer/map/useViewportTrailSync';
 import { LayerId } from '@renderer/model/LayerId';
 import { useLayerStore } from '@renderer/state/LayerStore';
+import { useRouteStore } from '@renderer/state/RouteStore';
 import { MapOverlaysView } from './MapOverlaysView';
 
 /** 3D 지도 스테이지: MapLibre 인스턴스와 데이터 동기화 훅, 오버레이 UI */
@@ -29,6 +30,7 @@ export const MapStageView = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const map = useMapInstance(containerRef);
   const isFieldReportLayerOn = useLayerStore((state) => state.visibility[LayerId.FIELD_REPORTS]);
+  const isEditingRoute = useRouteStore((state) => state.isEditing);
 
   useLayerControlSync(map);
   useNetworkLayerSync(map);
@@ -52,7 +54,7 @@ export const MapStageView = () => {
   useBuildingLayerSync(map);
 
   return (
-    <section className="map-stage" aria-label="3D 지도">
+    <section className={`map-stage${isEditingRoute ? ' map-stage--editing' : ''}`} aria-label="3D 지도">
       <div ref={containerRef} className="map-stage__canvas" />
       <MapOverlaysView map={map} />
     </section>

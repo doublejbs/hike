@@ -19,8 +19,13 @@ import { MapSourceId } from './MapSourceId';
 import { PHOTO_IMAGE_ID } from './PoiImages';
 import { TrailEndpoint } from './TrailEndpoint';
 
-/** Esri World Imagery 타일 URL 템플릿 (장면 나무 색 샘플링도 같은 타일을 쓴다) */
-export const SATELLITE_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+/**
+ * Esri World Imagery 타일 URL 템플릿 (장면 나무 색 샘플링도 같은 타일을 쓴다).
+ * `blankTile=false`: 그 확대 수준에 영상이 없는 곳(제주 등)에서 "Map data not yet available" 안내 그림 대신 404를 받는다 —
+ * 그러면 MapLibre가 이미 받은 낮은 확대 수준 타일을 늘려서 그린다
+ */
+export const SATELLITE_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 /** 지형·음영기복 DEM 타일 (Terrarium — 모바일 오프라인 팩도 같은 주소에서 받는다) */
 export const TERRARIUM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 /** 지도 글리프 주소 템플릿 (모바일 오프라인 팩도 같은 주소에서 받는다) */
