@@ -11,8 +11,11 @@ import { MobileHikingFooterView } from '@mobile/ui/hiking/MobileHikingFooterView
 import { MobileHikingLocationNoticeView } from '@mobile/ui/hiking/MobileHikingLocationNoticeView';
 import { MobileHikingMapView } from '@mobile/ui/hiking/MobileHikingMapView';
 import { MobileHikingProgressCardView } from '@mobile/ui/hiking/MobileHikingProgressCardView';
+import { MobileOfflinePackSheetView } from '@mobile/ui/hiking/MobileOfflinePackSheetView';
 import { MobileOffRouteThresholdSheetView } from '@mobile/ui/hiking/MobileOffRouteThresholdSheetView';
+import { useHikingBaseMapState } from '@mobile/ui/hiking/useHikingBaseMapState';
 import { useHikingBottomStackState } from '@mobile/ui/hiking/useHikingBottomStackState';
+import { useMobileOfflinePackState } from '@mobile/ui/hiking/useMobileOfflinePackState';
 import { useMobileFieldReportState } from '@mobile/ui/hiking/useMobileFieldReportState';
 import { useMobileHikingViewState } from '@mobile/ui/hiking/useMobileHikingViewState';
 import { MobilePlanDetailHeaderView } from './MobilePlanDetailHeaderView';
@@ -26,6 +29,8 @@ interface Props {
   overlay: HikingOverlay;
   onBack: () => void;
   onOpenThresholdSheet: () => void;
+  /** 오프라인 팩 시트 열기 (F32) */
+  onOpenOfflinePackSheet: () => void;
   onCloseOverlay: () => void;
 }
 
@@ -35,6 +40,7 @@ interface Props {
  * 이탈 기준·GPX 내보내기). 지도 버튼은 덩어리 바로 위 오른쪽, 지도의 따라가기 중심은 가리지 않는 영역의 가운데.
  * 덩어리 높이는 화면 높이의 70%까지 — 넘치면 버튼을 뺀 정보 부분만 스크롤한다.
  * 현장 제보(16): 지도 마커 → 제보 시트, 하단 "제보" → 작성 시트(십자선 모드로 위치를 다시 고를 수 있다).
+ * 오프라인 팩(17): 하단 "오프라인 저장" → 받기 확인·진행률·다시 받기·삭제 시트, 오프라인이면 일반 지도 + 안내 배너.
  * 탭 바는 셸이 숨긴다. 이 화면이 내려가면(목록으로·다른 탭으로) 위치 감시·화면 꺼짐 방지가 모두 꺼진다.
  */
 export const MobilePlanDetailView = ({
@@ -43,6 +49,7 @@ export const MobilePlanDetailView = ({
   overlay,
   onBack,
   onOpenThresholdSheet,
+  onOpenOfflinePackSheet,
   onCloseOverlay,
 }: Props) => {
   const {
@@ -53,6 +60,7 @@ export const MobilePlanDetailView = ({
     isElevationChartOpen,
     elevationChart,
     banners,
+    isOnline,
     locationNotice,
     mapViewState,
     viewModeButton,
@@ -69,6 +77,8 @@ export const MobilePlanDetailView = ({
   const { summary, isExporting, handleExportGpx } = useMobilePlanDetailState(plan);
   const { stackRef, stackHeight, stackStyle } = useHikingBottomStackState();
   const report = useMobileFieldReportState(mapViewState.fix);
+  const baseMap = useHikingBaseMapState(isOnline, report.handleMapReady);
+  const offlinePack = useMobileOfflinePackState(plan, onOpenOfflinePackSheet, onCloseOverlay);
 
   return (
     <section className="m-hiking" aria-labelledby="m-plan-detail-title" style={stackStyle}>
@@ -82,7 +92,7 @@ export const MobilePlanDetailView = ({
         onFollowMe={handleFollowMe}
         onToggleHeadingUp={handleToggleHeadingUp}
         onToggleViewMode={handleToggleViewMode}
-        onMapReady={report.handleMapReady}
+        onMapReady={baseMap.handleMapReady}
       />
       <MobilePlanDetailHeaderView planName={plan.name} onBack={onBack} />
       <div className="m-hiking-stack" ref={stackRef}>
@@ -123,12 +133,29 @@ export const MobilePlanDetailView = ({
           onExportGpx={handleExportGpx}
           isReportEnabled={report.isReportEnabled}
           onStartReport={report.handleStartReport}
+          offlinePackButton={offlinePack.button}
+          onPressOfflinePack={offlinePack.handlePress}
         />
       </div>
       {overlay === HikingOverlay.THRESHOLD_SHEET && (
         <MobileOffRouteThresholdSheetView
           thresholdMeters={thresholdMeters}
           onSelect={handleSelectThreshold}
+          onClose={onCloseOverlay}
+        />
+      )}
+      {overlay === HikingOverlay.OFFLINE_PACK_SHEET && (
+        <MobileOfflinePackSheetView
+          mode={offlinePack.sheet.mode}
+          confirmText={offlinePack.sheet.confirmText}
+          sizeText={offlinePack.sheet.sizeText}
+          canRedownload={offlinePack.sheet.canRedownload}
+          isDeleting={offlinePack.sheet.isDeleting}
+          onConfirmDownload={offlinePack.handleConfirmDownload}
+          onRedownload={offlinePack.handleRedownload}
+          onRequestDelete={offlinePack.handleRequestDelete}
+          onCancelDelete={offlinePack.handleCancelDelete}
+          onConfirmDelete={offlinePack.handleConfirmDelete}
           onClose={onCloseOverlay}
         />
       )}

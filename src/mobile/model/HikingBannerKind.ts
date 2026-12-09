@@ -4,4 +4,6 @@ export enum HikingBannerKind {
   OFF_ROUTE = 'off-route',
   /** 일몰 경고·위험·지남 */
   SUNSET = 'sunset',
+  /** 오프라인 — 저장한 지도를 보인다 (F32) */
+  OFFLINE = 'offline',
 }

@@ -484,6 +484,13 @@ button.m-row:active {
   background: var(--warning);
 }
 
+.m-hiking-banner--info {
+  border: var(--hairline-strong);
+  background: rgb(28 33 39 / 95%);
+  color: var(--text);
+  font-weight: 500;
+}
+
 .m-hiking-notice {
   display: flex;
   flex-direction: column;
@@ -691,18 +698,20 @@ button.m-row:active {
   stroke-width: 2;
 }
 
-/* 하단 버튼: 정보 덩어리의 맨 아래 (스크롤되지 않는다) */
+/* 하단 버튼: 정보 덩어리의 맨 아래 (스크롤되지 않는다). 오프라인 저장은 위 줄 전체, 나머지는 아래 줄에 같은 폭으로 */
 .m-hiking-footer {
-  display: grid;
+  display: flex;
   flex-shrink: 0;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  flex-wrap: wrap;
   gap: 10px;
   pointer-events: auto;
 }
 
 .m-hiking-footer__button {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: var(--m-touch-lg);
+  padding: 0 8px;
   border: var(--hairline-strong);
   border-radius: 24px;
   background: rgb(28 33 39 / 95%);
@@ -717,6 +726,24 @@ button.m-row:active {
 
 .m-hiking-footer__button:active {
   opacity: 0.7;
+}
+
+.m-hiking-footer__button--wide {
+  flex-basis: 100%;
+}
+
+/* 오프라인 저장 (F32): 받는 중은 강조, 저장됨은 차분하게, 잠김은 흐리게 */
+.m-hiking-footer__button--pack-downloading {
+  border-color: var(--accent-bright);
+  color: var(--accent-soft);
+}
+
+.m-hiking-footer__button--pack-saved {
+  color: var(--text-muted);
+}
+
+.m-hiking-footer__button--pack-locked {
+  color: var(--text-faint);
 }
 
 /* 내 위치 점 + 진행 방향 쐐기 (MapLibre Marker, map 기준 회전 — 위쪽이 진행 방향) */
@@ -988,4 +1015,92 @@ button.m-row:active {
   margin: 0 0 12px;
   color: var(--text-muted);
   font-size: var(--m-text);
+}
+
+/* 오프라인 지도 시트 (F32) — 시트 틀은 .m-sheet */
+.m-pack-sheet__note {
+  color: var(--text-faint);
+}
+
+.m-pack-sheet__actions {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.m-pack-sheet__primary {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.m-pack-sheet__danger {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+  color: var(--danger-bright);
+}
+
+/* 계획 목록: 오프라인 저장본 안내·배지 (F32) */
+.m-offline-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 12px var(--m-gutter);
+  border-bottom: var(--hairline);
+  color: var(--text-muted);
+  font-size: var(--m-text-sm);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.m-offline-notice__retry {
+  min-height: var(--m-touch);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-soft);
+  font-size: var(--m-text-sm);
+  font-weight: 600;
+}
+
+.m-plan-row__badge {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 설정: 오프라인 지도 (F32) */
+.m-pack-row__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.m-pack-row__button {
+  min-width: var(--m-touch);
+  min-height: var(--m-touch);
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--danger-bright);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-pack-row__button--muted {
+  color: var(--text-muted);
+}
+
+.m-pack-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }

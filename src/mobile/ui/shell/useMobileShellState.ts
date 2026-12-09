@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { App } from '@capacitor/app';
 import { dismissLoginDialog } from '@renderer/cloud/AccountService';
 import { onGuestSignIn } from '@renderer/cloud/GuestSignIn';
@@ -10,6 +10,7 @@ import { createHikingDeviceAdapter } from '@mobile/HikingDeviceAdapter';
 import { HikingOverlay } from '@mobile/model/HikingOverlay';
 import { MobileBackAction } from '@mobile/model/MobileBackAction';
 import { MobileTab } from '@mobile/model/MobileTab';
+import { startOfflinePackRuntime } from '@mobile/offline/OfflinePackRuntime';
 import { resolveMobileBackAction } from '@mobile/util/MobileBackNavigation';
 import { shouldRefreshPlans } from '@mobile/util/MobilePlanRefresh';
 import {
@@ -22,6 +23,7 @@ import {
   selectShellTab,
 } from '@mobile/util/MobileShellNavigation';
 import { useMobileBackButton } from './useMobileBackButton';
+import { useVisibleOfflinePacks } from './useVisibleOfflinePacks';
 
 /**
  * 모바일 셸: 선택한 탭과 열어 둔 계획 상세(현재 위치 화면), 상세 위의 시트(로컬 상태 — MobileShellNavigation).
@@ -30,24 +32,41 @@ import { useMobileBackButton } from './useMobileBackButton';
  * 상세는 목록에서 찾은 최신 계획을 쓴다 — 다시 읽어 바뀌면 셸이 상세를 다시 마운트하고, 목록에서 사라지면 목록으로 돌아간다.
  * Android 뒤로 버튼: 로그인 창 → 닫기, 현장 제보 창(십자선·작성·제보 시트) → 닫기, 시트 → 닫기, 계획 상세 → 목록, 설정 → 계획 탭, 목록 → 앱 종료 (docs/MobileSpec.md 14.2).
  * 구독 상태는 로그인 세션을 열 때 AccountController가 읽는다 (데스크탑과 같다).
+ * 오프라인 팩(F32): 셸이 처음 그려질 때(지도를 만들기 전) 로컬 우선 지도 프로토콜을 등록하고, 로그인 계정이 바뀌면 보일 팩을 다시 정한다.
+ * 상세는 목록에 없는 계획이면 이 계정의 오프라인 팩에 든 복사본을 쓴다(오프라인·목록 읽기 실패·세션 만료).
  */
 export const useMobileShellState = () => {
   const [navigation, setNavigation] = useState(INITIAL_SHELL_NAVIGATION);
   const { activeTab, selectedPlanId, hikingOverlay } = navigation;
   // 계획 상세가 쓰는 기기 기능 (Capacitor 플러그인) — 셸마다 한 번 만든다
   const [hikingPorts] = useState(createHikingDeviceAdapter);
+  // 오프라인 팩 프로토콜·서비스 (한 번만 시작 — 지도를 만들기 전에 등록되도록 렌더 중에 시작한다)
+  const [offlinePacks] = useState(startOfflinePackRuntime);
+  const userId = useAccountStore((state) => state.user?.id ?? null);
+  const { offlinePlans } = useVisibleOfflinePacks();
   // 마지막으로 계획 목록을 불러온 시각 (ms). 아직 불러오지 않았으면 null
   const lastRefreshRef = useRef<number | null>(null);
   const plans = usePlanStore((state) => state.plans);
   const isLoginDialogOpen = useAccountStore((state) => state.isLoginDialogOpen);
   const isFieldReportOpen = useFieldReportStore(hasOpenFieldReportLayer);
-  const selectedPlan =
-    selectedPlanId === null ? null : (plans.find((plan) => plan.id === selectedPlanId) ?? null);
+  // 계정 목록이 먼저, 없으면 오프라인 팩의 계획 복사본
+  const openablePlans = useMemo(() => {
+    const accountPlanIds = new Set(plans.map((plan) => plan.id));
 
-  // 다시 읽은 목록에 없는 계획(다른 기기에서 삭제)이면 상세를 닫고 목록으로 돌아간다
+    return [...plans, ...offlinePlans.filter((plan) => !accountPlanIds.has(plan.id))];
+  }, [plans, offlinePlans]);
+  const selectedPlan =
+    selectedPlanId === null ? null : (openablePlans.find((plan) => plan.id === selectedPlanId) ?? null);
+
+  // 다시 읽은 목록(+ 오프라인 팩)에 없는 계획(다른 기기에서 삭제)이면 상세를 닫고 목록으로 돌아간다
   useEffect(() => {
-    setNavigation((state) => closeMissingPlanDetail(state, plans));
-  }, [plans]);
+    setNavigation((state) => closeMissingPlanDetail(state, openablePlans));
+  }, [openablePlans]);
+
+  // 로그인 계정이 바뀌면(셸 마운트·비로그인 → 로그인) 보일 오프라인 팩을 다시 정한다 — 다른 계정의 팩은 지운다
+  useEffect(() => {
+    void offlinePacks.setSignedInUser(userId);
+  }, [offlinePacks, userId]);
 
   /** 마지막 읽기로부터 30초가 지났을 때만 계획 목록을 다시 읽는다 */
   const refreshPlansIfStale = () => {
@@ -102,6 +121,10 @@ export const useMobileShellState = () => {
 
   const handleOpenThresholdSheet = () => {
     setNavigation((state) => openHikingOverlay(state, HikingOverlay.THRESHOLD_SHEET));
+  };
+
+  const handleOpenOfflinePackSheet = () => {
+    setNavigation((state) => openHikingOverlay(state, HikingOverlay.OFFLINE_PACK_SHEET));
   };
 
   const handleCloseHikingOverlay = () => {
@@ -162,6 +185,7 @@ export const useMobileShellState = () => {
     handleOpenPlan,
     handleClosePlan,
     handleOpenThresholdSheet,
+    handleOpenOfflinePackSheet,
     handleCloseHikingOverlay,
   };
 };

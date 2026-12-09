@@ -7,7 +7,7 @@ interface Props {
 
 /** 계획 탭: 머리 + 목록 본문(불러오는 중·빈 목록·실패·목록) */
 export const MobilePlansTabView = ({ onOpenPlan }: Props) => {
-  const { status, rows, handleRetry, handleOpenLogin } = useMobilePlansTabState();
+  const { status, rows, offlineNotice, canRetryOnline, handleRetry, handleOpenLogin } = useMobilePlansTabState();
 
   return (
     <section className="m-screen" aria-labelledby="m-plans-title">
@@ -20,6 +20,8 @@ export const MobilePlansTabView = ({ onOpenPlan }: Props) => {
         <MobilePlanListView
           status={status}
           rows={rows}
+          offlineNotice={offlineNotice}
+          canRetryOnline={canRetryOnline}
           onRetry={handleRetry}
           onOpenPlan={onOpenPlan}
           onSignIn={handleOpenLogin}
