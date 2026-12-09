@@ -1,0 +1,185 @@
+/* 계획 공유 (F31) */
+
+/* 공유받은 계획 배너 (경로 탭 맨 위) */
+.share-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 12px 0;
+  padding: 8px 10px;
+  border: var(--hairline-strong);
+  border-left: 2px solid var(--text-muted);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.share-banner--editable {
+  border-left-color: var(--accent);
+}
+
+.share-banner__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.share-banner__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.share-banner__text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* 저장된 계획 행의 공유 버튼 (삭제 버튼 왼쪽) */
+.plan-row__share {
+  position: absolute;
+  right: 32px;
+  opacity: 0;
+}
+
+.plan-row:hover .plan-row__share,
+.plan-row__share:focus-visible {
+  opacity: 1;
+}
+
+/* 공유받은 계획 묶음 */
+.shared-plans {
+  border-top: var(--hairline);
+}
+
+.shared-plans__header {
+  padding: 8px 12px 4px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.shared-plans__error {
+  padding: 6px 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.plan-row__leave {
+  position: absolute;
+  right: 6px;
+}
+
+/* 공유 링크 창 (틀은 Base.css의 .modal-overlay · .modal-dialog) */
+.share-dialog {
+  gap: 10px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.share-dialog__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.share-dialog__meta {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.share-dialog__text {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.share-dialog__editors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.share-dialog__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-tint);
+}
+
+.share-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.share-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-link__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.share-link__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.share-link__url {
+  display: flex;
+  gap: 6px;
+}
+
+.share-link__input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+/* 손상된 계획 묶음 (저장된 계획 아래 — 삭제·공유 끄기만) */
+.corrupted-plans {
+  border-top: var(--hairline);
+}
+
+.corrupted-plans__header {
+  padding: 8px 12px 2px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.corrupted-plans__notice {
+  margin: 0;
+  padding: 0 12px 4px;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.corrupted-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+}
+
+.corrupted-plan-row__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

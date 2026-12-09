@@ -10,6 +10,7 @@ import { EastWestTrailSectionsView } from './EastWestTrailSectionsView';
 import { LayerControlView } from './LayerControlView';
 import { MountainListView } from './MountainListView';
 import { MountainSearchView } from './MountainSearchView';
+import { SharedPlansView } from '@renderer/ui/share/SharedPlansView';
 import { SavedPlansView } from './SavedPlansView';
 import { useExplorePanelState } from './useExplorePanelState';
 import { useSavedMountainsState } from './useSavedMountainsState';
@@ -111,6 +112,7 @@ export const ExplorePanelView = () => {
           }
         >
           <SavedPlansView />
+          <SharedPlansView />
         </CollapsibleSectionView>
       </div>
     </aside>

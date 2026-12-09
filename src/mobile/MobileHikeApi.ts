@@ -53,5 +53,8 @@ export const createMobileHikeApi = async (): Promise<HikeApi> => {
     },
     getPrivacyPolicyUrl: siteLinks.getPrivacyPolicyUrl,
     getTermsUrl: siteLinks.getTermsUrl,
+    // 계획 공유 링크(F31)는 모바일 범위 밖
+    getPlanShareBaseUrl: () => null,
+    canOpenPlanShareLinks: () => false,
   };
 };

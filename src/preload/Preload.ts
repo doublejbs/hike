@@ -8,6 +8,7 @@ import {
   buildSubscribePageUrl,
   buildTermsUrl,
   buildTrailTileBaseUrl,
+  resolvePublicSiteBase,
 } from '@shared/validation/PublicSiteUrl';
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -42,6 +43,9 @@ const api: HikeApi = {
   // 빌드 시 정적 치환되는 값이라 IPC가 필요 없다
   getPrivacyPolicyUrl: () => buildPrivacyPolicyUrl(import.meta.env.VITE_PUBLIC_SITE_URL),
   getTermsUrl: () => buildTermsUrl(import.meta.env.VITE_PUBLIC_SITE_URL),
+  // 공유 링크는 배포된 웹 주소로 만든다 (F31 — 데스크탑은 링크를 열지 않는다)
+  getPlanShareBaseUrl: () => resolvePublicSiteBase(import.meta.env.VITE_PUBLIC_SITE_URL),
+  canOpenPlanShareLinks: () => false,
   // 결제창은 웹 origin이 필요해 앱 안에서 열지 않는다 — 웹 구독 화면을 시스템 브라우저로 연다
   getBillingCheckout: () => {
     const subscribePageUrl = buildSubscribePageUrl(import.meta.env.VITE_PUBLIC_SITE_URL);

@@ -111,6 +111,25 @@ describe('CloudPlanLibrary', () => {
 
     expect(result.plans.map((plan) => plan.id)).toEqual(['b', 'a']);
     expect(result.rawCount).toBe(3);
+    expect(result.corruptedIds).toEqual(['broken']);
+  });
+
+  it('검증을 통과하지 못한 행은 id로 손상된 계획에 모은다 (id 형식이 틀린 행은 빠진다)', async () => {
+    const fake = createFakeGateway();
+
+    fake.setRows(CloudTable.PLANS, [
+      { id: 'a', data: createPlanFixture('a', at(1)), updated_at: at(1) },
+      { id: 'shape-only', data: { name: '이름', mountain: {}, path: [], waypoints: [] }, updated_at: at(4) },
+      { id: 'garbage', data: 'garbage', updated_at: at(3) },
+      { id: 'bad id!', data: null, updated_at: at(2) },
+    ]);
+
+    const result = await createLibrary(fake).list();
+
+    expect(result.plans.map((plan) => plan.id)).toEqual(['a']);
+    expect(result.corruptedIds).toEqual(['shape-only', 'garbage']);
+    expect(result.rawCount).toBe(4);
+    expect(fake.calls[0]?.payload.columns).toEqual(['id', 'data']);
   });
 
   it('목록을 읽지 못하면 빈 목록 대신 분류된 오류로 reject 한다', async () => {

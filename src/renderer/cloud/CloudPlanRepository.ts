@@ -5,7 +5,15 @@ import { toCloudRequestError } from './CloudRequestError';
 import { CloudTable } from './CloudTable';
 
 const PLAN_CONFLICT_COLUMNS = ['user_id', 'id'];
-const PLAN_SELECT_COLUMNS = ['data'];
+const PLAN_SELECT_COLUMNS = ['id', 'data'];
+
+/** plans 행 하나 (id는 서버 열 — data가 깨졌어도 지우거나 공유를 끌 수 있게 따로 읽는다) */
+export interface CloudPlanRow {
+  /** 행 id. 문자열이 아니면 null */
+  id: string | null;
+  /** 계획 data 원시 값 (형식이 깨졌을 수 있다) */
+  data: unknown;
+}
 
 /** updated_at에 넣을 시각: 계획의 updatedAt(해석 가능할 때) 또는 지금 */
 const toUpdatedAt = (plan: RoutePlan): string =>
@@ -31,7 +39,8 @@ export class CloudPlanRepository implements PlanRepository {
     this.gateway = gateway;
   }
 
-  readAll = async (): Promise<unknown[]> => {
+  /** updated_at 내림차순 행 (id와 data 원시 값) */
+  readRows = async (): Promise<CloudPlanRow[]> => {
     const rows = await runRequest(
       this.gateway.selectRows(CloudTable.PLANS, PLAN_SELECT_COLUMNS, {
         column: 'updated_at',
@@ -39,8 +48,10 @@ export class CloudPlanRepository implements PlanRepository {
       }),
     );
 
-    return rows.map((row) => row.data);
+    return rows.map((row) => ({ id: typeof row.id === 'string' ? row.id : null, data: row.data }));
   };
+
+  readAll = async (): Promise<unknown[]> => (await this.readRows()).map((row) => row.data);
 
   write = async (plan: RoutePlan): Promise<void> => {
     await runRequest(

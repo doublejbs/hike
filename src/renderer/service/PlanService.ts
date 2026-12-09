@@ -13,20 +13,28 @@ import { FREE_PLAN_LIMIT } from '@shared/billing/Entitlement';
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import { GPX_MOUNTAIN_ID_PREFIX } from '@shared/cloud/MountainCodec';
+import type { OpenedSharedPlan } from '@shared/share/PlanShareCodec';
+import { PlanShareRole } from '@shared/share/PlanShareRole';
 import { createUuid } from '@shared/util/Uuid';
+import { validateRoutePlan } from '@shared/validation/InputValidator';
 import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
 import type { CloudSession } from '@renderer/cloud/CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from '@renderer/cloud/CloudSession';
 import { PLAN_LOGIN_REASON } from '@renderer/cloud/LoginReason';
+import { getPlanShareRepository } from '@renderer/cloud/PlanShareAccess';
+import { discardPlanSharePending, readPlanSharePendingStorage } from '@renderer/cloud/PlanSharePending';
 import { ensureFeatureAvailable, isFeatureAvailable, showFreePlanLimit } from '@renderer/cloud/SubscriptionService';
 import { MOUNTAINS } from '@renderer/data/Mountains';
 import { LoadState } from '@renderer/model/LoadState';
 import { ObjectType } from '@renderer/model/ObjectType';
+import { PlanSaveTarget } from '@renderer/model/PlanSaveTarget';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { fitToPath } from '@renderer/map/CameraMoves';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { useExploreStore } from '@renderer/state/ExploreStore';
+import type { CurrentPlanShare } from '@renderer/state/PlanShareStore';
+import { usePlanShareStore } from '@renderer/state/PlanShareStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
@@ -34,9 +42,11 @@ import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { formatEastWestTrailLoadedMessage } from '@renderer/util/EastWestTrailFormat';
 import { toErrorMessage } from '@renderer/util/ErrorMessage';
+import { PLAN_SHARE_SAVE_FAILED_MESSAGE, resolvePlanSaveTarget } from '@renderer/util/PlanShareDisplay';
 import { buildEastWestTrailRoute } from './EastWestTrailPlan';
 import { selectMountain } from './MountainService';
 import { splitPathAtWaypoints } from './RouteGeometry';
+import { beginRouteLoad } from './RouteLoadGeneration';
 import { analyzeRoute, reattachWaypointsToGraph } from './RouteService';
 
 /** 가져온 GPX를 큐레이션 산에 연결하는 최대 거리 (m) */
@@ -97,10 +107,10 @@ export const refreshPlans = async (): Promise<void> => {
   const isLatest = (): boolean => isActiveCloudSession(session) && request === listRequest;
 
   try {
-    const { plans } = await session.plans.list();
+    const { plans, corruptedIds } = await session.plans.list();
 
     if (isLatest()) {
-      usePlanStore.getState().setPlans(plans, LoadState.READY);
+      usePlanStore.getState().setPlans(plans, LoadState.READY, corruptedIds);
     }
   } catch (error) {
     if (!isLatest()) {
@@ -209,8 +219,67 @@ const showSaveFailure = (session: CloudSession, error: unknown): void => {
   showPlanFailure(session, error, SAVE_FAILED_MESSAGE);
 };
 
+/**
+ * 읽기 전용 공유 계획을 내 계획으로 복사할 때의 계획: 공유 계획의 id를 그대로 쓰지 않는다 (같으면 새 id).
+ * 공유받은 계획은 경로의 planId를 비워 두고 열므로 보통 이미 새 id다 — 이 검사는 안전장치다.
+ */
+export const toPlanCopy = (plan: RoutePlan, sharedPlanId: string): RoutePlan =>
+  plan.id === sharedPlanId ? { ...plan, id: createUuid() } : plan;
+
+/** 수정 가능한 공유 계획을 공유 저장 rpc로 덮어쓴다 (F31 — 나중 저장이 덮어쓴다). 로그인이 필요하다 */
+const saveSharedCurrentPlan = async (share: CurrentPlanShare): Promise<void> => {
+  const built = buildCurrentPlan();
+  const session = built ? requireSession() : null;
+
+  if (!built || !session) {
+    return;
+  }
+
+  try {
+    const repository = await getPlanShareRepository();
+
+    if (!repository) {
+      showToast(PLAN_SHARE_SAVE_FAILED_MESSAGE, ToastLevel.DANGER);
+
+      return;
+    }
+
+    // 서버가 id를 원래 계획 id로 덮어쓴다. 보내기 전에도 저장 때와 같은 규칙으로 검증한다
+    const plan = validateRoutePlan({ ...built, id: share.planId });
+    const updatedAt = await repository.save(share.token, plan);
+
+    if (!isActiveCloudSession(session)) {
+      return;
+    }
+
+    usePlanShareStore.getState().updateCurrent(share.token, { updatedAt });
+    showToast(`'${plan.name}' 공유 계획을 저장했습니다. 모두에게 반영됩니다.`, ToastLevel.SUCCESS);
+  } catch (error) {
+    // 편집 권한이 없어졌으면(링크 끔·새로 만듦) 읽기 전용으로 바꿔 다음 저장은 내 계획으로 복사한다
+    if (error instanceof CloudRequestError && error.kind === CloudErrorKind.SHARE_FORBIDDEN) {
+      usePlanShareStore.getState().updateCurrent(share.token, { role: PlanShareRole.VIEW });
+    }
+
+    showPlanFailure(session, error, PLAN_SHARE_SAVE_FAILED_MESSAGE);
+  }
+};
+
+/**
+ * 저장(⌘/Ctrl+S·저장 버튼). 공유받은 계획이면(F31): 수정 가능 → 공유 저장, 읽기 전용 → 새 id로 내 계획에 복사
+ * (기존 저장 흐름·한도·로그인 요구 그대로). 주인이 자기 링크를 열었거나 공유받은 계획이 아니면 평소 저장.
+ */
 export const saveCurrentPlan = async (): Promise<void> => {
-  const plan = buildCurrentPlan();
+  const share = usePlanShareStore.getState().current;
+  const target = resolvePlanSaveTarget(share);
+
+  if (target === PlanSaveTarget.SHARED && share) {
+    await saveSharedCurrentPlan(share);
+
+    return;
+  }
+
+  const built = buildCurrentPlan();
+  const plan = built && target === PlanSaveTarget.COPY && share ? toPlanCopy(built, share.planId) : built;
   const session = plan ? requireSession() : null;
 
   if (!plan || !session) {
@@ -230,8 +299,18 @@ export const saveCurrentPlan = async (): Promise<void> => {
       return;
     }
 
+    if (target === PlanSaveTarget.COPY) {
+      // 이제 내 계획이다 — 공유 상태를 지운다
+      usePlanShareStore.getState().clearCurrent();
+    }
+
     useRouteStore.getState().setPlanMeta({ planId: saved.id, createdAt: saved.createdAt, name: saved.name });
-    showToast(`'${saved.name}' 계획을 저장했습니다.`, ToastLevel.SUCCESS);
+    showToast(
+      target === PlanSaveTarget.COPY
+        ? `'${saved.name}' 계획을 내 계획으로 복사했습니다.`
+        : `'${saved.name}' 계획을 저장했습니다.`,
+      ToastLevel.SUCCESS,
+    );
     await refreshPlans();
   } catch (error) {
     showSaveFailure(session, error);
@@ -276,6 +355,10 @@ interface FixedRouteInput {
   createdAt: string | null;
   /** 저장된 시간표 설정 (F27). 없으면(옛 계획·GPX·동서트레일) 기본값 */
   timetable?: TimetableSettings;
+  /** 링크로 공유받은 계획이면 그 공유 상태 (F31). 없으면 공유 상태를 지운다 */
+  share?: CurrentPlanShare | null;
+  /** 최근 본 산에 기록할지 (기본 true — 공유받은 계획은 false, F31) */
+  shouldRecordRecent?: boolean;
 }
 
 /** 시작할 때 잡아 둔 세션(로그인 전이면 null)이 아직 그대로인지 — 바뀌었으면 스토어 쓰기·토스트를 하지 않는다 */
@@ -290,11 +373,17 @@ const loadFixedRoute = async (input: FixedRouteInput, session: CloudSession | nu
     return false;
   }
 
+  // 다른 계획을 열면 아직 도착하지 않은 공유 링크 응답과 로그인 뒤 다시 열 표지는 버린다 (F31)
+  beginRouteLoad();
+  discardPlanSharePending(readPlanSharePendingStorage());
+
   const route = useRouteStore.getState();
   const { waypoints, legs } = splitPathAtWaypoints(input.path, input.waypoints);
 
   route.resetRoute();
   route.setEditing(false);
+  // 다른 계획을 열면 공유 상태는 그 계획의 것으로 바뀐다 (공유받은 계획이 아니면 지운다)
+  usePlanShareStore.getState().setCurrent(input.share ?? null);
   route.setPlanMeta({
     planId: input.planId,
     createdAt: input.createdAt,
@@ -307,7 +396,11 @@ const loadFixedRoute = async (input: FixedRouteInput, session: CloudSession | nu
     normalizeTimetableSettings(input.timetable, waypoints.length),
   );
 
-  const selection = selectMountain(input.mountain, { keepRoute: true, fly: false });
+  const selection = selectMountain(input.mountain, {
+    keepRoute: true,
+    fly: false,
+    shouldRecordRecent: input.shouldRecordRecent ?? true,
+  });
 
   fitToPath(input.path);
   useSelectionStore.getState().select({ type: ObjectType.ROUTE, id: 'route' });
@@ -346,6 +439,54 @@ export const loadPlan = async (plan: RoutePlan): Promise<void> => {
   if (isLoaded) {
     showToast(`'${plan.name}' 계획을 불러왔습니다.`, ToastLevel.SUCCESS);
   }
+};
+
+/**
+ * 링크로 연 공유 계획을 지도에 연다 (F31 — opened.plan은 validateRoutePlan으로 검증된 계획).
+ * 주인이 자기 링크를 열었으면 내 계획처럼 연다(평소 저장). 그 밖에는 경로의 planId를 비워 두고(내 저장소에 공유 계획 id로 쓰지 않게)
+ * 공유 상태를 스토어에 둔다. 열었으면 true
+ */
+export const loadSharedPlan = async (opened: OpenedSharedPlan, token: string): Promise<boolean> => {
+  const { plan } = opened;
+  const share: CurrentPlanShare | null = opened.isOwner
+    ? null
+    : {
+        token,
+        role: opened.role,
+        needsLogin: opened.needsLogin,
+        isEditorFull: opened.isEditorFull,
+        isOwner: false,
+        canJoin: opened.canJoin,
+        planId: plan.id,
+        updatedAt: opened.updatedAt,
+      };
+  const isLoaded = await loadFixedRoute(
+    {
+      mountain: plan.mountain,
+      name: plan.name,
+      memo: plan.memo,
+      departure: plan.departure,
+      path: plan.path,
+      waypoints: plan.waypoints,
+      hasElevation: hasPathElevation(plan.path),
+      planId: opened.isOwner ? plan.id : null,
+      createdAt: plan.createdAt,
+      timetable: plan.timetable,
+      share,
+      // 남의 계획의 산은 내 최근 본 산에 남기지 않는다 (주인이 자기 링크를 열면 기록)
+      shouldRecordRecent: opened.isOwner,
+    },
+    getActiveCloudSession(),
+  );
+
+  if (isLoaded) {
+    showToast(
+      opened.isOwner ? `'${plan.name}' 계획을 불러왔습니다.` : `공유받은 '${plan.name}' 계획을 열었습니다.`,
+      ToastLevel.SUCCESS,
+    );
+  }
+
+  return isLoaded;
 };
 
 /** GPX 내보내기 (Plus 전용 — 구독자가 아니면 구독 화면을 연다). 가져오기는 무료 */

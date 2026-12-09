@@ -6,6 +6,10 @@ import { CloudErrorKind } from './CloudErrorKind';
  * `raise exception using errcode = 'P0001', message = 'RIDGELINE_LIMIT_EXCEEDED', detail = <테이블명>`
  */
 export const LIMIT_EXCEEDED_MESSAGE = 'RIDGELINE_LIMIT_EXCEEDED';
+/** 0005_PlanShares.sql: Plus가 아닌 계정이 공유 링크를 켤 때 (SQLSTATE P0001) */
+export const SUBSCRIPTION_REQUIRED_MESSAGE = 'RIDGELINE_SUBSCRIPTION_REQUIRED';
+/** 0005_PlanShares.sql: 공유 계획에 대한 권한 없음 (SQLSTATE P0001) */
+export const SHARE_FORBIDDEN_MESSAGE = 'RIDGELINE_SHARE_FORBIDDEN';
 export const DEFAULT_CLOUD_ERROR_MESSAGE = '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
 /** Postgres check 제약 위반 */
@@ -28,6 +32,9 @@ const MESSAGES: Record<CloudErrorKind, string | null> = {
   [CloudErrorKind.LIMIT_EXCEEDED]:
     '저장할 수 있는 개수를 넘었습니다. 기존 항목을 정리한 뒤 다시 시도해 주세요.',
   [CloudErrorKind.TOO_LARGE]: '저장할 데이터가 너무 큽니다.',
+  [CloudErrorKind.SUBSCRIPTION_REQUIRED]: 'Trail Studio Plus 구독이 필요한 기능입니다.',
+  [CloudErrorKind.SHARE_FORBIDDEN]:
+    '이 공유 계획을 바꿀 권한이 없습니다. 링크가 꺼졌거나 새로 만들어졌을 수 있습니다.',
   [CloudErrorKind.FORBIDDEN]:
     '서버 권한 설정을 확인해 주세요. 계정에 이 데이터를 저장·조회할 권한이 없습니다(마이그레이션 적용 여부를 확인해 주세요).',
   [CloudErrorKind.UNKNOWN]: null,
@@ -38,7 +45,7 @@ const readString = (value: unknown): string => (typeof value === 'string' ? valu
 /**
  * supabase-js(PostgREST·Auth)가 준 오류를 분류한다. 원문 메시지는 분류에만 쓰고 화면에 내보내지 않는다.
  * fetch 실패는 TypeError(또는 status 0)와 브라우저별 네트워크 문구로 판별한다.
- * 우선순위: 한도 초과 → 크기 초과 → 인증 만료(401·PGRST301~303·JWT·세션 없음) → 권한 없음(403·42501) → 네트워크 → UNKNOWN
+ * 우선순위: 한도 초과 → 구독 필요·공유 권한 없음(F31) → 크기 초과 → 인증 만료(401·PGRST301~303·JWT·세션 없음) → 권한 없음(403·42501) → 네트워크 → UNKNOWN
  */
 export const classifyCloudError = (error: unknown): CloudErrorKind => {
   if (!isRecord(error)) {
@@ -52,6 +59,14 @@ export const classifyCloudError = (error: unknown): CloudErrorKind => {
 
   if (message.startsWith(LIMIT_EXCEEDED_MESSAGE)) {
     return CloudErrorKind.LIMIT_EXCEEDED;
+  }
+
+  if (message.startsWith(SUBSCRIPTION_REQUIRED_MESSAGE)) {
+    return CloudErrorKind.SUBSCRIPTION_REQUIRED;
+  }
+
+  if (message.startsWith(SHARE_FORBIDDEN_MESSAGE)) {
+    return CloudErrorKind.SHARE_FORBIDDEN;
   }
 
   if (code === CHECK_VIOLATION_CODE) {

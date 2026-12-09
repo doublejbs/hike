@@ -55,6 +55,14 @@ export interface HikeApi {
    */
   getTermsUrl: () => string | null;
   /**
+   * 계획 공유 링크(F31 — `<기준 주소>#share=<토큰>`)의 기준 주소. IPC 없이 바로 돌려준다.
+   * 데스크탑: VITE_PUBLIC_SITE_URL을 resolvePublicSiteBase로 검증한 주소(링크는 웹에서 연다), 없거나 잘못되면 null(링크를 만들 수 없음).
+   * 웹: 현재 페이지(사이트 루트의 앱) 기준 주소. 모바일: null(범위 밖).
+   */
+  getPlanShareBaseUrl: () => string | null;
+  /** 주소의 공유 링크(`#share=`)를 이 플랫폼에서 여는지 (웹만 true — 데스크탑은 링크 만들기만, 모바일은 범위 밖) */
+  canOpenPlanShareLinks: () => boolean;
+  /**
    * 구독 결제 시작 방식 (IPC 없이 바로 돌려준다).
    * 웹: IN_APP — VITE_TOSS_CLIENT_KEY 형식이 맞을 때만 isReady.
    * 데스크탑: EXTERNAL_SITE — VITE_PUBLIC_SITE_URL로 만든 `<사이트>/?subscribe=1` 주소가 있을 때만 isReady.

@@ -6,6 +6,8 @@ import { InspectorView } from '@renderer/ui/inspector/InspectorView';
 import { MapStageView } from '@renderer/ui/map/MapStageView';
 import { ProfileDockView } from '@renderer/ui/profile/ProfileDockView';
 import { FieldReportComposeDialogView } from '@renderer/ui/report/FieldReportComposeDialogView';
+import { PlanShareDialogView } from '@renderer/ui/share/PlanShareDialogView';
+import { usePlanShareLink } from '@renderer/ui/share/usePlanShareLink';
 import { StatusBarView } from './StatusBarView';
 import { TitleBarView } from './TitleBarView';
 import { usePaidWeatherSync } from './usePaidWeatherSync';
@@ -16,6 +18,7 @@ export const AppShellView = () => {
   useShellBootstrap();
   useSubscriptionFocusRefresh();
   usePaidWeatherSync();
+  usePlanShareLink();
 
   return (
     <div className="app">
@@ -32,6 +35,7 @@ export const AppShellView = () => {
       <ToastStackView />
       <SubscriptionView />
       <FieldReportComposeDialogView />
+      <PlanShareDialogView />
     </div>
   );
 };

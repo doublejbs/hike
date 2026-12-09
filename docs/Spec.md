@@ -974,8 +974,8 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 | F27 | 구간별 산행 시간표 | 데스크탑·웹 | 완료 |
 | F28 | 탈출로 분석 | 데스크탑·웹 | 완료 |
 | F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 완료 |
-| F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 이번 |
-| F31 | 계획 공유(링크) + 초대한 사람이 수정 — 동시 수정은 나중 저장이 덮어씀(실시간 공동 편집 아님) | 데스크탑·웹(서버) | 예정 |
+| F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 완료 |
+| F31 | 계획 공유(링크) + 초대한 사람이 수정 — 동시 수정은 나중 저장이 덮어씀(실시간 공동 편집 아님) | 데스크탑·웹(서버) | 이번 |
 | F32 | 오프라인 지도 팩 | 모바일(MobileSpec M2) | 예정 — 기본 지도 호스팅 결정 필요 |
 
 산행 계획서 출력(PDF)은 하지 않는다. 이탈·일몰 알림은 화면이 켜진 동안만 울리는 지금 방식(MobileSpec M1)을 유지하고 백그라운드 알림은 넣지 않는다.
@@ -1251,6 +1251,50 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 
 **범위 밖**: 숙박 지점 종류(대피소·야영장) 고르기, 일차별 기상 예보, 일차별 지도 색 구분, 모바일 앱 표시, 3일 이상 일조 카드 여러 장(일조 카드는 1일차만).
 
+### F31. 계획 공유(링크)·수정 권한 (2026-12-09)
+
+저장한 내 계획을 링크로 공유한다. **보기 링크**는 로그인 없이 읽기 전용으로 보고, 별도의 **수정 링크**로 들어와 로그인한 사람은 편집자가 되어 그 계획을 저장(덮어쓰기)할 수 있다. 실시간 공동 편집이 아니다 — **나중 저장이 덮어쓴다**. 링크 만들기는 Plus 전용(`PaidFeature.PLAN_SHARE` "계획 공유", 베타 개방 중에는 모두 — 서버도 강제), 링크로 보기·수정하기는 무료다. 웹은 링크 열기·만들기, 데스크탑은 만들기만(링크는 웹 주소), 모바일은 범위 밖.
+
+**A. 서버 (`supabase/migrations/0005_PlanShares.sql`, 0001~0003 뒤, 멱등)**
+
+- `public.plan_shares`: `id`(uuid), `owner_id`·`plan_id` → `plans (user_id, id)` **on delete cascade**, `unique (owner_id, plan_id)`, `view_token`·`edit_token`(unique, null = 꺼짐, check `^[0-9a-f]{64}$`), `created_at`·`updated_at`. `public.plan_share_editors`: `(share_id, user_id)` pk, 둘 다 cascade, `joined_at`.
+- 두 테이블 모두 RLS를 켜고 **정책 없음 + anon·authenticated 테이블 권한 없음**. 접근은 security definer 함수로만(모두 `search_path = ''`, 스키마 한정 이름, `revoke all … from public, anon, authenticated` 후 필요한 역할에만 `execute`):
+
+| 함수 | 역할 | 동작 |
+| --- | --- | --- |
+| `ridgeline_get_plan_share(p_plan_id)` | authenticated | 내 계획의 `view_token`·`edit_token`·`editor_count`. 없으면 빈 결과 |
+| `ridgeline_set_plan_share(p_plan_id, p_view, p_edit, p_rotate_edit = false)` | authenticated(주인) | 내 계획이 아니면 `RIDGELINE_SHARE_FORBIDDEN`. 지금 공유 행을 `for update`로 읽고, **새로 켜는 것이 있을 때만** `ridgeline_is_subscriber(auth.uid()) or ridgeline_is_beta_open()`이 아니면 `RIDGELINE_SUBSCRIPTION_REQUIRED`. 새로 켜기 = (보기를 원함 + 지금 보기 토큰 null) 또는 (수정을 원함 + 지금 수정 토큰 null) 또는 rotate, 행이 없으면 원하는 링크는 모두 새로 켜기. 끄기(하나만 끄기 포함)·켜져 있는 링크 유지는 검사하지 않는다 — 구독이 끝난 주인도 링크를 하나씩 끌 수 있다. 켜면 토큰이 없을 때만 새로 만들고, 끄면 null. 수정을 끄거나 rotate면 편집자 전부 삭제(+rotate면 새 토큰). 둘 다 끄면 행 삭제·빈 결과. 결과는 위와 같은 형태 |
+| `ridgeline_open_shared_plan(p_token, p_join = false)` | **anon**·authenticated | 형식이 틀린·없는·꺼진 토큰은 모두 같은 빈 결과. 보기 토큰 → `view`. 수정 토큰 → 비로그인 `view` + `needs_login`. 로그인했고 이미 편집자면 `p_join`과 관계없이 `edit`. 아직 편집자가 아니면 **링크를 연 것만으로는 등록하지 않는다(옵트인)**: `p_join = false`면 `view` + `can_join`, `p_join = true`일 때만 편집자 등록 후 `edit`(20명이면 `view` + `is_editor_full`). 주인 본인은 등록하지 않고 `edit` + `is_owner`. 돌려주는 것은 `data`·`updated_at`·`role`·`needs_login`·`is_editor_full`·`is_owner`·`can_join`뿐(owner_id·다른 토큰·편집자 정보 없음). 옛 시그니처 `(text)`는 `drop function if exists`로 지운다 |
+| `ridgeline_save_shared_plan(p_token, p_data)` | authenticated(편집자·주인) | 공유 행을 `for share`로 잠그고 읽는다(그 사이 끄기·rotate가 끝났으면 토큰이 맞지 않아 거부, 저장 중에 들어온 끄기·rotate는 저장 뒤에 처리). 편집자·주인이 아니면 `RIDGELINE_SHARE_FORBIDDEN`. `p_data`가 계획 모양(객체 + `name` 문자열·`mountain` 객체·`path`·`waypoints` 배열)이 아니면 SQLSTATE 22023 `RIDGELINE_INVALID_PLAN`. `id`는 원래 plan_id로, `updatedAt`은 서버 시각(`to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`)으로 덮어쓰고 `createdAt`은 저장돼 있던 값을 지킨다. `updated_at = now()`, 4 MB check 그대로. 새 `updated_at` 반환 |
+| `ridgeline_list_shared_plans()` | authenticated | 내가 편집자인 공유의 **요약만**: `edit_token`·`plan_name`·`mountain_name`(각 `left(…, 200)`, 문자열이 아니면 null)·`updated_at` (최근 수정순 50개). 계획 전체는 열 때 받는다. 결과 열이 바뀌어 `drop function if exists` 후 만든다 |
+| `ridgeline_leave_shared_plan(p_token)` | authenticated | 내 편집자 등록 삭제 (없으면 아무 일 없음) |
+
+- 토큰: `replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')`(64자 hex, 내부 함수 `ridgeline_new_share_token` — grant 없음). 편집자 등록은 공유 행을 `for update`로 잠그고 토큰을 다시 확인한 뒤 센다(동시 등록이 20명을 넘지 않게, 그 사이 rotate면 빈 결과).
+- 오류 코드는 SQLSTATE P0001 + 메시지(기존 `RIDGELINE_LIMIT_EXCEEDED`와 같은 규칙). 클라이언트 `CloudErrorKind.SUBSCRIPTION_REQUIRED`·`SHARE_FORBIDDEN`으로 분류해 한글 문구로 보인다. 토큰은 오류·로그에 넣지 않는다.
+- plans의 RLS·트리거는 바꾸지 않는다. 편집자 저장은 update만 하므로 주인의 계획 수 한도와 관계없다.
+
+**B. 클라이언트**
+
+- 공유 주소: `<기준 주소>#share=<토큰>` — 토큰은 **URL 프래그먼트**(서버 로그·리퍼러에 남지 않음). 기준 주소는 `HikeApi.getPlanShareBaseUrl()`: 웹은 현재 앱 주소, 데스크탑은 `VITE_PUBLIC_SITE_URL`(`resolvePublicSiteBase`), 모바일 null. 만들기·읽기·지우기는 `src/shared/share/PlanShareLink.ts`(형식이 틀린 토큰 거부).
+- 링크 열기(웹만 — `HikeApi.canOpenPlanShareLinks()`): 본 화면 마운트(세션 확인 뒤)와 `hashchange`에서 `#share=`를 읽어 **어느 경우든 곧바로** `history.replaceState`로 지우고 `ridgeline_open_shared_plan(p_join = false)`을 부른다. 첫 로드는 바로 열고, 앱을 쓰는 중 `hashchange`면 지금 경로에 경유점이 하나라도 있을 때 확인 대화상자("공유받은 계획을 열면 지금 작성 중인 경로가 사라집니다. 열까요?", `window.confirm`)를 먼저 띄운다(취소하면 열지 않는다). 응답을 기다리는 사이 다른 계획(불러오기·GPX·동서트레일·다른 공유 링크)을 열었거나 산을 바꿔 경로를 비웠으면 늦게 온 응답은 버린다(`RouteLoadGeneration` 요청 순번). 받은 `data`는 `validateRoutePlan`(+ id 형식)으로 검증·정규화(`PlanShareCodec`)한 뒤 기존 계획 불러오기와 같은 경로(`loadFixedRoute`)로 연다. 실패(없는·꺼진 링크, 형식, 검증 실패)는 "공유 링크를 열 수 없습니다. 링크가 꺼졌거나 잘못됐습니다."
+- 공유 상태 스토어(`PlanShareStore.current`): `token`·`role`(`PlanShareRole` VIEW/EDIT)·`needsLogin`·`isEditorFull`·`isOwner`·`canJoin`·`planId`·`updatedAt`. 다른 계획 불러오기·GPX·동서트레일(`loadFixedRoute`), 산 바꾸기(경로 리셋), 로그아웃·계정 전환(`resetUserData`)에서 지운다.
+- **공유받은 계획은 경로의 `planId`를 비워 두고 연다** — 내 계획 저장소(`plans`)에 공유 계획 id로 쓰는 일이 구조적으로 없다(주인이 자기 링크를 열면 `isOwner` → 평소처럼 planId를 두고 연다).
+- 공유받은 계획을 열 때는 **최근 본 산(`recent_mountains`)에 기록하지 않는다** — `loadFixedRoute`의 `shouldRecordRecent` → `selectMountain({ shouldRecordRecent })` → `recordRecentMountain`을 건너뛴다. 주인이 자기 링크를 열면 기록한다.
+- 툴바 "초기화"(경로 지우기)는 지도 위 경로만 비우고 **공유 상태는 그대로 둔다** — 같은 공유 계획에 새로 그려 저장할 수 있다(의도). 공유 상태는 다른 계획을 열거나 산을 바꾸거나 로그아웃할 때 지워진다.
+- 저장(⌘/Ctrl+S·저장 버튼, `resolvePlanSaveTarget`): 수정 가능 → `ridgeline_save_shared_plan`(로그인 필요, 권한이 없어졌으면 읽기 전용으로 바꾸고 안내), 읽기 전용 → 새 id로 내 계획에 복사(기존 저장 흐름·한도·로그인 요구 그대로, 복사하면 공유 상태를 지운다), 주인·공유 아님 → 평소 저장. 경로 편집은 읽기 전용에서도 막지 않는다(가상 등산·분석을 자유롭게).
+- 배너(경로 탭 맨 위, `PlanShareBannerKind`): VIEW_ONLY "공유받은 계획 · 읽기 전용" + "내 계획으로 복사" / LOGIN_TO_EDIT "로그인하면 이 계획을 수정할 수 있습니다" + 로그인 / CAN_JOIN "이 계획을 함께 수정할 수 있습니다" + "수정 참여"(`joinCurrentPlanShare` — `p_join = true`로 다시 불러 편집자로 등록하고 EDITABLE이 된다, 지도는 그대로) + "내 계획으로 복사" / EDITOR_FULL "편집자가 가득 찼습니다(20명). 읽기 전용으로 엽니다." / EDITABLE "공유받은 계획 · 수정 가능 — 저장하면 모두에게 반영됩니다(나중 저장이 덮어씁니다)".
+- 로그인 뒤: 웹 로그인은 페이지를 떠나므로 배너의 "로그인"이 수정 링크 토큰을 저장 시각과 함께 이 탭의 sessionStorage 표지(`trail-studio.plan-share-pending.v1`, `PlanSharePending` — `{ token, savedAt }`)에 남기고, 돌아온 뒤 **로그인 상태일 때만** 한 번 꺼내 다시 연다. 표지는 로그인 창을 닫거나 취소할 때(`dismissLoginDialog`), 다른 계획을 열 때(`loadFixedRoute`), 페이지 이동 없이 로그인했을 때 지우고, **10분이 지난 표지는 버린다**. 페이지 이동 없는 비로그인 → 로그인 전환(`onGuestSignIn`)이면 지금 연 링크를 다시 불러 권한만 갱신한다(지도는 그대로). **어느 경우든 자동으로 편집자 등록하지 않는다** — 이미 편집자면 수정 가능, 아니면 CAN_JOIN 배너로 돌아온다.
+- 링크 만들기: 저장 계획 목록 각 행의 링크 아이콘, 경로 탭 "공유"(지금 경로가 내 저장 계획일 때만) → `PlanShareDialogView`(`usePlanShareDialogState`): 보기 링크·수정 링크 토글 + 주소 + 복사(`navigator.clipboard`, 실패하면 주소 칸을 선택해 직접 복사 안내), "편집자 N명", "수정 링크 새로 만들기"(확인 단계 — 기존 편집자 모두 해제), 안내 "링크를 아는 사람은 누구나 볼 수 있습니다. 수정 링크는 믿는 사람에게만 보내세요." 비로그인 → 로그인 창, 저장 안 된 계획 → "먼저 계획을 저장해 주세요." Plus 잠김이면 `PaidFeatureLockView`를 보이고 **켜기만** 막는다(켜진 링크 끄기는 된다 — 서버와 같은 규칙). 데스크탑에 `VITE_PUBLIC_SITE_URL`이 없으면 주소 대신 안내.
+- 공유받은 목록: 저장된 계획 섹션 아래 "공유받은 계획"(로그인 때만, `ridgeline_list_shared_plans` — 요약: 계획 이름·산 이름·수정 시각, 이름이 없으면 "이름 없는 계획"·"산 정보 없음") — 누르면 그 수정 링크로 열고(서버 최신 내용·권한 — 이미 편집자이므로 수정 가능), "나가기"로 `ridgeline_leave_shared_plan`.
+- **손상된 계획**: 편집자는 계획 모양만 맞춘 data를 저장할 수 있으므로, 주인의 서버 계획 중 `validateRoutePlan`을 통과하지 못한 행은 행 `id` 열로 모아(`CloudPlanRepository.readRows` → `CloudPlanLibrary.list().corruptedIds`, id 형식이 틀린 행은 빠진다) 저장된 계획 아래 "손상된 계획 N개" 묶음에 보인다 — 안내 "내용을 읽을 수 없는 계획입니다. 삭제하거나 공유를 끌 수 있습니다.", 줄마다 "공유 끄기"(`ridgeline_set_plan_share`를 두 링크 모두 끔으로 — 구독이 없어도 된다)와 "삭제"(한 번 더 눌러 확인). 열 수는 없다. 서버 계획만 해당하고 기기 저장소(로그인 전·데스크탑 파일) 동작은 그대로다. 데스크탑에서도 보인다(주소의 `#share=`를 여는 것이 아니라 rpc로 연다).
+- RPC는 `PlanShareRepository`(앱 인스턴스는 `PlanShareAccess` — 로그인 전에는 anon 키)로 모으고, 응답은 `PlanShareCodec`으로 형식 검증한다(깨지면 UNKNOWN). renderer가 Supabase를 직접 부르므로 IPC 계약은 없다.
+
+**C. 보안 결정**: 토큰은 프래그먼트에만 두고 연 뒤 주소에서 지운다(새로 고침·주소 복사로 다시 퍼지지 않게). 편집자 신원은 어떤 함수도 돌려주지 않는다(주인에게도 인원 수만). 편집자 등록은 옵트인("수정 참여")이다 — 수정 링크를 열거나 로그인한 것만으로는 편집자 수·공유받은 목록에 들어가지 않는다. Plus는 서버에서 강제한다(새로 켜기만). **이미 켠 링크는 구독·베타가 끝나도 계속 열리고, 주인은 언제든 링크를 끌 수 있다(의도)** — 공유받은 사람의 링크가 주인의 결제 상태로 갑자기 끊기지 않게. 받은 `data`는 신뢰하지 않고 `validateRoutePlan`으로 정규화한다. 서버는 저장 때 계획 모양을 확인하고 id·updatedAt을 덮어쓰고 createdAt을 지켜 다른 계획을 건드리거나 시각을 꾸밀 수 없게 한다. 공유받은 목록은 요약만 돌려준다(편집자 50개 공유의 전체 data를 한 번에 내려받지 않게). 공유받은 계획은 내 최근 본 산에 남기지 않는다. "없음"은 모두 같은 빈 결과다. 크기 상한은 plans의 4 MB 그대로이고 토큰 비교의 시간 일정화는 하지 않는다(64자 무작위 토큰 — 인덱스 조회). 요청 수 제한은 앱에서 하지 않는다(ServerSetup 13절 — 필요하면 게이트웨이에서).
+
+**D. 테스트**: `PlanShareLink`(주소·형식), `PlanShareCodec`(응답 검증·`validateRoutePlan`·`can_join`·요약 목록·rpc 이름과 인자(`p_join`)·오류 분류), `PlanShareFlow`(열기·저장 분기·리셋·로그인 뒤 갱신(자동 등록 없음)·수정 참여·최근 본 산 기록 안 함·늦은 응답 버림·hashchange 확인·잠금·새로 켜기 판정(서버와 같은 규칙)·손상된 계획(공유 끄기)·주소 읽기·표지(10분 만료)·배너 판정), `CloudRepository`(행 id로 손상된 계획 모으기), `PlanShareMigration`(정적 검사: 함수마다 search_path·revoke·grant, anon은 열기 하나(`(text, boolean)`), 반환 열에 식별 정보 없음, 새로 켜기만 구독 검사·행 잠금, 옵트인 등록, 저장의 모양 검사·서버 시각·createdAt 보존·`for share`, 목록 요약).
+
+**범위 밖**: 실시간 공동 편집, 충돌 감지(나중 저장이 덮어씀), 편집자별 내보내기, 이메일 초대, 편집자 목록·개별 해제, 데스크탑·모바일에서 `#share=` 링크 열기, 링크 만료 기한, 요청 수 제한(게이트웨이 몫). **주인은 목록을 새로 고쳐야 편집자의 변경을 본다** — 저장 계획 목록에서 계획을 열 때 그 한 행을 서버에서 다시 읽지 않는다(게이트웨이에 행 하나를 골라 읽는 조회가 없어, 열 때마다 전체 목록을 다시 읽는 대신 범위 밖으로 둔다).
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -1276,7 +1320,7 @@ src/
     data/                     # CuratedMountains.ts(큐레이션 명산), KfsMountainCatalog.json(생성한 산림청 산 목록 — 커밋, F18)
                               #   EastWestTrail.json(생성한 동서트레일 구간 — 커밋, F19)
     ipc/IpcChannel.ts         # IPC 채널 enum
-    ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현)
+    ipc/HikeApi.ts            # window.hike API 인터페이스 (데스크탑 preload·웹 WebHikeApi가 구현, 공유 링크 기준 주소·열기 여부 — F31)
     domain/                   # 순수 로직 (테스트 대상, DOM·Node API 미사용)
       geo/GeoMath.ts, PathSimplifier.ts, NominatimBounds.ts(Nominatim boundingbox 해석, F1-B)
       elevation/TerrariumCodec.ts, ElevationSpikeFilter.ts
@@ -1305,6 +1349,8 @@ src/
     validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`<사이트>/?subscribe=1`) 주소 조립·검증 (F13·F14), 기준 주소 검증(resolvePublicSiteBase)
     web/DevRedirectPath.ts             # dev·preview 서버의 `/app`·`/app/…` → `/`·`/…`, `/about` → `/about/` 넘기기 판정 (배포와 같은 최종 목적지 — F21)
     web/OpenGraphTags.ts, HtmlTagName.ts, HtmlHead.ts  # 웹 HTML(앱·소개 페이지) 공유 미리보기 태그(OG·Twitter·canonical·아이콘) 생성, head 끼워 넣기(CSP는 charset 뒤)·HTML 이스케이프 (F20)
+    share/                    # 계획 공유 순수 로직 (F31): PlanShareRole(enum), PlanShareLink(공유 주소 만들기·프래그먼트 읽기·지우기·토큰 형식),
+                              #   PlanShareCodec(rpc 응답 검증 — 계획 data는 validateRoutePlan, 편집자 한도)
     report/                   # 등산로 현장 제보 순수 로직 (F22): FieldReportKind(enum)·FieldReportKindMeta(라벨·색·글자), FieldReport(타입),
                               #   FieldReportRules(검증·정규화·상수), FieldReportCodec(행 디코드·insert 본문), FieldReportTime(경과·만료 문구),
                               #   FieldReportBounds(조회 경계 상자), FieldReportMessage(문구), FieldReportDraftError(enum)
@@ -1326,7 +1372,8 @@ src/
     index.html, Renderer.tsx, App.tsx
     assets/trees/             # 나무 스프라이트 아틀라스 (F10)
     data/                     # Mountains(큐레이션 + 산림청 산을 합친 MOUNTAINS), ObjectCatalog, SceneCatalog
-    model/                    # renderer 전용 enum·타입 (EscapeSectionMode — 탈출로 섹션 표시 방식, F28; SlopeSectionMode — 경사 분석 섹션 표시 방식, F29)
+    model/                    # renderer 전용 enum·타입 (EscapeSectionMode — 탈출로 섹션 표시 방식, F28; SlopeSectionMode — 경사 분석 섹션 표시 방식, F29;
+                              #   PlanSaveTarget·PlanShareBannerKind·PlanShareAvailability — 계획 공유, F31)
     cloud/                    # 서버 연동 (F12): CloudEnv, CloudClient(supabase-js 지연 로드), CloudGateway·AuthPort(포트)와 Supabase 구현,
                               #   AuthService, AccountController, AccountService, Cloud*Repository, CloudSession, SettingsSync,
                               #   FavoriteService, RecentService, DevicePlanImport, UserDataReset
@@ -1334,6 +1381,8 @@ src/
                               #   (웹만 주입 — 데스크탑은 읽기 전용이라 결제 함수를 만들지 않는다), BillingFunction,
                               #   BillingReturn(결제 복귀·subscribe 표지 수집, 로그아웃 상태 복귀는 즉시 폐기), SubscriptionService
                               #   현장 제보 (F22): FieldReportRepository(조회 rpc·insert·delete), CloudRpc(rpc 이름 enum)
+                              #   계획 공유 (F31): PlanShareRepository(공유 rpc 6개 — 응답 형식 검증), PlanShareAccess(앱 저장소 — anon·로그인 공용),
+                              #   PlanSharePending(로그인 뒤 다시 열 수정 링크 표지 — 10분 만료)
                               #   베타 개방 (F14-B): BetaAccessRepository(app_settings.beta_open 읽기 — 실패·행 없음은 false, 인증 만료는 reject)
     service/                  # ElevationSampler(DEM 타일 fetch + 디코드), ImagerySampler, Mountain·Plan·RouteService 등,
                               #   FlythroughLauncher(가상 등산 시작 — 구독 확인), PlanLimitMessage(한도 문구 템플릿),
@@ -1344,10 +1393,14 @@ src/
                               #   FieldReportService(현장 제보 불러오기 디바운스·제보·삭제 — createFieldReportService로 만들고 앱 인스턴스 fieldReportService, F22)
                               #   EscapeRouteService(탈출로 분석 — 디바운스·재계산 건너뛰기·취소, 행 고르기, 경로 바꾸기·되돌리기, F28)
                               #   EscapeRouteCache(탈출로 노드 고도·시간 캐시, F28)
+                              #   PlanShareService(공유 링크 열기·권한 갱신·수정 참여·로그인 표지·링크 창·공유받은 목록·손상된 계획 공유 끄기, F31),
+                              #   RouteLoadGeneration(경로 열기 요청 순번 — 늦은 공유 링크 응답 버림, F31),
+                              #   PlanService.loadSharedPlan·saveCurrentPlan 저장 분기(복사·공유 저장, F31)
     state/                    # zustand 스토어 (계정: AccountStore, FavoriteStore, RecentStore, DeviceImportStore, 구독: SubscriptionStore,
                               #   동서트레일: EastWestTrailStore — 구간·불러오기 상태, 지도 위 지명 검색: MapSearchStore — F1-B,
                               #   탈출로: EscapeRouteStore — 결과·행별 시간·고른 행·되돌리기, F28,
-                              #   경사 분석: SlopeAnalysisStore — 지도에 그릴 급경사 구간·고른 구간·비교 계획, F29)
+                              #   경사 분석: SlopeAnalysisStore — 지도에 그릴 급경사 구간·고른 구간·비교 계획, F29,
+                              #   계획 공유: PlanShareStore — 지금 연 공유 계획·공유받은 목록·링크 창, F31)
     map/                      # MapLibre 래퍼, 레이어, 플라이스루 컨트롤러 (useEastWestTrailLayerSync — 동서트레일 소스 반영·지연 로드, F19)
                               #   FieldReportLayers(현장 제보 소스·레이어·피처)·useFieldReportLayerSync(목록 반영·moveend 조회 — 모바일 공용)·ClusterZoom(클러스터 확대, F22)
                               #   CameraMoves.moveCameraToPlace·usePlaceMarker(지명 검색 위치 이동·임시 표시, F1-B)
@@ -1369,12 +1422,16 @@ src/
                               #   inspector/ 경사 분석 (F29): SlopeSectionView·SlopeDistributionView·SteepSectionTableView·DifficultyBasisView·RouteComparisonView, useSlopeSectionState
                               #   report/ 현장 제보 (F22): FieldReportToolbarView(제보 버튼·모드 안내)·FieldReportComposeDialogView(작성 모달)·
                               #   FieldReportObjectView(인스펙터)·FieldReportKindPickerView·FieldReportKindBadgeView, use*State(작성·상세·툴바·모달 — 모바일 시트와 공용)
+                              #   share/ 계획 공유 (F31): PlanShareBannerView(경로 탭 배너)·PlanShareDialogView·PlanShareLinkRowView(링크 창)·
+                              #   SharedPlansView·SharedPlanRowView(공유받은 계획), usePlanShareLink(웹 주소의 #share= 열기), use*State;
+                              #   explore/CorruptedPlansView·CorruptedPlanRowView(손상된 계획 — 삭제·공유 끄기, F31)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
                               #   RouteSchedule — 경로 일정·시간표 경과, TimetableDisplay — 시간표 표시 문구·입력 정규화 (F27), 일차 머리 행·일차 묶기·1일차 기준 문구 (F30),
                               #   EscapeRouteDisplay — 탈출로 고정 문구·행 표시 값·섹션 표시 방식 (F28),
                               #   SlopeDisplay — 경사 분석 고정 문구·분포·급경사·난이도 근거·비교 표시 값·섹션 표시 방식·선택 정리 (F29),
                               #   SelectableTable — 행 고르기 표 공용 행 클래스·버튼 안 클릭 판정 (F28·F29),
-                              #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B)
+                              #   PlaceCameraMove — 지명 이동 방식 결정, ListboxNavigation — 목록 화살표 인덱스, F1-B,
+                              #   PlanShareDisplay — 공유 문구·저장 분기·배너 종류·링크 창 가능 여부, F31)
     style/                    # 디자인 토큰 CSS
   web/                        # 웹 진입점과 브라우저 어댑터
     index.html                # 웹 앱 페이지 (사이트 루트 — F21)
@@ -1405,7 +1462,7 @@ src/
 vite.mobile.config.ts         # 모바일 빌드 (root src/mobile → dist-mobile/, 모바일 CSP meta)
 capacitor.config.ts           # Capacitor 설정 (appId·appName·webDir)
 ios/, android/                # Capacitor 네이티브 프로젝트 (빌드 산출물은 각 .gitignore로 제외)
-supabase/                     # 서버 (F14): migrations/(0001_Init·0002_Subscription·0003_BetaAccess·0004_FieldReports), functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
+supabase/                     # 서버 (F14): migrations/(0001_Init·0002_Subscription·0003_BetaAccess·0004_FieldReports·0005_PlanShares), functions/(billing-* Edge Function, _shared/ 공용 코드), config.toml
 scripts/                      # 개발용 스크립트 (RenderTreeSprites.mjs, tree-sprites/ — 나무 스프라이트 렌더링, RenderAppIcon.mjs — 앱 아이콘, RenderOgImage.mjs — 공유 미리보기 이미지·웹 아이콘 F20)
   trail-tiles/                # 국내 등산로 타일 생성 (F17, tsx): BuildTrailTiles.ts(진입점), OsmReader.ts, KfsReader.ts, KfsCoordinate.ts, KfsMerge.ts, SpatialGrid.ts(격자 색인), TrailTileBuilder.ts,
                               #   TrailTilesVitePlugin.ts(웹 dev 서빙·build 복사), CheckTrailTiles.ts·TrailTileDirectoryCheck.ts(배포 전 타일 폴더 검사)

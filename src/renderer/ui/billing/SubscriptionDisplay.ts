@@ -61,6 +61,7 @@ export const PAID_FEATURE_LABELS: Record<PaidFeature, string> = {
   [PaidFeature.ESCAPE_ROUTE]: '탈출로 분석',
   [PaidFeature.SLOPE_ANALYSIS]: '경사·난이도 분석',
   [PaidFeature.MULTI_DAY]: '다일 산행 계획',
+  [PaidFeature.PLAN_SHARE]: '계획 공유',
 };
 
 /** 잠긴 기능 자리의 설명 */
@@ -77,6 +78,8 @@ export const PAID_FEATURE_DESCRIPTIONS: Record<PaidFeature, string> = {
     '경사 구간별 거리 분포, 급경사 구간 지도 표시, 난이도 근거, 저장한 계획과의 비교는 Trail Studio Plus 구독자만 볼 수 있습니다.',
   [PaidFeature.MULTI_DAY]:
     '중간 경유점에서 숙박하고 다음 날 이어 가는 다일 산행·종주 일정(일차별 시간표·일몰 확인)은 Trail Studio Plus 구독자만 쓸 수 있습니다.',
+  [PaidFeature.PLAN_SHARE]:
+    '저장한 계획의 보기 링크·수정 링크 만들기는 Trail Studio Plus 구독자만 쓸 수 있습니다. 받은 링크로 보기·수정하기는 무료입니다.',
 };
 
 /** 자동 결제 고지 (구독 버튼 가까이에 둔다) */

@@ -11,6 +11,7 @@ import type { IntentStorage } from './BillingReturn';
 import { captureBillingReturn, discardSubscribeIntent } from './BillingReturn';
 import { getCloudClient } from './CloudClient';
 import { CLOUD_CONFIG_RESULT } from './CloudEnv';
+import { discardPlanSharePending, readPlanSharePendingStorage } from './PlanSharePending';
 import { createSupabaseAuthPort } from './SupabaseAuthPort';
 import { createPlatformBillingGateway } from './SupabaseBillingGateway';
 import { createSupabaseGateway } from './SupabaseGateway';
@@ -154,7 +155,7 @@ export const cancelSignIn = async (): Promise<void> => {
 
 /**
  * 로그인 창 닫기(닫기 버튼·Esc·배경 클릭) — 닫기 처리는 여기 한 곳에서 한다.
- * 창을 닫고, 로그인하지 않고 닫았으므로 구독 표지(`?subscribe=1`)를 버린다.
+ * 창을 닫고, 로그인하지 않고 닫았으므로 구독 표지(`?subscribe=1`)와 공유 수정 링크 표지(F31)를 버린다.
  * 로그인 진행 중이면 그 시도를 곧바로(기다리지 않고) 취소한다 — 그 사이 실패가 창을 다시 열지 않게.
  * 진행 중이 아니면 컨트롤러를 만들거나 시작하지 않는다.
  */
@@ -164,6 +165,7 @@ export const dismissLoginDialog = (): void => {
 
   dismissCount += 1;
   discardSubscribeIntent();
+  discardPlanSharePending(readPlanSharePendingStorage());
   store.closeLoginDialog();
 
   if (!isSigningIn) {

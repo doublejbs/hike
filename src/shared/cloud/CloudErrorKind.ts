@@ -9,5 +9,9 @@ export enum CloudErrorKind {
   LIMIT_EXCEEDED = 'limit-exceeded',
   /** 크기 제한 check 제약 위반 */
   TOO_LARGE = 'too-large',
+  /** Plus 구독이 필요한 서버 기능 (계획 공유 링크 켜기 — 0005_PlanShares.sql, F31) */
+  SUBSCRIPTION_REQUIRED = 'subscription-required',
+  /** 공유 계획에 대한 권한 없음 (주인이 아님·편집자가 아님·꺼진 링크 — F31). 로그아웃하지 않고 안내만 한다 */
+  SHARE_FORBIDDEN = 'share-forbidden',
   UNKNOWN = 'unknown',
 }
