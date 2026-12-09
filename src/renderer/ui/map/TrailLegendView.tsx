@@ -1,3 +1,4 @@
+import { isVisiblePoi } from '@renderer/util/PoiVisibility';
 import { SacScale } from '@shared/model/SacScale';
 import { TrailKind } from '@shared/model/TrailKind';
 import { OBJECT_TYPE_META, SAC_SCALE_META, TRAIL_KIND_META } from '@renderer/data/ObjectCatalog';
@@ -53,7 +54,7 @@ export const TrailLegendView = () => {
         ) : null}
       </div>
       <div className="map-legend__meta num">
-        {network.trails.length} WAYS · {network.pois.length} NODES
+        {network.trails.length} WAYS · {network.pois.filter(isVisiblePoi).length} NODES
         {photoCount > 0 ? ` · ${photoCount} PHOTOS` : ''}
       </div>
     </div>
