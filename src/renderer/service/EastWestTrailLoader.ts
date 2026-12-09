@@ -1,6 +1,7 @@
 import { isEastWestTrailData } from '@shared/domain/eastwesttrail/EastWestTrail';
 import { LoadState } from '@renderer/model/LoadState';
 import { useEastWestTrailStore } from '@renderer/state/EastWestTrailStore';
+import { refreshRoutingGraph } from './RoutingGraph';
 
 /** 동서트레일 JSON을 읽어 오는 함수 (테스트에서 바꿔 끼운다) */
 export type EastWestTrailImporter = () => Promise<unknown>;
@@ -31,6 +32,8 @@ const readSections = async (importData: EastWestTrailImporter): Promise<void> =>
     }
 
     useEastWestTrailStore.getState().setSections(data.sections, LoadState.READY);
+    // 경로 작성 그래프에 동서트레일 선형을 더한다
+    refreshRoutingGraph();
   } catch (error) {
     console.warn(IMPORT_FAILED_WARNING, error);
     useEastWestTrailStore.getState().setSections([], LoadState.ERROR);

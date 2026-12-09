@@ -330,6 +330,9 @@ export const addWaypointAt = (point: GeoPoint): void => {
     return;
   }
 
+  // 가져온 경로(동서트레일 구간 등)라도 경유점이 그래프 위에 있으면 이어서 편집할 수 있게 먼저 붙여 본다
+  reattachWaypointsToGraph();
+
   const { waypoints, legs } = useRouteStore.getState();
   const last = waypoints.at(-1);
   const next: SnappedWaypoint = { nodeId: nearest.nodeId, point: nearest.point };

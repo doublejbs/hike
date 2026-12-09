@@ -3,7 +3,6 @@ import type { GeoPoint } from '@shared/model/GeoPoint';
 import type { Poi } from '@shared/model/Poi';
 import type { Trail } from '@shared/model/Trail';
 import type { TrailNetwork } from '@shared/model/TrailNetwork';
-import { buildTrailGraph } from '@shared/domain/route/TrailGraph';
 import { listTrailTileCellKeys } from '@shared/domain/trailtile/TrailTileFormat';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { LoadState } from '@renderer/model/LoadState';
@@ -28,6 +27,7 @@ import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { showToast } from '@renderer/state/ToastStore';
+import { buildRoutingGraph } from './RoutingGraph';
 
 /** 지도 이동이 멈춘 뒤 이만큼 기다렸다가 조회한다 (ms) */
 export const VIEWPORT_TRAIL_DEBOUNCE_MS = 600;
@@ -185,7 +185,7 @@ export const createViewportTrailService = ({
       fetchedAt: pickLater(seed?.fetchedAt ?? null, latestViewportFetchedAt) ?? new Date().toISOString(),
     };
 
-    getExplore().setNetwork(network, buildTrailGraph(network.trails), networkState);
+    getExplore().setNetwork(network, buildRoutingGraph(network.trails), networkState);
   };
 
   /** 남은 칸에 걸치지 않는 화면 영역 등산로·POI를 버린다 */
