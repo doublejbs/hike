@@ -15,6 +15,7 @@ import type { ObjectRef } from '@renderer/model/ObjectRef';
 import { ObjectType } from '@renderer/model/ObjectType';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
 import { formatCoordinate, formatDateTime, formatDistance, formatDuration, formatElevation } from '@renderer/util/Format';
+import { listVisiblePois } from '@renderer/util/PoiVisibility';
 import { SAMPLE_STEP_METERS, findSampleIndex } from '@renderer/util/ProfileMath';
 import { formatPhotoAttribution, formatPhotoAuthor, formatPhotoLicense, formatPhotoResolution } from '@renderer/util/PhotoText';
 import { findParentMountain } from '@renderer/service/ParentMountain';
@@ -187,7 +188,7 @@ const findNearestTrailLinks = (point: GeoPoint, context: ObjectContext): ObjectL
     .map((entry) => toTrailLink(entry.trail, formatDistance(entry.distance)));
 
 const findNearestPoiLinks = (point: GeoPoint, pois: Poi[], maxMeters: number, excludeId?: string): ObjectLink[] =>
-  pois
+  listVisiblePois(pois)
     .filter((poi) => poi.id !== excludeId)
     .map((poi) => ({ poi, distance: computeDistance(point, poi.point) }))
     .filter((entry) => entry.distance <= maxMeters)
@@ -197,7 +198,7 @@ const findNearestPoiLinks = (point: GeoPoint, pois: Poi[], maxMeters: number, ex
 
 const describeMountain = (mountain: Mountain, context: ObjectContext): ObjectDescription => {
   const network = context.network;
-  const pois = network?.pois ?? [];
+  const pois = listVisiblePois(network?.pois ?? []);
   const byDistance = (kinds: PoiKind[], limit: number) =>
     pois
       .filter((poi) => kinds.includes(poi.kind))
@@ -364,7 +365,7 @@ const describeTrail = (trail: Trail, context: ObjectContext): ObjectDescription 
   const pois = context.network?.pois ?? [];
   const connected = groupConnectedTrails(trail, trails);
   const connectedCount = connected.start.length + connected.end.length + connected.middle.length;
-  const nearPois = pois
+  const nearPois = listVisiblePois(pois)
     .map((poi) => ({ poi, distance: computeDistanceToTrail(poi.point, trail) }))
     .filter((entry) => entry.distance <= TRAIL_POI_METERS)
     .sort((a, b) => a.distance - b.distance)
@@ -420,7 +421,7 @@ const describeRoute = (context: ObjectContext): ObjectDescription | null => {
   }
 
   const points = context.profile.map((sample) => sample.point);
-  const routePois = (context.network?.pois ?? [])
+  const routePois = listVisiblePois(context.network?.pois ?? [])
     .map((poi) => ({ poi, distance: computeDistanceToPath(poi.point, points) }))
     .filter((entry) => entry.distance <= ROUTE_POI_METERS)
     .sort((a, b) => a.distance - b.distance)

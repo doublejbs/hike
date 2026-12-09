@@ -10,6 +10,7 @@ import { PoiKind } from '@shared/model/PoiKind';
 import type { SteepSection } from '@shared/model/SlopeAnalysis';
 import type { Trail } from '@shared/model/Trail';
 import { SAC_SCALE_META, TRAIL_KIND_META } from '@renderer/data/ObjectCatalog';
+import { listVisiblePois } from '@renderer/util/PoiVisibility';
 import { toPoiImageId } from './PoiImages';
 import { TrailEndpoint } from './TrailEndpoint';
 
@@ -62,9 +63,10 @@ const buildPoiLabel = (poi: Poi): string => {
   return poi.name;
 };
 
+/** POI 마커. 숨기는 종류(주차장)는 그리지 않는다 */
 export const buildPoiCollection = (pois: Poi[]): FeatureCollection<Point> => ({
   type: 'FeatureCollection',
-  features: pois.map((poi) => ({
+  features: listVisiblePois(pois).map((poi) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: toPosition(poi.point) },
     properties: {
