@@ -3,6 +3,7 @@ import { CalloutView } from '@renderer/ui/common/CalloutView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { BrandMarkView } from '@renderer/ui/shell/BrandMarkView';
+import { EmailLoginFormView } from './EmailLoginFormView';
 import { hasPrivacyPolicyUrl } from './PrivacyPolicyLink';
 import { PROVIDER_CONTINUE_LABELS, PROVIDER_LABELS, PROVIDER_MONOGRAMS } from './ProviderLabel';
 import { useLoginDialogState } from './useLoginDialogState';
@@ -18,7 +19,7 @@ export const LoginDialogView = () => {
     providers,
     isSigningIn,
     pendingProvider,
-    isAwaitingBrowser,
+    progressText,
     errorMessage,
     isPageReloadLogin,
     dialogRef,
@@ -88,9 +89,7 @@ export const LoginDialogView = () => {
             <div className="progress" aria-hidden="true" />
             <div className="login-progress__row">
               <span className="login-progress__text">
-                {isAwaitingBrowser
-                  ? '브라우저에서 로그인을 마치면 자동으로 돌아옵니다.'
-                  : '로그인 페이지로 이동하는 중입니다…'}
+                {progressText}
               </span>
               <button
                 type="button"
@@ -111,7 +110,7 @@ export const LoginDialogView = () => {
             웹에서는 로그인하면 페이지가 새로 열려 저장하지 않은 경로가 사라집니다.
           </p>
         ) : null}
-        <p className="account-card__note">이메일·비밀번호 로그인은 지원하지 않습니다.</p>
+        <EmailLoginFormView isSigningIn={isSigningIn} />
         {hasPrivacyPolicyUrl(privacyPolicyUrl) ? (
           <p className="account-card__note">
             <a

@@ -12,6 +12,7 @@ import { captureBillingReturn, discardSubscribeIntent } from './BillingReturn';
 import { getCloudClient } from './CloudClient';
 import { CLOUD_CONFIG_RESULT } from './CloudEnv';
 import { discardPlanSharePending, readPlanSharePendingStorage } from './PlanSharePending';
+import { createSupabasePasswordSignIn } from './PasswordSignIn';
 import { createSupabaseAuthPort } from './SupabaseAuthPort';
 import { createPlatformBillingGateway } from './SupabaseBillingGateway';
 import { createSupabaseGateway } from './SupabaseGateway';
@@ -65,6 +66,7 @@ const createController = async (): Promise<AccountController | null> => {
         flowStorage: readSessionStorage(),
       }),
       subscribeAuth: authPort.subscribe,
+      passwordSignIn: createSupabasePasswordSignIn(client),
       gateway: createSupabaseGateway(client),
       // 데스크탑은 null(읽기 전용) — file:// origin은 Edge Function CORS를 통과할 수 없다
       billing: createPlatformBillingGateway(window.hike.getBillingCheckout(), client),
@@ -147,6 +149,18 @@ export const signInWithProvider = async (provider: AuthProvider): Promise<void> 
   }
 
   await controller.signIn(provider);
+};
+
+/** 이메일·비밀번호 로그인 (운영자가 발급한 계정). 기다리는 사이 창을 닫았으면 시작하지 않는다 */
+export const signInWithEmail = async (email: string, password: string): Promise<void> => {
+  const dismissCountAtStart = dismissCount;
+  const controller = await getController();
+
+  if (!controller || dismissCount !== dismissCountAtStart) {
+    return;
+  }
+
+  await controller.signInWithPassword(email, password);
 };
 
 export const cancelSignIn = async (): Promise<void> => {
