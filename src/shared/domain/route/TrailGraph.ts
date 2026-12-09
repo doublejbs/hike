@@ -50,41 +50,45 @@ const addEdge = (graph: TrailGraph, fromId: string, toId: string, distance: numb
   }
 };
 
+const addTrail = (graph: TrailGraph, trail: Trail): void => {
+  const count = Math.min(trail.points.length, trail.nodeIds.length);
+
+  for (let i = 0; i < count; i += 1) {
+    const nodeId = trail.nodeIds[i]!;
+    const point = trail.points[i]!;
+
+    if (!graph.nodes.has(nodeId)) {
+      graph.nodes.set(nodeId, { point: { lng: point.lng, lat: point.lat }, neighbors: new Map() });
+
+      const cellKey = toCellKey(toCellIndex(point.lng), toCellIndex(point.lat));
+      const cell = graph.grid.get(cellKey);
+
+      if (cell) {
+        cell.push(nodeId);
+      } else {
+        graph.grid.set(cellKey, [nodeId]);
+      }
+    }
+
+    if (i > 0) {
+      const previousId = trail.nodeIds[i - 1]!;
+
+      if (previousId !== nodeId) {
+        const distance = computeDistance(trail.points[i - 1]!, point);
+
+        addEdge(graph, previousId, nodeId, distance);
+        addEdge(graph, nodeId, previousId, distance);
+      }
+    }
+  }
+};
+
 /** 공유 OSM 노드를 교차점으로 삼아 등산로 그래프를 만든다 */
 export const buildTrailGraph = (trails: Trail[]): TrailGraph => {
   const graph: TrailGraph = { nodes: new Map(), grid: new Map() };
 
   for (const trail of trails) {
-    const count = Math.min(trail.points.length, trail.nodeIds.length);
-
-    for (let i = 0; i < count; i += 1) {
-      const nodeId = trail.nodeIds[i]!;
-      const point = trail.points[i]!;
-
-      if (!graph.nodes.has(nodeId)) {
-        graph.nodes.set(nodeId, { point: { lng: point.lng, lat: point.lat }, neighbors: new Map() });
-
-        const cellKey = toCellKey(toCellIndex(point.lng), toCellIndex(point.lat));
-        const cell = graph.grid.get(cellKey);
-
-        if (cell) {
-          cell.push(nodeId);
-        } else {
-          graph.grid.set(cellKey, [nodeId]);
-        }
-      }
-
-      if (i > 0) {
-        const previousId = trail.nodeIds[i - 1]!;
-
-        if (previousId !== nodeId) {
-          const distance = computeDistance(trail.points[i - 1]!, point);
-
-          addEdge(graph, previousId, nodeId, distance);
-          addEdge(graph, nodeId, previousId, distance);
-        }
-      }
-    }
+    addTrail(graph, trail);
   }
 
   return graph;
@@ -281,4 +285,43 @@ export const findShortestPath = (graph: TrailGraph, fromId: string, toId: string
   }
 
   return null;
+};
+
+/**
+ * 노드를 공유하지 않는 다른 출처의 길(동서트레일 등)을 그래프에 더한다 (그래프를 직접 바꾼다).
+ * 더하는 길의 점마다 linkMeters 안에서 가장 가까운 기존 노드와 이어, 기존 등산로와 오갈 수 있게 한다
+ */
+export const addLinkedTrails = (graph: TrailGraph, trails: Trail[], linkMeters: number): void => {
+  const links: Array<{ nodeId: string; targetId: string; distance: number }> = [];
+  const seen = new Set<string>();
+
+  for (const trail of trails) {
+    const count = Math.min(trail.points.length, trail.nodeIds.length);
+
+    for (let i = 0; i < count; i += 1) {
+      const nodeId = trail.nodeIds[i]!;
+
+      if (seen.has(nodeId) || graph.nodes.has(nodeId)) {
+        continue;
+      }
+
+      seen.add(nodeId);
+
+      // 기존 노드만 대상으로 삼도록, 길을 더하기 전에 이을 곳을 먼저 찾는다
+      const nearest = findNearestNode(graph, trail.points[i]!, linkMeters);
+
+      if (nearest) {
+        links.push({ nodeId, targetId: nearest.nodeId, distance: nearest.distance });
+      }
+    }
+  }
+
+  for (const trail of trails) {
+    addTrail(graph, trail);
+  }
+
+  for (const link of links) {
+    addEdge(graph, link.nodeId, link.targetId, link.distance);
+    addEdge(graph, link.targetId, link.nodeId, link.distance);
+  }
 };
