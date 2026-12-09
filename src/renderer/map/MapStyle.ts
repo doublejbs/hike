@@ -21,10 +21,12 @@ import { TrailEndpoint } from './TrailEndpoint';
 
 /** Esri World Imagery 타일 URL 템플릿 (장면 나무 색 샘플링도 같은 타일을 쓴다) */
 export const SATELLITE_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const TERRARIUM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const GLYPHS_URL = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
+/** 지형·음영기복 DEM 타일 (Terrarium — 모바일 오프라인 팩도 같은 주소에서 받는다) */
+export const TERRARIUM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+/** 지도 글리프 주소 템플릿 (모바일 오프라인 팩도 같은 주소에서 받는다) */
+export const GLYPHS_URL = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
 /** demotiles에서 200을 돌려주는 것을 확인한 폰트 스택 (한글은 MapLibre가 로컬 폰트로 그린다) */
-const LABEL_FONT = ['Noto Sans Regular'];
+export const LABEL_FONT = ['Noto Sans Regular'];
 
 /** 동서트레일 선 색 (주황 단색 — 등산로 등급 색·경로 파랑과 구분) */
 const EAST_WEST_TRAIL_COLOR = '#FF8A3D';

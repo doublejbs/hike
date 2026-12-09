@@ -1,9 +1,9 @@
-import { signOutAccount } from '@renderer/cloud/AccountService';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { useLoginPromptState } from '@renderer/ui/account/useLoginPromptState';
 import { describeBetaNotice } from '@renderer/ui/billing/SubscriptionDisplay';
 import { useDataAttributionState } from '@renderer/ui/shell/useDataAttributionState';
+import { signOutAndClearOfflinePacks } from '@mobile/offline/OfflinePackRuntime';
 import { SUBSCRIPTION_SIGNED_OUT_LABEL, describeSubscriptionLabel } from '@mobile/util/MobileSubscriptionLabel';
 
 /** 앱 버전 (빌드 시 package.json version) */
@@ -29,8 +29,9 @@ export const useMobileSettingsTabState = () => {
   const privacyPolicyUrl = window.hike.getPrivacyPolicyUrl();
   const termsUrl = window.hike.getTermsUrl();
 
+  /** 로그아웃하면 이 기기의 오프라인 지도도 모두 지운다 (docs/MobileSpec.md 17.7) */
   const handleSignOut = () => {
-    void signOutAccount();
+    void signOutAndClearOfflinePacks();
   };
 
   const handleOpenPrivacyPolicy = () => {

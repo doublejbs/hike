@@ -1,11 +1,13 @@
 import { MobileAccountGroupView } from './MobileAccountGroupView';
 import { MobileAppInfoGroupView } from './MobileAppInfoGroupView';
 import { MobileAttributionGroupView } from './MobileAttributionGroupView';
+import { MobileOfflinePacksGroupView } from './MobileOfflinePacksGroupView';
 import { MobilePolicyGroupView } from './MobilePolicyGroupView';
 import { MobileSubscriptionGroupView } from './MobileSubscriptionGroupView';
+import { useMobileOfflinePacksGroupState } from './useMobileOfflinePacksGroupState';
 import { useMobileSettingsTabState } from './useMobileSettingsTabState';
 
-/** 설정 탭: 계정(로그인·로그아웃), 구독 상태(읽기 전용 — 결제·외부 결제 안내 없음), 데이터 출처, 정책 링크, 앱 버전 */
+/** 설정 탭: 계정(로그인·로그아웃), 구독 상태(읽기 전용 — 결제·외부 결제 안내 없음), 오프라인 지도(F32), 데이터 출처, 정책 링크, 앱 버전 */
 export const MobileSettingsTabView = () => {
   const {
     isSignedIn,
@@ -23,6 +25,7 @@ export const MobileSettingsTabView = () => {
     handleOpenPrivacyPolicy,
     handleOpenTerms,
   } = useMobileSettingsTabState();
+  const offlinePacks = useMobileOfflinePacksGroupState();
 
   return (
     <section className="m-screen" aria-labelledby="m-settings-title">
@@ -40,6 +43,15 @@ export const MobileSettingsTabView = () => {
           onSignOut={handleSignOut}
         />
         <MobileSubscriptionGroupView subscriptionLabel={subscriptionLabel} betaNotice={betaNotice} />
+        <MobileOfflinePacksGroupView
+          rows={offlinePacks.rows}
+          totalText={offlinePacks.totalText}
+          confirmingPackKey={offlinePacks.confirmingPackKey}
+          deletingPackKey={offlinePacks.deletingPackKey}
+          onRequestDelete={offlinePacks.handleRequestDelete}
+          onCancelDelete={offlinePacks.handleCancelDelete}
+          onConfirmDelete={offlinePacks.handleConfirmDelete}
+        />
         <MobileAttributionGroupView attributions={attributions} onOpenAttribution={handleOpenAttribution} />
         <MobilePolicyGroupView
           hasPrivacyPolicy={hasPrivacyPolicy}

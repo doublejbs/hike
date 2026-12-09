@@ -62,6 +62,7 @@ export const PAID_FEATURE_LABELS: Record<PaidFeature, string> = {
   [PaidFeature.SLOPE_ANALYSIS]: '경사·난이도 분석',
   [PaidFeature.MULTI_DAY]: '다일 산행 계획',
   [PaidFeature.PLAN_SHARE]: '계획 공유',
+  [PaidFeature.OFFLINE_PACK]: '오프라인 지도',
 };
 
 /** 잠긴 기능 자리의 설명 */
@@ -80,6 +81,8 @@ export const PAID_FEATURE_DESCRIPTIONS: Record<PaidFeature, string> = {
     '중간 경유점에서 숙박하고 다음 날 이어 가는 다일 산행·종주 일정(일차별 시간표·일몰 확인)은 Trail Studio Plus 구독자만 쓸 수 있습니다.',
   [PaidFeature.PLAN_SHARE]:
     '저장한 계획의 보기 링크·수정 링크 만들기는 Trail Studio Plus 구독자만 쓸 수 있습니다. 받은 링크로 보기·수정하기는 무료입니다.',
+  [PaidFeature.OFFLINE_PACK]:
+    '계획 경로 주변 지도와 계획을 기기에 저장해 통신 없이 쓰는 오프라인 지도는 Trail Studio Plus 구독자만 쓸 수 있습니다.',
 };
 
 /** 자동 결제 고지 (구독 버튼 가까이에 둔다) */

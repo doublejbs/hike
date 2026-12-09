@@ -18,4 +18,6 @@ export enum PaidFeature {
   MULTI_DAY = 'MULTI_DAY',
   /** 계획 공유 링크 만들기 (F31 — 링크로 보기·수정하기는 무료) */
   PLAN_SHARE = 'PLAN_SHARE',
+  /** 모바일 오프라인 지도 팩 (F32 — 서버 강제 없이 앱에서만 잠근다) */
+  OFFLINE_PACK = 'OFFLINE_PACK',
 }

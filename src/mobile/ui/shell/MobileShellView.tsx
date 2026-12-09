@@ -20,6 +20,7 @@ export const MobileShellView = () => {
     handleOpenPlan,
     handleClosePlan,
     handleOpenThresholdSheet,
+    handleOpenOfflinePackSheet,
     handleCloseHikingOverlay,
   } = useMobileShellState();
 
@@ -34,6 +35,7 @@ export const MobileShellView = () => {
           overlay={hikingOverlay}
           onBack={handleClosePlan}
           onOpenThresholdSheet={handleOpenThresholdSheet}
+          onOpenOfflinePackSheet={handleOpenOfflinePackSheet}
           onCloseOverlay={handleCloseHikingOverlay}
         />
         <ToastStackView />
