@@ -172,10 +172,22 @@ describe('시간표 라벨·요약 문구 (F27-D)', () => {
 
   it('요약 내역 한 줄', () => {
     expect(
-      formatPauseBreakdown({ movingSeconds: 9360, restSeconds: 1560, staySeconds: 0, totalSeconds: 10920 }),
+      formatPauseBreakdown({
+        movingSeconds: 9360,
+        restSeconds: 1560,
+        staySeconds: 0,
+        activeSeconds: 10920,
+        elapsedSeconds: 10920,
+      }),
     ).toBe('휴식 26m · 머묾 0m');
     expect(
-      formatPauseBreakdown({ movingSeconds: 0, restSeconds: 4800, staySeconds: 1800, totalSeconds: 6600 }),
+      formatPauseBreakdown({
+        movingSeconds: 0,
+        restSeconds: 4800,
+        staySeconds: 1800,
+        activeSeconds: 6600,
+        elapsedSeconds: 6600,
+      }),
     ).toBe('휴식 1h 20m · 머묾 30m');
   });
 

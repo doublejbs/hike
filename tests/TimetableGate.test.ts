@@ -63,6 +63,7 @@ const inputOf = (overrides: Partial<RouteScheduleInput>): RouteScheduleInput => 
   departure: DEPARTURE,
   settings: SETTINGS,
   isTimetableAvailable: true,
+  isMultiDayAvailable: true,
   ...overrides,
 });
 
@@ -112,7 +113,7 @@ describe('일조 카드·가상 등산 HUD의 소요 시간 (F27-C·E)', () => {
   it('열림이면 일조 카드는 시간표의 전체 소요 시간을 쓴다', () => {
     const schedule = scheduleFor(true);
 
-    expect(schedule.timetable?.totals.totalSeconds).toBeCloseTo(TIMETABLE_TOTAL_SECONDS, 6);
+    expect(schedule.timetable?.totals.activeSeconds).toBeCloseTo(TIMETABLE_TOTAL_SECONDS, 6);
     expect(schedule.durationSeconds).toBeCloseTo(TIMETABLE_TOTAL_SECONDS, 6);
     expect(arrivalOffsetSeconds(schedule.daylight?.arrival)).toBeCloseTo(TIMETABLE_TOTAL_SECONDS, 3);
     expect(schedule.latestDeparture?.canFinishInDaylight).toBe(true);
@@ -140,7 +141,7 @@ describe('일조 카드·가상 등산 HUD의 소요 시간 (F27-C·E)', () => {
       expect(buildScheduleTimetable(inputOf({ analysisState }))).toBeNull();
     }
 
-    expect(buildScheduleTimetable(inputOf({}))?.totals.totalSeconds).toBeCloseTo(TIMETABLE_TOTAL_SECONDS, 6);
+    expect(buildScheduleTimetable(inputOf({}))?.totals.activeSeconds).toBeCloseTo(TIMETABLE_TOTAL_SECONDS, 6);
     expect(buildScheduleTimetable(inputOf({ isTimetableAvailable: false }))).toBeNull();
   });
 
@@ -156,7 +157,13 @@ describe('일조 카드·가상 등산 HUD의 소요 시간 (F27-C·E)', () => {
       inputOf({ mountain: null, stats: null, legStats: [], waypointCount: 0 }),
     );
 
-    expect(schedule).toEqual({ timetable: null, durationSeconds: 0, daylight: null, latestDeparture: null });
+    expect(schedule).toEqual({
+      timetable: null,
+      durationSeconds: 0,
+      daylight: null,
+      latestDeparture: null,
+      daySunsets: [],
+    });
   });
 
   it('가상 등산 HUD: 시간표가 있으면 현재 위치의 경과를 시간표 기준으로 바꾼다', () => {
@@ -209,7 +216,7 @@ describe('일조 카드·가상 등산 HUD의 소요 시간 (F27-C·E)', () => {
     expect(elapsedAt(3000)).toBe(3600 + 1800);
     expect(elapsedAt(4500)).toBe(3600 + 1800 + 1800);
     expect(elapsedAt(6000)).toBe(9000);
-    expect(timetable?.totals.totalSeconds).toBe(9000);
+    expect(timetable?.totals.activeSeconds).toBe(9000);
   });
 
   it('가상 등산 경과: 경유점 거리 배열 길이가 시간표와 다르면 null (기존 Tobler 경과로 폴백)', () => {

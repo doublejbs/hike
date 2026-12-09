@@ -37,6 +37,7 @@ const SETTINGS: TimetableSettings = {
   pack: PackWeight.MEDIUM,
   restMinutesPerHour: 15,
   stayMinutes: [0, 40, 0],
+  overnights: [null, null, null],
 };
 
 /** 세 경유점 경로를 그린 상태 (저장 가능) */
@@ -69,6 +70,7 @@ describe('계획 검증 — 시간표 설정 선택 필드 (F27-A)', () => {
       pack: PackWeight.HEAVY,
       restMinutesPerHour: 10,
       stayMinutes: [0, 40, 0],
+      overnights: [null, null, null],
     });
   });
 

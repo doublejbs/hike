@@ -22,7 +22,9 @@ export const TimetableSectionView = ({ schedule, isTimetableAvailable }: Props) 
     restInput,
     paceOptions,
     packOptions,
-    rows,
+    groups,
+    hasRows,
+    overnightLockLabel,
     summary,
     handlePaceChange,
     handlePackChange,
@@ -32,6 +34,9 @@ export const TimetableSectionView = ({ schedule, isTimetableAvailable }: Props) 
     handleStayChange,
     handleStayBlur,
     handleStayKeyDown,
+    handleOvernightToggle,
+    handleOvernightTimeChange,
+    handleOvernightLockClick,
   } = useTimetableState({ schedule, isTimetableAvailable });
 
   if (!hasRoute) {
@@ -58,12 +63,16 @@ export const TimetableSectionView = ({ schedule, isTimetableAvailable }: Props) 
             onRestBlur={handleRestBlur}
             onRestKeyDown={handleRestKeyDown}
           />
-          {rows.length > 0 ? (
+          {hasRows ? (
             <TimetableTableView
-              rows={rows}
+              groups={groups}
+              overnightLockLabel={overnightLockLabel}
               onStayChange={handleStayChange}
               onStayBlur={handleStayBlur}
               onStayKeyDown={handleStayKeyDown}
+              onOvernightToggle={handleOvernightToggle}
+              onOvernightTimeChange={handleOvernightTimeChange}
+              onOvernightLockClick={handleOvernightLockClick}
             />
           ) : (
             <div className="faint inspector-note">출발 일시와 경로 분석이 끝나면 시간표를 계산합니다.</div>

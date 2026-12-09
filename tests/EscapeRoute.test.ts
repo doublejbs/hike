@@ -215,7 +215,8 @@ describe('findEscapeRoutes — 빈 입력 (F28-B)', () => {
 /** 경로 바꾸기 결과의 불변식: 구간 수 = 경유점 수 − 1, 각 구간은 앞 경유점에서 시작해 다음 경유점에서 끝난다 */
 const expectGeometryInvariants = (geometry: NonNullable<ReturnType<typeof buildEscapeGeometry>>): void => {
   expect(geometry.legs).toHaveLength(geometry.waypoints.length - 1);
-  expect(geometry.stayMinutes).toHaveLength(geometry.waypoints.length);
+  expect(geometry.slots.stayMinutes).toHaveLength(geometry.waypoints.length);
+  expect(geometry.slots.overnights).toHaveLength(geometry.waypoints.length);
 
   geometry.legs.forEach((leg, index) => {
     expect(leg[0]).toEqual(geometry.waypoints[index]!.point);
@@ -273,7 +274,11 @@ describe('불러온 계획·GPX를 그래프에 붙인 경로 — 꼭짓점이 �
       expect(reachable.length).toBeGreaterThan(0);
 
       for (const escape of reachable) {
-        const geometry = buildEscapeGeometry({ ...resampled, stayMinutes, route: escape });
+        const geometry = buildEscapeGeometry({
+          ...resampled,
+          slots: { stayMinutes, overnights: [] },
+          route: escape,
+        });
 
         expect(geometry).not.toBeNull();
         expectGeometryInvariants(geometry!);
@@ -289,7 +294,11 @@ describe('불러온 계획·GPX를 그래프에 붙인 경로 — 꼭짓점이 �
 
     it('경로 중간에서 바꾸면 새 경유점은 그 노드 좌표이고, 잘린 구간의 끝 직전 점은 노드보다 앞에 있다', () => {
       const middle = routes.find((escape) => escape.checkpoint.waypointIndex === null && escape.exit !== null)!;
-      const geometry = buildEscapeGeometry({ ...resampled, stayMinutes: [0, 15, 0], route: middle })!;
+      const geometry = buildEscapeGeometry({
+        ...resampled,
+        slots: { stayMinutes: [0, 15, 0], overnights: [] },
+        route: middle,
+      })!;
       const insertedIndex = middle.checkpoint.legIndex + 1;
       const cut = geometry.legs[middle.checkpoint.legIndex]!;
 
@@ -316,10 +325,14 @@ describe('같은 노드를 연속 경유점으로 찍은 경로 (F28-B)', () => 
   it('그 경유점에서 바꾸면 두 경유점의 머묾을 모두 남긴다', () => {
     const routes = findEscapeRoutes({ ...doubled, graph, candidates: collectFlatCandidates(graph, doubled.waypoints) });
     const atM10 = routes.find((escape) => escape.checkpoint.nodeId === 'm10')!;
-    const geometry = buildEscapeGeometry({ ...doubled, stayMinutes: [0, 10, 20, 0], route: atM10 })!;
+    const geometry = buildEscapeGeometry({
+      ...doubled,
+      slots: { stayMinutes: [0, 10, 20, 0], overnights: [] },
+      route: atM10,
+    })!;
 
     expect(geometry.waypoints.map((waypoint) => waypoint.nodeId)).toEqual(['m0', 'm10', 'm10', 's3']);
-    expect(geometry.stayMinutes).toEqual([0, 10, 20, 0]);
+    expect(geometry.slots.stayMinutes).toEqual([0, 10, 20, 0]);
     expectGeometryInvariants(geometry);
   });
 

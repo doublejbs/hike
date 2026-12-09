@@ -207,6 +207,7 @@ describe('경유점 편집과 머묾 배열 동기화 — RouteService (F27-A)',
       pack: PackWeight.HEAVY,
       restMinutesPerHour: 15,
       stayMinutes: [],
+      overnights: [],
     });
   });
 

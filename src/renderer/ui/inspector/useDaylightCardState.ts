@@ -1,5 +1,6 @@
 import type { DaylightPlan } from '@shared/model/DaylightPlan';
 import { ToastLevel } from '@renderer/model/ToastLevel';
+import { describeDaylightDurationNote } from '@renderer/util/TimetableDisplay';
 
 /** 일몰 여유가 이보다 적으면 경고 (분) */
 export const MARGIN_WARNING_MINUTES = 60;
@@ -15,9 +16,6 @@ export const describeTightMarginNotice = (includesBreaks: boolean): string =>
   includesBreaks
     ? `일몰까지 여유가 ${MARGIN_WARNING_MINUTES}분 미만입니다(휴식·머묾 포함). 일정이 늦어지면 해가 진 뒤 하산할 수 있습니다.`
     : `일몰까지 여유가 ${MARGIN_WARNING_MINUTES}분 미만입니다. 휴식 시간을 고려하면 해가 진 뒤 하산할 수 있습니다.`;
-
-/** 산행 막대 설명 뒤에 붙는 표기 — 시간표 기준이면 휴식·머묾이 들어 있음을 밝힌다 */
-const INCLUDES_BREAKS_NOTE = '휴식·머묾 포함';
 
 const toDayFraction = (date: Date, midnight: number): number =>
   Math.min(1, Math.max(0, (date.getTime() - midnight) / DAY_MS));
@@ -41,7 +39,15 @@ const resolveDaylightLevel = (daylight: DaylightPlan): ToastLevel => {
   return ToastLevel.SUCCESS;
 };
 
-export const useDaylightCardState = (daylight: DaylightPlan, includesBreaks: boolean) => {
+/**
+ * includesBreaks: 소요 시간이 시간표 기준(휴식·머묾 포함)인지.
+ * isFirstDayBasis: 숙박이 있어 일조를 1일차 기준으로 계산했는지 (F30)
+ */
+export const useDaylightCardState = (
+  daylight: DaylightPlan,
+  includesBreaks: boolean,
+  isFirstDayBasis: boolean,
+) => {
   const departure = new Date(daylight.departure);
   const arrival = new Date(daylight.arrival);
   const sunrise = new Date(daylight.sunrise);
@@ -80,6 +86,7 @@ export const useDaylightCardState = (daylight: DaylightPlan, includesBreaks: boo
     hasDarkStretch,
     showsPreDawnNotice,
     tightNotice: describeTightMarginNotice(includesBreaks),
-    durationNote: includesBreaks ? INCLUDES_BREAKS_NOTE : null,
+    durationNote: describeDaylightDurationNote(includesBreaks, isFirstDayBasis),
+    isFirstDayBasis,
   };
 };

@@ -14,4 +14,6 @@ export enum PaidFeature {
   ESCAPE_ROUTE = 'ESCAPE_ROUTE',
   /** 경사·난이도 정밀 분석 (F29) */
   SLOPE_ANALYSIS = 'SLOPE_ANALYSIS',
+  /** 다일 산행·종주 계획 (F30) */
+  MULTI_DAY = 'MULTI_DAY',
 }

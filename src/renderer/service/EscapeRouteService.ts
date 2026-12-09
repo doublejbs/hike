@@ -19,6 +19,7 @@ import {
 import type { EscapeTiming } from '@shared/domain/route/EscapeRouteTiming';
 import { computeEscapeTiming } from '@shared/domain/route/EscapeRouteTiming';
 import { buildProfile } from '@shared/domain/route/ProfileBuilder';
+import { pickWaypointSlots } from '@shared/domain/route/TimetableSettingsRules';
 import type { TrailGraph } from '@shared/domain/route/TrailGraph';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { fitToPath } from '@renderer/map/CameraMoves';
@@ -386,7 +387,7 @@ export const isEscapeUndoAvailable = (undo: EscapeUndo | null, waypoints: Snappe
 
 /**
  * "여기서 하산하는 경로로 바꾸기" (F28-D): 확인 지점까지 남기고 탈출 경로를 이어 붙인다.
- * RouteService.replaceRouteGeometry로 형상·머묾 배열을 한 번에 바꾸고, 바꾸기 전 스냅숏을 되돌리기로 남긴다. 바꿨으면 true
+ * RouteService.replaceRouteGeometry로 형상·머묾·숙박 배열을 한 번에 바꾸고, 바꾸기 전 스냅숏을 되돌리기로 남긴다. 바꿨으면 true
  */
 export const applyEscapeRoute = (route: EscapeRoute): boolean => {
   if (!isEscapeRouteAvailable()) {
@@ -394,7 +395,7 @@ export const applyEscapeRoute = (route: EscapeRoute): boolean => {
   }
 
   const { waypoints, legs, timetable } = useRouteStore.getState();
-  const next = buildEscapeGeometry({ waypoints, legs, stayMinutes: timetable.stayMinutes, route });
+  const next = buildEscapeGeometry({ waypoints, legs, slots: pickWaypointSlots(timetable), route });
 
   if (!next) {
     showToast(ESCAPE_APPLY_FAILED_MESSAGE, ToastLevel.WARNING);
@@ -406,7 +407,7 @@ export const applyEscapeRoute = (route: EscapeRoute): boolean => {
 
   escape.setSelectedKey(null);
   escape.setUndo({ snapshot: captureRouteSnapshot(), appliedWaypoints: next.waypoints });
-  replaceRouteGeometry(next, next.stayMinutes);
+  replaceRouteGeometry(next, next.slots);
 
   return true;
 };

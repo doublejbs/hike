@@ -973,8 +973,8 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 | --- | --- | --- | --- |
 | F27 | 구간별 산행 시간표 | 데스크탑·웹 | 완료 |
 | F28 | 탈출로 분석 | 데스크탑·웹 | 완료 |
-| F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 이번 |
-| F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 예정 |
+| F29 | 경사·난이도 정밀 분석(구간 경사 분포·급경사 표시·경로 비교) | 데스크탑·웹 | 완료 |
+| F30 | 다일 산행·종주 계획(일자별 구간·숙박 지점) | 데스크탑·웹 | 이번 |
 | F31 | 계획 공유(링크) + 초대한 사람이 수정 — 동시 수정은 나중 저장이 덮어씀(실시간 공동 편집 아님) | 데스크탑·웹(서버) | 예정 |
 | F32 | 오프라인 지도 팩 | 모바일(MobileSpec M2) | 예정 — 기본 지도 호스팅 결정 필요 |
 
@@ -1006,7 +1006,7 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 - 구간 이동 시간 = Tobler 시간 × 페이스 배율 × 짐 배율.
 - 구간 휴식 시간 = 구간 이동 시간 ÷ 60분 × `restMinutesPerHour`(비례 — 구간 경계에서 끊기지 않게 연속 값으로 계산).
 - 경유점 i 도착 = 직전 경유점 출발 + 구간 이동 + 구간 휴식. 경유점 i 출발 = 도착 + `stayMinutes[i]`(마지막 경유점은 출발 없음).
-- 결과: 경유점별 행(`도착 시각`·`머무는 분`·`출발 시각`·`누적 거리`·`누적 경과`), 합계(`이동`·`휴식`·`머묾`·`전체` 초).
+- 결과: 경유점별 행(`도착 시각`·`머무는 분`·`출발 시각`·`누적 거리`·`누적 경과`), 합계(`이동`·`휴식`·`머묾` 초와 `activeSeconds`(이동 + 휴식 + 머묾)·`elapsedSeconds`(출발부터 최종 도착까지 벽시계 경과) — 숙박(F30)이 없으면 둘은 같다. F30 전의 `totalSeconds`는 이 둘로 나눴다).
 - 출발 시각이 유효한 날짜가 아니거나, 구간이 없거나, **출발 + 전체 경과가 Date 범위(±8.64e15 ms)를 벗어나면 빈 결과**(`EMPTY_TIMETABLE` — 시각 문자열을 만들기 전에 검사해 예외를 내지 않는다).
 - 표시 시각(도착·출발)은 분 단위로 반올림한다.
 
@@ -1017,9 +1017,9 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 - 박명 종료 이후 출발이면 다음 태양일의 일몰로 역산하므로 "늦어도" 시각이 출발일 다음 날이 될 수 있다(표시는 D의 `+N일`).
 - 일조 결과가 없거나 역산 시각이 Date 범위를 벗어나면 null(표시하지 않음).
 - 시간표를 쓸 수 있는 계정이면 Tobler 단순 시간 대신 **시간표 기준**을 쓴다(무료·잠김이면 기존 그대로):
-  - 일조 카드(F6)의 예상 하산·여유 — 전체 소요 시간. 이때 여유 부족 경고는 "휴식 시간을 고려하면…" 대신 "(휴식·머묾 포함)"으로 밝히고, 산행 막대 설명에도 "휴식·머묾 포함"을 붙인다.
+  - 일조 카드(F6)의 예상 하산·여유 — 전체 소요 시간(숙박이 있으면 1일차 소요 — F30). 이때 여유 부족 경고는 "휴식 시간을 고려하면…" 대신 "(휴식·머묾 포함)"으로 밝히고, 산행 막대 설명에도 "휴식·머묾 포함"을 붙인다.
   - 가상 등산 HUD의 경과·예상 시각·전체 시간, 장면 시각(SUN 시간대 셀·3D 조명·날씨 효과 — `useSceneClockSync`), 프로파일 hover ETA — 모두 같은 `resolveRouteElapsed`(시간표 경과 `computeFlythroughElapsed`, 없으면 Tobler 경과)를 쓴다. 경유점 거리 배열 길이가 시간표와 다르면 Tobler 경과로 폴백한다.
-  - 기상 탭의 산행 시간대 창 — 전체 소요 시간.
+  - 기상 탭의 산행 시간대 창 — 전체 소요 시간(숙박이 있으면 1일차 소요 — F30).
 - **분석 중에는 시간표를 만들지 않는다**: 경로 분석 상태가 `READY`가 아니면(뒤집기 직후처럼 경유점 수가 그대로여도 `legStats`가 옛 순서일 때) 시간표는 null이고 위 화면은 모두 기존 Tobler 시간으로 폴백한다.
 
 **D. 화면 (경로 탭)**
@@ -1208,6 +1208,49 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 
 **범위 밖**: 프로파일 차트에 고른 급경사 구간 강조, 비교 계획 여러 개, 비교 계획의 경사 분포 나란히 보기, 경사 방위(사면 방향)·눈사태 위험, 모바일.
 
+### F30. 다일 산행·종주 계획 (2026-12-09)
+
+중간 경유점을 "숙박 지점"으로 표시하면 그 지점에서 일정이 끊겨 다음 날 아침 다시 출발한다. 숙박 지점이 N개면 N+1일 산행이다. 시간표(F27) 위에 얹는 기능이며 데스크탑·웹 렌더러에 적용한다(모바일은 범위 밖).
+
+**A. 설정 (`TimetableSettings.overnights`, 계획에 함께 저장)**
+
+- 선택 필드 `overnights?: (string | null)[]` — 경유점 순서와 같은 길이. `null`은 숙박 아님, 문자열은 **다음 날 출발 시각 "HH:mm"**(24시간, 두 자리). 기본 시각 `DEFAULT_OVERNIGHT_DEPARTURE = '07:00'`.
+- 정규화(`normalizeTimetableSettings`): 필드가 없으면(옛 계획) 모두 null. "HH:mm"이 아니거나 범위 밖(시 0–23, 분 0–59)이면 null. 길이는 경유점 수에 맞춘다(모자란 자리 null, 남는 자리 버림). 첫·마지막 자리는 늘 null. 정규화 결과에는 늘 `overnights`가 들어 있다.
+- 경유점 추가·삭제·뒤집기·초기화·탈출로 바꾸기/되돌리기 때 `stayMinutes`와 같은 자리를 따라 움직인다. 머묾·숙박 배열을 `TimetableWaypointSlots`로 묶어 `appendWaypointSlots`·`removeWaypointSlotsAt`·`reverseWaypointSlots`·`resizeWaypointSlots`가 두 배열에 같은 자리 변환을 함께 적용한다(빈 자리는 머묾 0·숙박 null). `RouteService`·탈출로 형상(`buildEscapeGeometry`의 `slots`)·되돌리기 스냅숏(`RouteSnapshot.slots`)이 모두 이 묶음을 쓰고, 형상과 함께 한 번의 `set`으로 바뀐다.
+- 저장 형식: 기존 계획 JSON의 `timetable` 안 선택 필드라 서버 스키마 변경 없음. 옛 버전 앱의 검증기(`normalizeTimetableSettings`)는 아는 필드만 골라 새 객체를 만드므로 숙박 필드를 만나도 계획을 거부하지 않는다(옛 앱이 다시 저장하면 숙박은 빠진다).
+
+**B. 계산 (`buildTimetable`)**
+
+- 숙박 지점 i: 도착은 평소대로. 출발은 **표시 도착 시각(분 반올림)의 로컬 날짜 + 1일의 "HH:mm"**(`computeOvernightDepartureMs` — `new Date(y, m, d + 1, hh, mm)`로 월말·DST 처리, 실행 환경 로컬 시간대). 자정을 넘겨 도착했으면 그 도착일의 다음 날이다. 숙박 지점의 `stayMinutes`는 쓰지 않는다(행의 머묾도 0).
+- 행에 `day`(그 경유점에 **도착하는** 일차, 출발점은 1)·`isOvernight`를 더한다. 행의 `elapsedSeconds`·`departureElapsedSeconds`는 벽시계 경과(숙박 대기 포함)다.
+- `days: TimetableDay[]` — 일차마다 `day`·`startIndex`·`endIndex`·`departure`·`arrival`(분 반올림 ISO)·`distance`·`movingSeconds`·`restSeconds`·`staySeconds`·`totalSeconds`(그 날 출발부터 마지막 지점 도착까지, 숙박 대기 제외). 숙박이 없으면 1개.
+- `totals`: `movingSeconds`·`restSeconds`·`staySeconds`(전 일정 합, 숙박 대기 제외), `activeSeconds`(셋의 합), `elapsedSeconds`(벽시계 경과, 숙박 대기 포함). `totalSeconds`는 없앴다.
+- 사용처: 가상 등산 HUD 경과·전체 시간(`elapsedSeconds`), 장면 시각·프로파일 hover ETA(`resolveRouteElapsed` — 숙박 지점에서 다음 날 아침으로 넘어간다). 일조 카드·"늦어도 출발"·기상 탭 산행 시간대는 `RouteSchedule.durationSeconds` = **1일차 소요**(`days[0].totalSeconds` — 숙박이 없으면 전체 소요와 같아 기존 결과 그대로).
+- 일차별 일몰 확인(`computeDaySunsetChecks`, `TimetableDaylight.ts`): 일차마다 그 날 출발 시각·그 날 소요로 기존 `planDaylightSafely`를 다시 써서 일몰·여유(분)·일몰 후 도착 여부를 낸다. 위치는 일조 카드와 같은 산 정상 좌표. 구할 수 없으면 null. 숙박이 있을 때만 계산한다(`RouteSchedule.daySunsets`).
+- 도착·다음 날 출발 시각이 Date 범위를 벗어나면 예외 없이 빈 결과(`EMPTY_TIMETABLE`).
+
+**C. 화면 (경로 탭 시간표 섹션)**
+
+- 표에 "숙박" 열을 더한다(경유점 / 도착 / 숙박 / 머묾 / 출발 / 누적). 중간 경유점 행에 체크박스, 켜면(기본 07:00) 머묾 입력 자리에 다음 날 출발 시각 입력(`type="time"` — 완성된 값만 change로 와서 draft 없이 바로 반영, 형식이 틀리면 무시)이 나오고, 출발 칸은 `formatClockWithDayOffset`으로 "+1일"과 다음 날 시각을 보인다. 가로 스크롤 래퍼는 그대로.
+- 숙박이 있으면 표를 일차별 `<tbody>`로 묶고 머리 행 "1일차 · 8.20 km · 5h 10m"(거리·그 날 소요 — 기존 `formatDistance`·`formatDuration` 형식), 그 날 도착이 일몰보다 늦으면 "일몰 후 도착"(설명에 "일몰 HH:mm보다 N 늦게 도착합니다")을 붙인다. 숙박 지점 행은 도착한 날 묶음에 들어간다.
+- 요약: 숙박이 있으면 KPI "전체 일정 N일 / 걷는 시간(`activeSeconds`, 휴식·머묾 포함) / 도착 예정(최종, +N일)". "늦어도 출발" 기준 문구는 "1일차 기준 · 일몰 30분 전 도착 기준", 하루 안에 마칠 수 없다는 경고 본문 앞에도 "1일차 기준:"을 붙인다. 숙박이 없으면 기존 화면 그대로.
+- 일조 카드 산행 막대 설명: 숙박이 있으면 "(1일차 기준 · 휴식·머묾 포함)".
+- 숙박 토글·시각 입력 상태는 `useTimetableOvernightState.ts`, 행 뷰는 `TimetableRowView.tsx`로 나눴다. 문구·묶기 함수는 `TimetableDisplay.ts`(`formatDayHeader`·`groupTimetableRowsByDay`·`describeLatestDepartureBasis`·`describeDaylightDurationNote` 등).
+
+**D. Plus 잠금**
+
+- `PaidFeature.MULTI_DAY`("다일 산행 계획")를 추가하고 잠금 설명·`PLUS_SUMMARY_MESSAGE`에 넣었다. 시간표가 열려 있어도 MULTI_DAY가 잠겼으면 숙박 열에 잠금 버튼(누르면 구독 화면 — 비로그인이면 로그인 창)을 보이고, 저장된 `overnights`는 지우지 않되 계산에는 쓰지 않는다(`buildScheduleTimetable`이 `overnights: []`로 계산 — 가상 등산 장면 시각도 같은 규칙). 베타 개방 중에는 모두 열린다.
+
+**E. 테스트**
+
+- `tests/MultiDayTimetable.test.ts`: 형식·정규화, `setOvernightAt`, 다음 날 계산(월말·연말·자정 넘김), 숙박 1곳·2곳 리터럴 시각, 숙박 지점 머묾 무시, 일차 합계·`activeSeconds`/`elapsedSeconds`, 숙박 없음이면 기존과 같음, 가상 등산 경과, Date 범위 끝.
+- `tests/MultiDayWaypointSync.test.ts`: 자리 배열 순수 함수, 경유점 추가·삭제·되돌리기·뒤집기·초기화·탈출로 바꾸기/되돌리기 동기화, 한 번의 `set`.
+- `tests/MultiDayPlanRoundTrip.test.ts`: 검증·정규화, 옛 계획, 모르는 필드 무시, 기기 JSON·서버 저장 왕복.
+- `tests/MultiDayGate.test.ts`: MULTI_DAY 잠금(계산 제외)·라벨, 1일차 기준 일조·늦어도 출발, 일차별 일몰 판정, 표시 문구·일차 묶기.
+- 시간표 테스트는 로컬 날짜 생성자(`new Date(2026, 4, 1, 6, 0)`)로 기대 시각을 만들어 시간대와 관계없이 같다.
+
+**범위 밖**: 숙박 지점 종류(대피소·야영장) 고르기, 일차별 기상 예보, 일차별 지도 색 구분, 모바일 앱 표시, 3일 이상 일조 카드 여러 장(일조 카드는 1일차만).
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.
@@ -1224,7 +1267,8 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 src/
   shared/                     # main·renderer·web·mobile 공용 (electron·node:* import 금지 — 전역 fetch·Web Crypto만 사용)
     model/                    # GeoPoint, Trail, Poi, RoutePlan, WeatherForecast ... (순수 타입/enum)
-                              #   산행 시간표(F27): HikingPace·PackWeight(enum), TimetableSettings, Timetable
+                              #   산행 시간표(F27): HikingPace·PackWeight(enum), TimetableSettings, Timetable (TimetableDay — 일차별 요약, F30)
+                              #   다일 산행(F30): TimetableWaypointSlots(경유점 자리 배열 — 머묾·숙박)
                               #   탈출로 분석(F28): ExitKind(enum), EscapeRoute(ExitCandidate·EscapeCheckpoint·EscapeRoute)
                               #   경사 분석(F29): GradeBand·SlopeDirection·DifficultyFactor·RouteComparisonMetric·RouteComparisonIssue(enum),
                               #   SlopeAnalysis(SlopeDistribution·SteepSection·SteepSectionSummary), DifficultyExplanation, RouteComparison(RouteComparisonRow)
@@ -1239,7 +1283,7 @@ src/
       overpass/OverpassParser.ts, BuildingParser.ts, BuildingQuery.ts
       photo/CommonsParser.ts
       route/TrailGraph.ts, RouteStats.ts, HikingTime.ts, DifficultyRater.ts, MinHeap.ts
-      route/Timetable.ts, TimetableSettingsRules.ts, TimetableDaylight.ts   # 산행 시간표 계산·설정 정규화·경유점 동기화·일몰 역산 (F27)
+      route/Timetable.ts, TimetableSettingsRules.ts, TimetableDaylight.ts   # 산행 시간표 계산·설정 정규화·경유점 동기화·일몰 역산 (F27), 숙박·일차별 요약·일차별 일몰 확인 (F30)
       route/EscapeRoute.ts, EscapeRouteTiming.ts   # 탈출로 분석: 하산 지점 후보·확인 지점·다중 출발 최단 거리·경로 바꾸기 형상, 시간·하강 (F28)
       route/Grade.ts, ProfileBuilder.ts, PathElevation.ts, SlopeAnalysis.ts, RouteComparison.ts   # 경사 값·구간 판정(차트 공용), 프로파일 만들기, 경로 고도 있음 판정, 경사 분포·급경사 구간, 경로 비교 (F29)
                               #   DifficultyRater.explainDifficulty — 난이도 근거 (F29)
@@ -1320,12 +1364,13 @@ src/
                               #   map/ 지명 검색 (F1-B): MapPlaceSearchView(검색창)·MapPlaceResultsView(결과 드롭다운)·useMapPlaceSearchState
                               #   route/ 산행 시간표 (F27): useRouteScheduleState(경로 일정 — 경로 탭·지도 HUD·프로파일·기상 탭 공용)
                               #   inspector/ 산행 시간표 (F27): TimetableSectionView·TimetableSettingsView·TimetableTableView·TimetableSummaryView, useTimetableState
+                              #   inspector/ 다일 산행 (F30): TimetableRowView(시간표 한 줄 — 숙박 토글·다음 날 출발 시각), useTimetableOvernightState
                               #   inspector/ 탈출로 (F28): EscapeSectionView·EscapeTableView, useEscapeSectionState
                               #   inspector/ 경사 분석 (F29): SlopeSectionView·SlopeDistributionView·SteepSectionTableView·DifficultyBasisView·RouteComparisonView, useSlopeSectionState
                               #   report/ 현장 제보 (F22): FieldReportToolbarView(제보 버튼·모드 안내)·FieldReportComposeDialogView(작성 모달)·
                               #   FieldReportObjectView(인스펙터)·FieldReportKindPickerView·FieldReportKindBadgeView, use*State(작성·상세·툴바·모달 — 모바일 시트와 공용)
     util/                     # renderer 순수 유틸 (포맷·프로파일·장면 시간·나무 스프라이트 계산 등, EastWestTrailFormat — 동서트레일 행·경로 이름 문구,
-                              #   RouteSchedule — 경로 일정·시간표 경과, TimetableDisplay — 시간표 표시 문구·입력 정규화 (F27),
+                              #   RouteSchedule — 경로 일정·시간표 경과, TimetableDisplay — 시간표 표시 문구·입력 정규화 (F27), 일차 머리 행·일차 묶기·1일차 기준 문구 (F30),
                               #   EscapeRouteDisplay — 탈출로 고정 문구·행 표시 값·섹션 표시 방식 (F28),
                               #   SlopeDisplay — 경사 분석 고정 문구·분포·급경사·난이도 근거·비교 표시 값·섹션 표시 방식·선택 정리 (F29),
                               #   SelectableTable — 행 고르기 표 공용 행 클래스·버튼 안 클릭 판정 (F28·F29),

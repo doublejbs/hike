@@ -31,6 +31,7 @@ describe('산행 시간표 설정 — 기본값 (F27-A)', () => {
       pack: PackWeight.LIGHT,
       restMinutesPerHour: 10,
       stayMinutes: [0, 0, 0],
+      overnights: [null, null, null],
     });
     expect(DEFAULT_REST_MINUTES_PER_HOUR).toBe(10);
     expect(createDefaultTimetableSettings(0).stayMinutes).toEqual([]);
@@ -88,6 +89,7 @@ describe('normalizeTimetableSettings — 정규화 (F27-A)', () => {
       pack: PackWeight.HEAVY,
       restMinutesPerHour: 15,
       stayMinutes: [0, 600, 0],
+      overnights: [null, '06:30', null],
     };
 
     expect(normalizeTimetableSettings(settings, 3)).toEqual(settings);
@@ -122,7 +124,8 @@ describe('buildTimetable — 계산 (F27-B)', () => {
       movingSeconds: 3600,
       restSeconds: 600,
       staySeconds: 0,
-      totalSeconds: 4200,
+      activeSeconds: 4200,
+      elapsedSeconds: 4200,
     });
     expect(timetable.rows).toEqual([
       {
@@ -133,6 +136,8 @@ describe('buildTimetable — 계산 (F27-B)', () => {
         cumulativeDistance: 0,
         elapsedSeconds: 0,
         departureElapsedSeconds: 0,
+        day: 1,
+        isOvernight: false,
       },
       {
         index: 1,
@@ -142,6 +147,8 @@ describe('buildTimetable — 계산 (F27-B)', () => {
         cumulativeDistance: 3000,
         elapsedSeconds: 4200,
         departureElapsedSeconds: null,
+        day: 1,
+        isOvernight: false,
       },
     ]);
   });
@@ -165,7 +172,8 @@ describe('buildTimetable — 계산 (F27-B)', () => {
       movingSeconds: 8775,
       restSeconds: 1462.5,
       staySeconds: 900,
-      totalSeconds: secondArrival,
+      activeSeconds: secondArrival,
+      elapsedSeconds: secondArrival,
     });
     // 6825초 = 1:53:45 → 01:54, 7725초 = 2:08:45 → 02:09 (분 단위 반올림)
     expect(timetable.rows[1]).toEqual({
@@ -176,6 +184,8 @@ describe('buildTimetable — 계산 (F27-B)', () => {
       cumulativeDistance: 3000,
       elapsedSeconds: firstArrival,
       departureElapsedSeconds: secondDeparture,
+      day: 1,
+      isOvernight: false,
     });
     // 11137.5초 = 3:05:37.5 → 03:06
     expect(timetable.rows[2]?.arrival).toBe('2026-05-01T03:06:00.000Z');
@@ -211,7 +221,7 @@ describe('buildTimetable — 계산 (F27-B)', () => {
 
     expect(single.totals.restSeconds).toBe(900);
     expect(split.totals.restSeconds).toBe(900);
-    expect(split.totals.totalSeconds).toBe(single.totals.totalSeconds);
+    expect(split.totals.activeSeconds).toBe(single.totals.activeSeconds);
   });
 
   it('출발점·도착점의 머무는 시간은 쓰지 않는다', () => {
@@ -225,7 +235,7 @@ describe('buildTimetable — 계산 (F27-B)', () => {
     });
 
     expect(timetable.totals.staySeconds).toBe(0);
-    expect(timetable.totals.totalSeconds).toBe(1200);
+    expect(timetable.totals.activeSeconds).toBe(1200);
     expect(timetable.rows[0]?.stayMinutes).toBe(0);
     expect(timetable.rows[2]?.stayMinutes).toBe(0);
   });
@@ -262,7 +272,8 @@ describe('buildTimetable — 계산 (F27-B)', () => {
     ).toEqual(EMPTY_TIMETABLE);
     expect(EMPTY_TIMETABLE).toEqual({
       rows: [],
-      totals: { movingSeconds: 0, restSeconds: 0, staySeconds: 0, totalSeconds: 0 },
+      days: [],
+      totals: { movingSeconds: 0, restSeconds: 0, staySeconds: 0, activeSeconds: 0, elapsedSeconds: 0 },
     });
   });
 

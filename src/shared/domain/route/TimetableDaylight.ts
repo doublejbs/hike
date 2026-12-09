@@ -1,5 +1,8 @@
 import type { DaylightPlan } from '../../model/DaylightPlan';
+import type { GeoPoint } from '../../model/GeoPoint';
+import type { TimetableDay } from '../../model/Timetable';
 import { isValidTimeMs } from '../../util/TimeUtil';
+import { planDaylightSafely } from '../sun/DaylightPlanner';
 
 /** 일몰 전에 남겨 둘 여유 (분) */
 export const SUNSET_BUFFER_MINUTES = 30;
@@ -57,3 +60,48 @@ export const computeLatestDeparture = ({ daylight, totalSeconds }: LatestDepartu
     sunset: daylight.sunset,
   };
 };
+
+/** 일차 하나의 일몰 확인 결과 (F30) */
+export interface DaySunsetCheck {
+  day: number;
+  /** 비교에 쓴 일몰 ISO 8601 (그 날 출발 시각의 비교 기준 태양일 — DaylightPlanner) */
+  sunset: string;
+  /** 그 날 마지막 경유점 도착이 일몰보다 늦은지 */
+  arrivesAfterSunset: boolean;
+  /** 일몰까지 남는 여유 (분, 반올림). 음수면 일몰 이후 도착 */
+  marginMinutes: number;
+}
+
+/**
+ * 일차마다 그 날 도착 시각이 그 날 일몰보다 늦은지와 일몰까지 여유(분)를 계산한다 (F30).
+ * 일몰은 기존 일조 계산(DaylightPlanner)을 그 날 출발 시각·그 날 소요 시간으로 다시 써서 구한다.
+ * 일몰을 구할 수 없는 날(출발 시각이 잘못됐거나 Date 범위 밖)은 null
+ */
+export const computeDaySunsetChecks = (
+  days: readonly TimetableDay[],
+  summit: GeoPoint,
+): (DaySunsetCheck | null)[] =>
+  days.map((day) => {
+    const departureMs = Date.parse(day.departure);
+
+    if (!isValidTimeMs(departureMs)) {
+      return null;
+    }
+
+    const plan = planDaylightSafely({
+      summit,
+      departure: new Date(departureMs),
+      durationSeconds: day.totalSeconds,
+    });
+
+    if (!plan) {
+      return null;
+    }
+
+    return {
+      day: day.day,
+      sunset: plan.sunset,
+      arrivesAfterSunset: plan.arrivesAfterSunset,
+      marginMinutes: plan.marginMinutes,
+    };
+  });

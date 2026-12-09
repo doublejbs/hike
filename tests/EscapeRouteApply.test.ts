@@ -86,14 +86,15 @@ describe('buildEscapeGeometry — 확인 지점까지 남기고 탈출로를 잇
   const route = createRoute(graph, ['m0', 'm10', 'm20']);
   const routes = findEscapeRoutes({ ...route, graph, candidates: candidatesFor(route.waypoints) });
   const at = (nodeId: string): EscapeRoute => routes.find((escape) => escape.checkpoint.nodeId === nodeId)!;
-  const build = (escape: EscapeRoute) => buildEscapeGeometry({ ...route, stayMinutes: [0, 15, 0], route: escape });
+  const build = (escape: EscapeRoute) =>
+    buildEscapeGeometry({ ...route, slots: { stayMinutes: [0, 15, 0], overnights: [] }, route: escape });
 
   it('경유점에서 하산: 그 경유점까지 자르고 하산 지점을 끝 경유점으로 붙인다', () => {
     const result = build(at('m10'));
 
     expect(result?.waypoints.map((waypoint) => waypoint.nodeId)).toEqual(['m0', 'm10', 's3']);
     expect(result?.legs).toEqual([route.legs[0], at('m10').path]);
-    expect(result?.stayMinutes).toEqual([0, 15, 0]);
+    expect(result?.slots.stayMinutes).toEqual([0, 15, 0]);
   });
 
   it('경유점이 아닌 지점에서 하산: 그 자리에 경유점을 넣고 구간을 나눈다 (새 경유점 머묾 0, 잘린 경유점 값은 버린다)', () => {
@@ -102,7 +103,7 @@ describe('buildEscapeGeometry — 확인 지점까지 남기고 탈출로를 잇
     expect(result?.waypoints.map((waypoint) => waypoint.nodeId)).toEqual(['m0', 'm10', 'm13', 's3']);
     expect(result?.waypoints[2]?.point).toEqual(nodePoint(graph, 'm13'));
     expect(result?.legs).toEqual([route.legs[0], findShortestPath(graph, 'm10', 'm13'), at('m13').path]);
-    expect(result?.stayMinutes).toEqual([0, 15, 0, 0]);
+    expect(result?.slots.stayMinutes).toEqual([0, 15, 0, 0]);
   });
 
   it('첫 구간 중간에서 출발 지점으로 되돌아가는 탈출로', () => {
@@ -111,7 +112,7 @@ describe('buildEscapeGeometry — 확인 지점까지 남기고 탈출로를 잇
     expect(at('m4').exit?.kind).toBe(ExitKind.ROUTE_START);
     expect(result?.waypoints.map((waypoint) => waypoint.nodeId)).toEqual(['m0', 'm4', 'm0']);
     expect(result?.legs).toEqual([findShortestPath(graph, 'm0', 'm4'), at('m4').path]);
-    expect(result?.stayMinutes).toEqual([0, 0, 0]);
+    expect(result?.slots.stayMinutes).toEqual([0, 0, 0]);
   });
 
   it('확인 지점이 곧 하산 지점(거리 0)이면 그 지점에서 경로를 끝낸다', () => {
@@ -125,7 +126,7 @@ describe('buildEscapeGeometry — 확인 지점까지 남기고 탈출로를 잇
 
     expect(result?.waypoints.map((waypoint) => waypoint.nodeId)).toEqual(['m0', 'm10']);
     expect(result?.legs).toEqual([route.legs[0]]);
-    expect(result?.stayMinutes).toEqual([0, 15]);
+    expect(result?.slots.stayMinutes).toEqual([0, 15]);
   });
 
   it('하산 지점이 없거나 구간 위치가 맞지 않으면 null', () => {

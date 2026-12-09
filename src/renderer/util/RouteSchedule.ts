@@ -5,8 +5,8 @@ import type { RouteStats } from '@shared/model/RouteStats';
 import type { Timetable } from '@shared/model/Timetable';
 import type { TimetableSettings } from '@shared/model/TimetableSettings';
 import { buildTimetable, interpolateTimetableElapsed } from '@shared/domain/route/Timetable';
-import type { LatestDeparture } from '@shared/domain/route/TimetableDaylight';
-import { computeLatestDeparture } from '@shared/domain/route/TimetableDaylight';
+import type { DaySunsetCheck, LatestDeparture } from '@shared/domain/route/TimetableDaylight';
+import { computeDaySunsetChecks, computeLatestDeparture } from '@shared/domain/route/TimetableDaylight';
 import { planDaylightSafely } from '@shared/domain/sun/DaylightPlanner';
 import { LoadState } from '@renderer/model/LoadState';
 import { formatClockWithDayOffset } from './Format';
@@ -32,23 +32,40 @@ export interface RouteScheduleInput {
   settings: TimetableSettings;
   /** 시간표(PaidFeature.TIMETABLE)를 쓸 수 있는 계정인지 */
   isTimetableAvailable: boolean;
+  /** 다일 산행(PaidFeature.MULTI_DAY)을 쓸 수 있는 계정인지 — 잠겼으면 저장된 숙박을 계산에 쓰지 않는다 (F30-D) */
+  isMultiDayAvailable: boolean;
 }
 
 /** 시간표만 만들 때 필요한 값 (가상 등산 장면 시각처럼 일조가 필요 없는 곳) */
 export type ScheduleTimetableInput = Pick<
   RouteScheduleInput,
-  'legStats' | 'waypointCount' | 'analysisState' | 'departure' | 'settings' | 'isTimetableAvailable'
+  | 'legStats'
+  | 'waypointCount'
+  | 'analysisState'
+  | 'departure'
+  | 'settings'
+  | 'isTimetableAvailable'
+  | 'isMultiDayAvailable'
 >;
 
 /** 경로 일정: 시간표(잠김이면 null)와 일조 카드·HUD가 쓸 예상 소요 시간 */
 export interface RouteSchedule {
   timetable: Timetable | null;
-  /** 일조 카드가 쓸 예상 소요 (초): 시간표가 있으면 그 전체 소요, 없으면 Tobler 이동 시간 */
+  /**
+   * 일조 카드·기상 탭 산행 시간대가 쓸 예상 소요 (초): 시간표가 있으면 1일차 소요(숙박이 없으면 전체 소요 — F30),
+   * 없으면 Tobler 이동 시간
+   */
   durationSeconds: number;
   daylight: DaylightPlan | null;
-  /** 늦어도 출발 (시간표가 있을 때만) */
+  /** 늦어도 출발 (시간표가 있을 때만, 숙박이 있으면 1일차 기준) */
   latestDeparture: LatestDeparture | null;
+  /** 일차별 일몰 확인 (숙박이 있을 때만 — 없으면 빈 배열, F30) */
+  daySunsets: (DaySunsetCheck | null)[];
 }
+
+/** 시간표가 여러 날(숙박 1곳 이상)인지 (F30) */
+export const isMultiDayTimetable = (timetable: Timetable | null): boolean =>
+  (timetable?.days.length ?? 0) > 1;
 
 /**
  * 지금 쓸 수 있는 시간표. 잠긴 계정·분석 미완료·경유점 수와 구간 수 불일치·계산 불가면 null
@@ -61,6 +78,7 @@ export const buildScheduleTimetable = ({
   departure,
   settings,
   isTimetableAvailable,
+  isMultiDayAvailable,
 }: ScheduleTimetableInput): Timetable | null => {
   // 잠긴 계정에는 계산 결과를 노출하지 않는다 (F27-E)
   if (!isTimetableAvailable || analysisState !== LoadState.READY) {
@@ -71,22 +89,26 @@ export const buildScheduleTimetable = ({
     return null;
   }
 
-  const timetable = buildTimetable({ legs: legStats, departure, settings });
+  // 다일 산행이 잠겼으면 저장된 숙박은 지우지 않되 계산에는 쓰지 않는다 (F30-D)
+  const effectiveSettings = isMultiDayAvailable ? settings : { ...settings, overnights: [] };
+  const timetable = buildTimetable({ legs: legStats, departure, settings: effectiveSettings });
 
   return timetable.rows.length > 0 ? timetable : null;
 };
 
 /**
- * 경로 탭의 일정 계산 (F27-C·E). 시간표를 쓸 수 있으면 일조 카드도 시간표의 전체 소요 시간을 쓰고,
- * 잠겼거나 계산할 수 없으면 기존처럼 Tobler 이동 시간을 쓴다. 일조는 한 번만 계산해 일몰 역산에도 쓴다
+ * 경로 탭의 일정 계산 (F27-C·E). 시간표를 쓸 수 있으면 일조 카드도 시간표의 소요 시간을 쓰고,
+ * 잠겼거나 계산할 수 없으면 기존처럼 Tobler 이동 시간을 쓴다. 일조는 한 번만 계산해 일몰 역산에도 쓴다.
+ * 숙박이 있으면 일조·늦어도 출발은 1일차(출발 ~ 첫 숙박 지점 도착) 기준이고, 일차별 일몰 확인을 함께 낸다 (F30)
  */
 export const computeRouteSchedule = (input: RouteScheduleInput): RouteSchedule => {
   const { mountain, stats, departure } = input;
   const timetable = buildScheduleTimetable(input);
-  const durationSeconds = timetable ? timetable.totals.totalSeconds : (stats?.durationSeconds ?? 0);
+  // 숙박이 없으면 1일차 소요 = 전체 소요(이동 + 휴식 + 머묾)라 기존과 같다
+  const durationSeconds = timetable ? (timetable.days[0]?.totalSeconds ?? 0) : (stats?.durationSeconds ?? 0);
 
   if (!mountain || !stats || stats.distance <= 0) {
-    return { timetable, durationSeconds, daylight: null, latestDeparture: null };
+    return { timetable, durationSeconds, daylight: null, latestDeparture: null, daySunsets: [] };
   }
 
   // 출발 시각이 잘못됐거나 예상 도착 시각이 날짜 범위를 벗어나면 도메인이 null을 돌려준다
@@ -96,8 +118,12 @@ export const computeRouteSchedule = (input: RouteScheduleInput): RouteSchedule =
     durationSeconds,
   });
   const latestDeparture = timetable ? computeLatestDeparture({ daylight, totalSeconds: durationSeconds }) : null;
+  const daySunsets =
+    timetable && isMultiDayTimetable(timetable)
+      ? computeDaySunsetChecks(timetable.days, mountain.summit)
+      : [];
 
-  return { timetable, durationSeconds, daylight, latestDeparture };
+  return { timetable, durationSeconds, daylight, latestDeparture, daySunsets };
 };
 
 /**
@@ -143,8 +169,8 @@ const readElapsedAt = (profile: ProfileSample[], times: number[], distance: numb
   sampleProfileAt(profile, times, distance)?.elapsed ?? 0;
 
 /**
- * 경로 위 distance 지점까지 시간표 기준 경과 (초). 구간 안에서는 Tobler 시간 비율로 나누고,
- * 경유점에서는 머문 뒤 출발한 것으로 본다. 시간표가 없거나 경유점 거리 배열이 시간표와 맞지 않으면 null
+ * 경로 위 distance 지점까지 시간표 기준 벽시계 경과 (초). 구간 안에서는 Tobler 시간 비율로 나누고,
+ * 경유점에서는 머문 뒤 출발한 것으로 본다(숙박 지점은 다음 날 아침 출발 — 숙박 대기 포함, F30). 시간표가 없거나 경유점 거리 배열이 시간표와 맞지 않으면 null
  * (부르는 쪽은 기존 Tobler 경과를 쓴다)
  */
 export const computeFlythroughElapsed = ({
