@@ -1,3 +1,4 @@
+import type { BoundingBox } from '../../model/BoundingBox';
 import type { GeoPoint } from '../../model/GeoPoint';
 import type { Trail } from '../../model/Trail';
 import { computeDistance } from '../geo/GeoMath';
@@ -116,6 +117,74 @@ const collectCandidateIds = (graph: TrailGraph, point: GeoPoint, maxMeters: numb
   }
 
   return ids;
+};
+
+/** 영역(경위도)을 덮는 격자 칸 키 목록. 칸이 너무 많으면 null (호출자가 다른 방법을 쓴다) */
+export const listGridCellKeysInBounds = (bounds: BoundingBox): string[] | null => {
+  const minX = toCellIndex(bounds.west);
+  const maxX = toCellIndex(bounds.east);
+  const minY = toCellIndex(bounds.south);
+  const maxY = toCellIndex(bounds.north);
+  const cellCount = (maxX - minX + 1) * (maxY - minY + 1);
+
+  if (!Number.isFinite(cellCount) || cellCount <= 0 || cellCount > MAX_GRID_CELLS_TO_SCAN) {
+    return null;
+  }
+
+  const keys: string[] = [];
+
+  for (let x = minX; x <= maxX; x += 1) {
+    for (let y = minY; y <= maxY; y += 1) {
+      keys.push(toCellKey(x, y));
+    }
+  }
+
+  return keys;
+};
+
+/** 영역 안의 노드 id (격자 칸으로 먼저 거른다 — 칸이 너무 많을 때만 전체 노드를 본다) */
+export const listNodeIdsInBounds = (graph: TrailGraph, bounds: BoundingBox): string[] => {
+  const isInside = (point: GeoPoint): boolean =>
+    point.lng >= bounds.west && point.lng <= bounds.east && point.lat >= bounds.south && point.lat <= bounds.north;
+  const cellKeys = listGridCellKeysInBounds(bounds);
+  const ids: string[] = [];
+
+  if (!cellKeys) {
+    for (const [nodeId, node] of graph.nodes) {
+      if (isInside(node.point)) {
+        ids.push(nodeId);
+      }
+    }
+
+    return ids;
+  }
+
+  for (const cellKey of cellKeys) {
+    for (const nodeId of graph.grid.get(cellKey) ?? []) {
+      const node = graph.nodes.get(nodeId);
+
+      if (node && isInside(node.point)) {
+        ids.push(nodeId);
+      }
+    }
+  }
+
+  return ids;
+};
+
+/** 영역을 사방으로 meters만큼 넓힌다 (짧은 거리 근사 — 극에 가까운 쪽 위도로 경도 폭을 넉넉히 잡는다) */
+export const expandBoundsByMeters = (bounds: BoundingBox, meters: number): BoundingBox => {
+  const polarLat = Math.max(Math.abs(bounds.south), Math.abs(bounds.north));
+  const cosLat = Math.max(0.01, Math.cos((polarLat * Math.PI) / 180));
+  const latSpan = meters / METERS_PER_DEGREE_LAT;
+  const lngSpan = meters / (METERS_PER_DEGREE_LAT * cosLat);
+
+  return {
+    south: bounds.south - latSpan,
+    west: bounds.west - lngSpan,
+    north: bounds.north + latSpan,
+    east: bounds.east + lngSpan,
+  };
 };
 
 /** maxMeters 반경 안에서 가장 가까운 노드를 찾는다. 없으면 null */

@@ -43,6 +43,12 @@ const IS_TRAIL_ENDPOINT: ExpressionSpecification = ['has', 'endpoint'];
 /** 끝점 원 색: 시작은 성공(초록), 끝은 위험(빨강) — Blueprint 다크 팔레트 */
 const TRAIL_START_COLOR = '#238551';
 const TRAIL_END_COLOR = '#CD4246';
+/** 탈출로 점선·하산 지점 이름 색 (F28): 경로 탭 탈출로 섹션 강조색과 같은 경고 밝은 주황(토큰 --warning-bright) */
+const ESCAPE_ROUTE_COLOR = '#EC9A3C';
+/** 하산 지점 원 색 (F28): 성공 초록 — 끝점(F26) 색과 값은 같아도 뜻이 달라 따로 둔다 */
+const ESCAPE_EXIT_COLOR = '#238551';
+/** 탈출로 점선 무늬 (선 폭 배수) */
+const ESCAPE_ROUTE_DASH = [1.6, 1.2];
 
 export const SATELLITE_ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics';
 export const DEM_ATTRIBUTION = 'Mapzen / AWS Terrain Tiles';
@@ -183,6 +189,7 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
     [MapSourceId.FIELD_REPORTS]: createFieldReportSource(),
     [MapSourceId.ROUTE]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.SELECTION]: { type: 'geojson', data: createEmptyCollection() },
+    [MapSourceId.ESCAPE_ROUTE]: { type: 'geojson', data: createEmptyCollection() },
     [MapSourceId.TREES]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
     [MapSourceId.BUILDINGS]: { type: 'geojson', data: createEmptyCollection(), maxzoom: SCENE_SOURCE_MAX_ZOOM },
   },
@@ -343,6 +350,19 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
         'line-width': ROUTE_LINE_WIDTH,
       },
     },
+    // 고른 탈출로 (F28): 경로 선 위 점선
+    {
+      id: MapLayerId.ESCAPE_ROUTE_LINE,
+      type: 'line',
+      source: MapSourceId.ESCAPE_ROUTE,
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': ESCAPE_ROUTE_COLOR,
+        'line-width': ROUTE_LINE_WIDTH,
+        'line-dasharray': ESCAPE_ROUTE_DASH,
+      },
+    },
     {
       // 장면 사실감: 가상 등산 중에만 보인다 (useBuildingLayerSync가 visibility 제어)
       id: MapLayerId.BUILDING_EXTRUSION,
@@ -446,6 +466,41 @@ export const createBaseStyle = (exaggeration: number): StyleSpecification => ({
       },
       paint: {
         'text-color': '#F6F7F9',
+        'text-halo-color': 'rgba(10, 12, 15, 0.92)',
+        'text-halo-width': 1.4,
+      },
+    },
+    // 탈출로 하산 지점 원·이름 (F28): POI 심볼·끝점 글자 위 — 봉우리 아이콘이 가리지 않게
+    {
+      id: MapLayerId.ESCAPE_ROUTE_EXIT,
+      type: 'circle',
+      source: MapSourceId.ESCAPE_ROUTE,
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-radius': 6,
+        'circle-color': ESCAPE_EXIT_COLOR,
+        'circle-stroke-color': '#F6F7F9',
+        'circle-stroke-width': 1.5,
+        'circle-pitch-alignment': 'viewport',
+      },
+    },
+    {
+      id: MapLayerId.ESCAPE_ROUTE_EXIT_LABEL,
+      type: 'symbol',
+      source: MapSourceId.ESCAPE_ROUTE,
+      filter: ['==', ['geometry-type'], 'Point'],
+      layout: {
+        'text-field': ['get', 'label'],
+        'text-font': LABEL_FONT,
+        'text-size': 11,
+        'text-anchor': 'bottom',
+        'text-offset': [0, -0.8],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+        'text-letter-spacing': 0.02,
+      },
+      paint: {
+        'text-color': ESCAPE_ROUTE_COLOR,
         'text-halo-color': 'rgba(10, 12, 15, 0.92)',
         'text-halo-width': 1.4,
       },

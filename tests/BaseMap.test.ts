@@ -13,6 +13,7 @@ import { MapLayerId } from '@renderer/map/MapLayerId';
 import { MapSourceId } from '@renderer/map/MapSourceId';
 import { createBaseStyle } from '@renderer/map/MapStyle';
 import { BaseMapId } from '@renderer/model/BaseMapId';
+import { createMobileMapStyle } from '@mobile/map/MobileMapStyle';
 import { LayerId } from '@renderer/model/LayerId';
 import { getDefaultLayerSettings, useLayerStore } from '@renderer/state/LayerStore';
 import { getNextBaseMapId, resolveBaseMapVisibility } from '@renderer/util/BaseMapVisibility';
@@ -97,6 +98,10 @@ describe('일반 지도·지명 레이어 정의 (F15)', () => {
     expect(indexOf(MapLayerId.SELECTION_ENDPOINT_LABEL)).toBe(indexOf(MapLayerId.POI_SYMBOL) + 1);
     expect(indexOf(MapLayerId.TREE_CROWN_TOP)).toBeLessThan(indexOf(PLACE_LABEL_LAYER_IDS[0]));
     expect(indexOf(MapLayerId.POI_SYMBOL)).toBeLessThan(indexOf(MapLayerId.PHOTO_SYMBOL));
+    // 고른 탈출로(F28): 점선은 경로 선 바로 위, 하산 지점 원·이름은 끝점 글자 바로 위
+    expect(indexOf(MapLayerId.ESCAPE_ROUTE_LINE)).toBe(indexOf(MapLayerId.ROUTE_LINE) + 1);
+    expect(indexOf(MapLayerId.ESCAPE_ROUTE_EXIT)).toBe(indexOf(MapLayerId.SELECTION_ENDPOINT_LABEL) + 1);
+    expect(indexOf(MapLayerId.ESCAPE_ROUTE_EXIT_LABEL)).toBe(indexOf(MapLayerId.ESCAPE_ROUTE_EXIT) + 1);
   });
 
   it('지명은 구(borough)·섬(island)까지, 소로는 보행자 도로(pedestrian)까지 포함한다', () => {
@@ -201,5 +206,32 @@ describe('LayerStore 배경 지도 (F15)', () => {
     useLayerStore.getState().setBaseMap(BaseMapId.SATELLITE);
 
     expect(useLayerStore.getState()).toBe(before);
+  });
+});
+
+describe('탈출로 지도 레이어 (F28)', () => {
+  const findLayer = (layers: ReturnType<typeof createBaseStyle>['layers'], id: MapLayerId) =>
+    layers.find((layer) => layer.id === id);
+
+  it('점선은 섹션 강조색(--warning-bright), 하산 지점 원은 따로 둔 초록', () => {
+    const { layers } = createBaseStyle(1.5);
+    const line = findLayer(layers, MapLayerId.ESCAPE_ROUTE_LINE);
+    const exit = findLayer(layers, MapLayerId.ESCAPE_ROUTE_EXIT);
+
+    expect(line?.type === 'line' ? line.paint?.['line-color'] : null).toBe('#EC9A3C');
+    expect(exit?.type === 'circle' ? exit.paint?.['circle-color'] : null).toBe('#238551');
+  });
+
+  it('모바일 스타일에는 탈출로 소스·레이어가 없다 (모바일은 범위 밖) — 나머지는 그대로', () => {
+    const desktop = createBaseStyle(1);
+    const mobile = createMobileMapStyle();
+    const escapeLayerIds = [MapLayerId.ESCAPE_ROUTE_LINE, MapLayerId.ESCAPE_ROUTE_EXIT, MapLayerId.ESCAPE_ROUTE_EXIT_LABEL];
+
+    expect(mobile.sources[MapSourceId.ESCAPE_ROUTE]).toBeUndefined();
+    expect(mobile.layers.map((layer) => layer.id)).toEqual(
+      desktop.layers.map((layer) => layer.id).filter((id) => !escapeLayerIds.includes(id as MapLayerId)),
+    );
+    expect(mobile.terrain).toBeUndefined();
+    expect(validateStyleMin(mobile)).toEqual([]);
   });
 });

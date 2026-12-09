@@ -10,4 +10,6 @@ export enum PaidFeature {
   WEATHER = 'WEATHER',
   /** 구간별 산행 시간표 (F27) */
   TIMETABLE = 'TIMETABLE',
+  /** 탈출로 분석 (F28) */
+  ESCAPE_ROUTE = 'ESCAPE_ROUTE',
 }

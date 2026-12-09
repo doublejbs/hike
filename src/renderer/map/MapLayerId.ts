@@ -35,6 +35,8 @@ export enum MapLayerId {
   ROUTE_CASING = 'route-casing',
   ROUTE_GLOW = 'route-glow',
   ROUTE_LINE = 'route-line',
+  /** 고른 탈출로 점선 (F28): 경로 선 위 */
+  ESCAPE_ROUTE_LINE = 'escape-route-line',
   BUILDING_EXTRUSION = 'building-extrusion',
   TREE_TRUNK = 'tree-trunk',
   TREE_CROWN = 'tree-crown',
@@ -45,6 +47,9 @@ export enum MapLayerId {
   /** 고른 등산로 끝점 표시 (F26): 작은 원 + "시작"·"끝" 글자 */
   SELECTION_ENDPOINT = 'selection-endpoint',
   SELECTION_ENDPOINT_LABEL = 'selection-endpoint-label',
+  /** 고른 탈출로의 하산 지점 원·이름 (F28) */
+  ESCAPE_ROUTE_EXIT = 'escape-route-exit',
+  ESCAPE_ROUTE_EXIT_LABEL = 'escape-route-exit-label',
   /** 지명·도로명 글자 (BaseMapLayers.ts, 두 배경 모두에 겹친다) */
   LABEL_WATERWAY = 'label-waterway',
   LABEL_WATER_LINE = 'label-water-line',

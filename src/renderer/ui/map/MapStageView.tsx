@@ -3,6 +3,7 @@ import { useFieldReportLayerSync } from '@renderer/map/useFieldReportLayerSync';
 import { useFlythroughController } from '@renderer/map/useFlythroughController';
 import { useBuildingLayerSync } from '@renderer/map/useBuildingLayerSync';
 import { useEastWestTrailLayerSync } from '@renderer/map/useEastWestTrailLayerSync';
+import { useEscapeRouteHighlight } from '@renderer/map/useEscapeRouteHighlight';
 import { useHoverMarker } from '@renderer/map/useHoverMarker';
 import { useLayerControlSync } from '@renderer/map/useLayerControlSync';
 import { useMapInstance } from '@renderer/map/useMapInstance';
@@ -38,6 +39,7 @@ export const MapStageView = () => {
   useSummitMarker(map);
   usePlaceMarker(map);
   useSelectionHighlight(map);
+  useEscapeRouteHighlight(map);
   useHoverMarker(map);
   useMapPointerHandlers(map);
   useMapStatusSync(map);

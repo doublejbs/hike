@@ -28,6 +28,14 @@ export interface RouteAnalysis {
   maxSacScale: SacScale | undefined;
   /** 저장용 경로(고도 포함) */
   path: ElevatedPoint[];
+  /** 고도를 하나도 받지 못해 0 m로 채웠는지 — 고도 값(profile·stats)을 믿을 수 없다 */
+  hasElevationFailed: boolean;
+}
+
+/** 형상과 머묾 배열(F27)을 함께 담은 경로 스냅숏 (탈출로로 바꾸기 되돌리기 — F28) */
+export interface RouteSnapshot {
+  geometry: RouteGeometry;
+  stayMinutes: number[];
 }
 
 interface RouteState extends RouteGeometry, RouteAnalysis {
@@ -58,6 +66,7 @@ const EMPTY_ANALYSIS: RouteAnalysis = {
   legStats: [],
   maxSacScale: undefined,
   path: [],
+  hasElevationFailed: false,
 };
 
 export const useRouteStore = create<RouteState>()((set) => ({
