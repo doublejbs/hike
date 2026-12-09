@@ -59,4 +59,5 @@ export enum IconName {
   LOG_OUT = 'log-out',
   LOCK = 'lock',
   CARD = 'card',
+  LINK = 'link',
 }

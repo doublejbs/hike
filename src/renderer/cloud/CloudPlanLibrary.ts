@@ -1,7 +1,8 @@
 import type { RoutePlan } from '@shared/model/RoutePlan';
 import type { ClockPort } from '@shared/port/ClockPort';
 import type { PlanRepository } from '@shared/port/PlanRepository';
-import { assertPlanId, selectValidPlans } from '@shared/service/PlanLibraryService';
+import { assertPlanId, readStoredPlan, selectValidPlans } from '@shared/service/PlanLibraryService';
+import type { CloudPlanRow } from './CloudPlanRepository';
 
 /** 계정의 계획 목록 조회 결과 */
 export interface CloudPlanList {
@@ -9,10 +10,40 @@ export interface CloudPlanList {
   plans: RoutePlan[];
   /** 서버의 실제 행 수 (검증 전 — 깨진 행도 서버 개수 한도에 포함된다) */
   rawCount: number;
+  /**
+   * 검증을 통과하지 못한 행의 id ("손상된 계획" — 삭제·공유 끄기만 할 수 있다, F31).
+   * 편집자가 공유 저장으로 계획 모양만 맞춘 data를 쓸 수 있으므로 주인에게 보여 정리할 수 있게 한다. id 형식이 틀린 행은 빠진다
+   */
+  corruptedIds: string[];
 }
 
+/** 계정 계획 저장소: 행 id까지 읽을 수 있는 PlanRepository (CloudPlanRepository) */
+export interface CloudPlanSource extends PlanRepository {
+  readRows: () => Promise<CloudPlanRow[]>;
+}
+
+/** 손상된 행의 id (형식이 맞는 id만, 중복 없이) */
+const selectCorruptedIds = (rows: readonly CloudPlanRow[]): string[] => {
+  const ids = new Set<string>();
+
+  for (const row of rows) {
+    if (row.id === null || readStoredPlan(row.data) !== null) {
+      continue;
+    }
+
+    try {
+      assertPlanId(row.id);
+      ids.add(row.id);
+    } catch {
+      // 지울 수 없는 id — 목록에 보이지 않는다
+    }
+  }
+
+  return [...ids];
+};
+
 interface CloudPlanLibraryOptions {
-  repository: PlanRepository;
+  repository: CloudPlanSource;
   clock: ClockPort;
 }
 
@@ -22,7 +53,7 @@ interface CloudPlanLibraryOptions {
  * 호출마다 그대로 전달한다 — 동시에 도는 요청끼리 오류를 덮어쓰거나 가로채지 않는다.
  */
 export class CloudPlanLibrary {
-  private readonly repository: PlanRepository;
+  private readonly repository: CloudPlanSource;
 
   private readonly clock: ClockPort;
 
@@ -33,9 +64,13 @@ export class CloudPlanLibrary {
 
   /** 읽지 못하면 reject (빈 목록과 구분한다) */
   list = async (): Promise<CloudPlanList> => {
-    const entries = await this.repository.readAll();
+    const rows = await this.repository.readRows();
 
-    return { plans: selectValidPlans(entries), rawCount: entries.length };
+    return {
+      plans: selectValidPlans(rows.map((row) => row.data)),
+      rawCount: rows.length,
+      corruptedIds: selectCorruptedIds(rows),
+    };
   };
 
   /** plan은 validateRoutePlan으로 검증된 계획. updatedAt을 지금으로 바꿔 저장한다 */

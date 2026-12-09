@@ -9,6 +9,8 @@ import { EmptyStateView } from '@renderer/ui/common/EmptyStateView';
 import { SkeletonRowsView } from '@renderer/ui/common/SkeletonRowsView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
+import { PlanShareBannerView } from '@renderer/ui/share/PlanShareBannerView';
+import { useRouteShareButtonState } from '@renderer/ui/share/useRouteShareButtonState';
 import { DaylightCardView } from './DaylightCardView';
 import { EscapeSectionView } from './EscapeSectionView';
 import { LegTableView } from './LegTableView';
@@ -38,6 +40,7 @@ export const RouteTabView = () => {
     handleToggleEditing,
     handleStartFlythrough,
   } = useRouteTabState();
+  const { isShareVisible, handleShare } = useRouteShareButtonState();
 
   if (!mountain) {
     return (
@@ -66,6 +69,7 @@ export const RouteTabView = () => {
 
   return (
     <div className="inspector-body">
+      <PlanShareBannerView />
       <div className="inspector-section">
         <label className="field">
           <span className="field__label caps">계획 이름</span>
@@ -97,6 +101,12 @@ export const RouteTabView = () => {
           ) : (
             <PaidFeatureLockView feature={PaidFeature.FLYTHROUGH} variant={PaidFeatureLockVariant.INLINE} />
           )}
+          {isShareVisible ? (
+            <button type="button" className="btn" onClick={handleShare}>
+              <IconView name={IconName.LINK} size={12} />
+              공유
+            </button>
+          ) : null}
         </div>
       </div>
 

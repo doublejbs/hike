@@ -97,4 +97,9 @@ export const ICON_PATHS: Record<IconName, IconStroke[]> = {
   [IconName.LOG_OUT]: [{ d: 'M6.5 2.5 H3 V13.5 H6.5 M10 5 L13 8 L10 11 M13 8 H6' }],
   [IconName.LOCK]: [{ d: 'M3.5 7.5 H12.5 V13.5 H3.5 Z M5.5 7.5 V5.5 A2.5 2.5 0 0 1 10.5 5.5 V7.5' }],
   [IconName.CARD]: [{ d: 'M2 4 H14 V12 H2 Z M2 6.5 H14 M4 9.8 H7' }],
+  [IconName.LINK]: [
+    {
+      d: 'M7 9 A2.5 2.5 0 0 0 10.5 9 L12.8 6.7 A2.5 2.5 0 0 0 9.3 3.2 L8.3 4.2 M9 7 A2.5 2.5 0 0 0 5.5 7 L3.2 9.3 A2.5 2.5 0 0 0 6.7 12.8 L7.7 11.8',
+    },
+  ],
 };

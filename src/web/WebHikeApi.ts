@@ -2,6 +2,7 @@ import { getCloudOrigin } from '@renderer/cloud/CloudEnv';
 import type { HikeApi } from '@shared/ipc/HikeApi';
 import { WEB_OVERPASS_ENDPOINTS } from '@shared/service/DataEndpoints';
 import { createHikeDataGateway } from '@shared/service/HikeDataGateway';
+import { resolvePagePlanShareBase } from '@shared/share/PlanShareLink';
 import { validateRoutePlan } from '@shared/validation/InputValidator';
 import {
   resolvePagePrivacyPolicyUrl,
@@ -68,5 +69,8 @@ export const createWebHikeApi = async (): Promise<HikeApi> => {
     },
     getPrivacyPolicyUrl: () => resolvePagePrivacyPolicyUrl(window.location.href),
     getTermsUrl: () => resolvePageTermsUrl(window.location.href),
+    // 공유 링크는 지금 앱 주소 기준 (F31)
+    getPlanShareBaseUrl: () => resolvePagePlanShareBase(window.location.href),
+    canOpenPlanShareLinks: () => true,
   };
 };

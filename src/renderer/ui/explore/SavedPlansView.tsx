@@ -1,5 +1,6 @@
 import { EmptyStateView } from '@renderer/ui/common/EmptyStateView';
 import { SkeletonRowsView } from '@renderer/ui/common/SkeletonRowsView';
+import { CorruptedPlansView } from './CorruptedPlansView';
 import { SavedPlanRowView } from './SavedPlanRowView';
 import { useSavedPlansState } from './useSavedPlansState';
 
@@ -12,6 +13,7 @@ export const SavedPlansView = () => {
     isLoadFailed,
     handleLoad,
     handleDelete,
+    handleShare,
     handleRetry,
     handleOpenLogin,
   } = useSavedPlansState();
@@ -49,21 +51,25 @@ export const SavedPlansView = () => {
     );
   }
 
-  if (plans.length === 0) {
-    return <EmptyStateView title="저장된 계획이 없습니다" hint="경로를 만든 뒤 상단의 저장(⌘S)을 누르세요." />;
-  }
-
   return (
-    <ul className="list">
-      {plans.map((plan) => (
-        <SavedPlanRowView
-          key={plan.id}
-          plan={plan}
-          isCurrent={plan.id === currentPlanId}
-          onLoad={handleLoad}
-          onDelete={handleDelete}
-        />
-      ))}
-    </ul>
+    <>
+      {plans.length === 0 ? (
+        <EmptyStateView title="저장된 계획이 없습니다" hint="경로를 만든 뒤 상단의 저장(⌘S)을 누르세요." />
+      ) : (
+        <ul className="list">
+          {plans.map((plan) => (
+            <SavedPlanRowView
+              key={plan.id}
+              plan={plan}
+              isCurrent={plan.id === currentPlanId}
+              onLoad={handleLoad}
+              onDelete={handleDelete}
+              onShare={handleShare}
+            />
+          ))}
+        </ul>
+      )}
+      <CorruptedPlansView />
+    </>
   );
 };

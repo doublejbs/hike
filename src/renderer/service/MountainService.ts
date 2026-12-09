@@ -13,12 +13,14 @@ import { flyToSummit } from '@renderer/map/CameraMoves';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { usePhotoStore } from '@renderer/state/PhotoStore';
+import { usePlanShareStore } from '@renderer/state/PlanShareStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import { useSelectionStore } from '@renderer/state/SelectionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { boundsAround } from '@renderer/util/GeoExtra';
 import { toErrorMessage } from '@renderer/util/ErrorMessage';
 import { elevationSampler } from './ElevationSampler';
+import { beginRouteLoad } from './RouteLoadGeneration';
 import { viewportTrailService } from './ViewportTrailService';
 
 /** 정상 기준 등산로 조회 범위 (±위도, ±경도) */
@@ -32,6 +34,8 @@ interface SelectOptions {
   fly?: boolean;
   /** 화면 밖이라도 남길 화면 영역 칸의 좌표 (경로 작성 산 자동 선택의 기준 등산로·POI — F26) */
   protectPoints?: GeoPoint[];
+  /** 최근 본 산에 기록할지 (기본 true — 공유받은 계획을 열 때는 남의 산을 내 기록에 남기지 않는다, F31) */
+  shouldRecordRecent?: boolean;
 }
 
 /** 사진 조회 실패 시 안내 (다른 기능에는 영향 없음) */
@@ -136,7 +140,7 @@ export const loadWeatherIfAllowed = async (): Promise<void> => {
 
 /** 산 선택: 카메라 이동 → 등산로 네트워크·기상 예보·현장 사진 병렬 조회 */
 export const selectMountain = async (mountain: Mountain, options: SelectOptions = {}): Promise<void> => {
-  const { keepRoute = false, fly = true, protectPoints = [] } = options;
+  const { keepRoute = false, fly = true, protectPoints = [], shouldRecordRecent = true } = options;
 
   selectionToken += 1;
 
@@ -148,6 +152,9 @@ export const selectMountain = async (mountain: Mountain, options: SelectOptions 
 
   if (!keepRoute) {
     useRouteStore.getState().resetRoute();
+    // 경로를 비우면 공유받은 계획도 닫히고, 아직 도착하지 않은 공유 링크 응답은 버린다 (F31)
+    usePlanShareStore.getState().clearCurrent();
+    beginRouteLoad();
   }
 
   if (fly) {
@@ -155,7 +162,9 @@ export const selectMountain = async (mountain: Mountain, options: SelectOptions 
   }
 
   // 최근 본 산 기록 (임시 산(GPX·동서트레일) 제외, 실패는 조용히 무시)
-  void recordRecentMountain(mountain);
+  if (shouldRecordRecent) {
+    void recordRecentMountain(mountain);
+  }
 
   await Promise.all([loadTrailNetwork(mountain, token, protectPoints), loadWeather(mountain, token), loadPhotos(mountain, token)]);
 };

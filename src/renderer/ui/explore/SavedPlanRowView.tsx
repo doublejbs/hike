@@ -10,12 +10,14 @@ interface Props {
   isCurrent: boolean;
   onLoad: (plan: RoutePlan) => void;
   onDelete: (planId: string) => void;
+  /** 공유 링크 창 열기 (F31) */
+  onShare: (plan: RoutePlan) => void;
 }
 
 /** 삭제 확인 대기 시간 (ms) */
 const CONFIRM_TIMEOUT_MS = 3000;
 
-export const SavedPlanRowView = ({ plan, isCurrent, onLoad, onDelete }: Props) => {
+export const SavedPlanRowView = ({ plan, isCurrent, onLoad, onDelete, onShare }: Props) => {
   const [isConfirming, setConfirming] = useState(false);
 
   useEffect(() => {
@@ -56,6 +58,15 @@ export const SavedPlanRowView = ({ plan, isCurrent, onLoad, onDelete }: Props) =
             <span className="num">{formatDateTime(new Date(plan.departure))}</span>
           </span>
         </span>
+      </button>
+      <button
+        type="button"
+        className="icon-btn plan-row__share"
+        aria-label={`'${plan.name}' 공유`}
+        title="공유 링크"
+        onClick={() => onShare(plan)}
+      >
+        <IconView name={IconName.LINK} size={12} />
       </button>
       <button
         type="button"

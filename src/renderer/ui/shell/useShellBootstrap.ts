@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { checkDevicePlanImport } from '@renderer/cloud/DevicePlanImport';
 import { onGuestSignIn } from '@renderer/cloud/GuestSignIn';
+import { refreshSharedPlans } from '@renderer/service/PlanShareService';
 import { refreshPlans } from '@renderer/service/PlanService';
 
-/** 계정의 계획 목록을 불러오고 기기 계획 가져오기 여부를 확인한다 */
+/** 계정의 계획 목록·공유받은 계획(F31)을 불러오고 기기 계획 가져오기 여부를 확인한다 */
 const loadAccountData = (): void => {
   void refreshPlans();
+  void refreshSharedPlans();
   void checkDevicePlanImport();
 };
 

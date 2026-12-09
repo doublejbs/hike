@@ -16,4 +16,6 @@ export enum PaidFeature {
   SLOPE_ANALYSIS = 'SLOPE_ANALYSIS',
   /** 다일 산행·종주 계획 (F30) */
   MULTI_DAY = 'MULTI_DAY',
+  /** 계획 공유 링크 만들기 (F31 — 링크로 보기·수정하기는 무료) */
+  PLAN_SHARE = 'PLAN_SHARE',
 }

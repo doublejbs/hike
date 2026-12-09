@@ -23,18 +23,20 @@ Trail Studio는 로그인과 계정 데이터(계획·설정·즐겨찾기·최�
 2. `0002_Subscription.sql` — 구독 결제 (9절)
 3. `0003_BetaAccess.sql` — 베타 기간 전체 개방 설정과 계획 한도 재정의 (9.11)
 4. `0004_FieldReports.sql` — 등산로 현장 제보 테이블·조회 함수 (11절)
+5. `0005_PlanShares.sql` — 계획 공유(링크)·수정 권한 테이블·함수 (13절, 0001~0003 뒤)
 
 앞 번호 파일을 다시 실행하면 뒤 번호 파일이 바꾼 계획 한도 함수·트리거가 되돌아가므로, 그 뒤 번호 파일도 차례로 다시 실행한다.
 
 - [ ] 0001을 다시 실행했으면 0002와 0003도 차례로 다시 실행
 - [ ] 0002를 다시 실행했으면 0003도 다시 실행
+- [ ] 0005는 0001~0003의 `plans`·`ridgeline_is_subscriber`·`ridgeline_is_beta_open`을 쓴다 — 그 뒤에 적용한다(0001을 다시 실행해도 0005의 테이블·함수는 그대로다)
 
 둘 중 한 가지 방법으로 적용한다.
 
 ### 방법 A — 대시보드 SQL Editor
 
 1. 대시보드 왼쪽 메뉴의 **SQL Editor**를 연다.
-2. 새 쿼리를 만들고 `supabase/migrations/0001_Init.sql` 내용을 전부 붙여 넣은 뒤 실행(Run)한다. `0002_Subscription.sql`, `0003_BetaAccess.sql`, `0004_FieldReports.sql`도 같은 방법으로 차례로 실행한다.
+2. 새 쿼리를 만들고 `supabase/migrations/0001_Init.sql` 내용을 전부 붙여 넣은 뒤 실행(Run)한다. `0002_Subscription.sql`, `0003_BetaAccess.sql`, `0004_FieldReports.sql`, `0005_PlanShares.sql`도 같은 방법으로 차례로 실행한다.
 3. **Table Editor**(또는 Database → Tables)에서 0001 적용 후 테이블 4개가 생기고 각 테이블에 RLS가 켜져 있는지 확인한다. 이후 마이그레이션이 더하는 테이블(예: 0004의 `field_reports`)은 각 절의 확인 항목을 따른다.
 
 ### 방법 B — Supabase CLI
@@ -558,3 +560,45 @@ delete from public.field_reports where expires_at < now();
 **데스크탑**: 설치 파일 이름이 `Trail Studio-<버전>-<arch>.dmg`·`Trail Studio-Setup-<버전>-x64.exe`로 바뀐다. appId가 바뀌므로 macOS·Windows는 다른 앱으로 보며, 사용자는 옛 앱(`Ridgeline.app`/Ridgeline 설치본)을 지우고 새로 설치한다. 계획 파일·캐시가 있는 userData 폴더는 이름과 관계없이 기존 `RIDGELINE` 폴더(macOS `~/Library/Application Support/RIDGELINE`, Windows `%APPDATA%\RIDGELINE`)를 그대로 쓴다(`src/main/UserDataPath.ts`).
 
 **모바일**: 스토어 출시 전이므로 옛 앱 ID·딥링크 스킴은 남기지 않는다. 앱 ID가 바뀌어 기기에는 새 앱으로 설치되므로, 테스트 기기의 옛 앱(`com.ridgeline.app`)은 지운다. 네이티브 프로젝트를 다시 맞추려면 `npm run mobile:sync`를 실행한다(생성 파일 `capacitor.config.json`도 새 appId로 바뀐다).
+
+## 13. 계획 공유(링크)·수정 권한 (F31)
+
+저장한 계획을 보기 링크·수정 링크로 공유한다(`https://trail-studio.vercel.app/#share=<토큰>`). 스펙은 `docs/Spec.md` F31.
+
+### 13.1 적용
+
+- `0001_Init.sql`·`0002_Subscription.sql`·`0003_BetaAccess.sql`을 적용한 상태에서 `supabase/migrations/0005_PlanShares.sql`을 SQL Editor에서 실행한다(또는 `npx supabase db push`). 0004와는 순서가 상관없다. 여러 번 실행해도 결과가 같다.
+- 만드는 것:
+  - 테이블 `public.plan_shares`(계획 하나당 공유 한 행 — 보기·수정 토큰, null이면 꺼짐)·`public.plan_share_editors`(수정 링크 편집자, 공유당 20명). 둘 다 RLS를 켜고 정책이 없으며 `anon`·`authenticated` 테이블 권한이 없다. 계획·계정을 지우면 함께 지워진다(`on delete cascade`).
+  - `security definer` 함수 6개 — `ridgeline_get_plan_share`·`ridgeline_set_plan_share`·`ridgeline_save_shared_plan`·`ridgeline_list_shared_plans`·`ridgeline_leave_shared_plan`은 `authenticated`만, `ridgeline_open_shared_plan`(링크 열기)만 `anon`에도 `execute`. 내부용 `ridgeline_new_share_token`은 어느 역할에도 주지 않는다.
+  - 링크 새로 켜기(꺼져 있던 링크 켜기·수정 링크 새로 만들기)는 구독자 또는 베타 개방 중만(`RIDGELINE_SUBSCRIPTION_REQUIRED`). 끄기(하나만 끄기 포함)는 구독이 끝나도 되고, 이미 켠 링크는 구독·베타가 끝나도 계속 열린다(의도). 권한이 없으면 `RIDGELINE_SHARE_FORBIDDEN`.
+  - 수정 링크를 열거나 로그인한 것만으로는 편집자로 등록되지 않는다 — 앱의 "수정 참여"(`ridgeline_open_shared_plan(p_token, p_join => true)`)를 눌러야 등록된다.
+  - 공유 저장은 계획 모양(객체 + `name` 문자열·`mountain` 객체·`path`·`waypoints` 배열)만 받고(`RIDGELINE_INVALID_PLAN`), `updatedAt`은 서버 시각으로 덮어쓰고 `createdAt`은 지킨다. 세부 검증을 통과하지 못한 계획은 주인 앱의 "손상된 계획" 묶음에서 삭제하거나 공유를 끌 수 있다.
+  - 공유받은 목록(`ridgeline_list_shared_plans`)은 요약(수정 토큰·계획 이름·산 이름·수정 시각)만 돌려준다.
+  - 이 파일을 예전 버전으로 이미 적용했다면 다시 실행한다 — `ridgeline_open_shared_plan(text)`·옛 `ridgeline_list_shared_plans()`를 지우고 새 시그니처·결과 열로 만든다.
+- 필요하면 게이트웨이 rate limit 검토.
+- 앱 설정은 따로 없다. 호출은 기존 Supabase 주소(`/rest/v1/rpc/…`)로 가므로 CSP도 바꿀 것이 없다. 공유 주소는 웹은 현재 주소, 데스크탑은 `VITE_PUBLIC_SITE_URL`로 만든다(데스크탑에 이 값이 없으면 링크 주소를 보이지 않고 안내한다). 마이그레이션을 적용하지 않은 서버에 새 앱을 붙이면 공유 창이 "공유 상태를 불러오지 못했습니다."로, 링크 열기는 "공유 링크를 열 수 없습니다."로 끝난다.
+
+### 13.2 적용 후 확인
+
+- [ ] Database → Tables에서 `plan_shares`·`plan_share_editors`에 RLS가 켜져 있고 정책이 0개인지 본다.
+- [ ] Database → Functions에서 위 함수 7개가 `security definer`(내부용 토큰 함수만 invoker)인지, SQL Editor에서 `select grantee, routine_name from information_schema.routine_privileges where routine_name like 'ridgeline_%share%' order by 2, 1;`로 `anon`이 `ridgeline_open_shared_plan`에만 있는지 본다.
+- [ ] 로그인한 계정에서 저장된 계획의 "공유" → 보기 링크를 켜고 복사한 주소를 시크릿 창(비로그인)에서 열면 계획이 열리고 "공유받은 계획 · 읽기 전용" 배너가 보이며, 주소창에서 `#share=…`가 지워진다.
+- [ ] 수정 링크를 다른 계정으로 열면(비로그인이면 배너의 "로그인" 뒤) "이 계획을 함께 수정할 수 있습니다" 배너가 보이고 주인의 공유 창은 아직 "편집자 0명"이다. "수정 참여"를 누르면 "수정 가능" 배너로 바뀌고 "편집자 1명"이 된다. 저장하면 주인 계정에서 목록을 새로 고쳤을 때 바뀐 내용이 보인다.
+- [ ] 베타를 끄고 구독하지 않은 주인 계정에서 보기·수정 링크 중 하나만 끄면 되고, 남은 링크는 계속 열린다.
+- [ ] "수정 링크 새로 만들기" 뒤에는 옛 수정 링크가 열리지 않고 편집자 수가 0명이 된다. 보기 링크를 끄면 그 링크도 열리지 않는다.
+- [ ] 베타를 끄고(9.11) 구독하지 않은 계정에서 링크를 켜면 거부되고, 켜져 있던 링크 끄기는 된다.
+
+### 13.3 운영: 공유 끄기
+
+```sql
+-- 특정 계획의 공유 끄기 (편집자 등록도 함께 지워진다)
+delete from public.plan_shares where owner_id = '<사용자 id>' and plan_id = '<계획 id>';
+
+-- 공유 현황 (토큰은 보지 않는다)
+select s.id, s.owner_id, s.plan_id, s.view_token is not null as is_view_on, s.edit_token is not null as is_edit_on,
+  (select count(*) from public.plan_share_editors as e where e.share_id = s.id) as editor_count, s.updated_at
+from public.plan_shares as s
+order by s.updated_at desc
+limit 50;
+```
