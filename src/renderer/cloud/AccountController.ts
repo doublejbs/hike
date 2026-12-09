@@ -16,6 +16,8 @@ import { createCloudSession, getActiveCloudSession, setActiveCloudSession } from
 import { loadFavorites } from './FavoriteService';
 import { notifyGuestSignIn } from './GuestSignIn';
 import { PLUS_LOGIN_REASON } from './LoginReason';
+import type { PasswordSignIn } from './PasswordSignIn';
+import { toPasswordSignInErrorMessage } from './PasswordSignIn';
 import { loadRecent } from './RecentService';
 import type { SettingsSync } from './SettingsSync';
 import { createSettingsSync } from './SettingsSync';
@@ -34,12 +36,16 @@ export interface AccountControllerDependencies {
   gateway: CloudGateway;
   /** 결제 Edge Function (웹만). 없으면 결제 요청은 NOT_CONFIGURED — 구독 상태 읽기는 gateway로 한다 */
   billing?: BillingGateway | null;
+  /** 이메일·비밀번호 로그인 (운영자가 발급한 계정). 없으면 이메일 로그인은 아무것도 하지 않는다 */
+  passwordSignIn?: PasswordSignIn | null;
 }
 
 export interface AccountController {
   /** 웹 콜백·저장된 세션을 확인하고 인증 상태 알림을 구독한다 */
   start: () => Promise<void>;
   signIn: (provider: AuthProvider) => Promise<void>;
+  /** 이메일·비밀번호로 로그인한다. 비밀번호는 저장하거나 기록하지 않는다 */
+  signInWithPassword: (email: string, password: string) => Promise<void>;
   cancelSignIn: () => void;
   /** 세션을 지우고 사용자 데이터를 초기화한 뒤 비로그인 상태로. message가 있으면 그 안내와 함께 로그인 창을 연다 */
   signOut: (message?: string | null) => Promise<void>;
@@ -58,6 +64,7 @@ export const createAccountController = ({
   subscribeAuth,
   gateway,
   billing = null,
+  passwordSignIn = null,
 }: AccountControllerDependencies): AccountController => {
   let settingsSync: SettingsSync | null = null;
   let startPromise: Promise<void> | null = null;
@@ -222,6 +229,38 @@ export const createAccountController = ({
     useAccountStore.getState().setSignedOut(result.message);
   };
 
+  /**
+   * 이메일·비밀번호 로그인. 응답을 기다리는 사이 취소했으면(진행 중 상태가 아니면) 방금 만든 세션을 지운다 —
+   * 뒤따르는 SIGNED_IN 알림은 로그아웃 처리 중이라 무시된다.
+   */
+  const signInWithPassword = async (email: string, password: string): Promise<void> => {
+    if (!passwordSignIn || !useAccountStore.getState().beginSigningIn(null)) {
+      return;
+    }
+
+    const isStillSigningIn = (): boolean => {
+      const { status, pendingProvider } = useAccountStore.getState();
+
+      return status === AccountStatus.SIGNING_IN && pendingProvider === null;
+    };
+
+    try {
+      const user = await passwordSignIn(email, password);
+
+      if (!isStillSigningIn()) {
+        await authService.signOut();
+
+        return;
+      }
+
+      activate(user);
+    } catch (error) {
+      if (isStillSigningIn()) {
+        useAccountStore.getState().setSignedOut(toPasswordSignInErrorMessage(error));
+      }
+    }
+  };
+
   const cancelSignIn = (): void => {
     authService.cancelSignIn();
 
@@ -230,5 +269,5 @@ export const createAccountController = ({
     }
   };
 
-  return { start, signIn, cancelSignIn, signOut };
+  return { start, signIn, signInWithPassword, cancelSignIn, signOut };
 };

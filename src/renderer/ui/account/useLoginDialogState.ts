@@ -11,6 +11,17 @@ import { openPrivacyPolicy } from './PrivacyPolicyLink';
 
 const DEFAULT_SUBTITLE = '계획·설정·즐겨찾기를 계정에 저장하려면 소셜 계정으로 로그인해 주세요.';
 
+/** 진행 중 안내: 이메일 로그인은 이동이 없고, 소셜 로그인은 브라우저 대기(앱 복귀)와 페이지 이동으로 나뉜다 */
+const resolveProgressText = (isEmailSigningIn: boolean, isAwaitingBrowser: boolean): string => {
+  if (isEmailSigningIn) {
+    return '로그인하는 중입니다…';
+  }
+
+  return isAwaitingBrowser
+    ? '브라우저에서 로그인을 마치면 자동으로 돌아옵니다.'
+    : '로그인 페이지로 이동하는 중입니다…';
+};
+
 /** 웹은 로그인이 페이지 이동이라 저장하지 않은 경로가 사라진다 (앱으로 돌아오는 redirect면 숨긴다) */
 const readIsPageReloadLogin = async (): Promise<boolean> => {
   try {
@@ -33,6 +44,8 @@ export const useLoginDialogState = () => {
   const errorMessage = useAccountStore((state) => state.errorMessage);
   const providers = CLOUD_CONFIG_RESULT.ok ? CLOUD_CONFIG_RESULT.config.providers : [];
   const isSigningIn = status === AccountStatus.SIGNING_IN;
+  // 공급자 없이 진행 중이면 이메일·비밀번호 로그인이다
+  const isEmailSigningIn = isSigningIn && pendingProvider === null;
   const [isPageReloadLogin, setPageReloadLogin] = useState(false);
   // redirect URL은 창을 처음 열 때 한 번만 읽는다 (앱 시작 때 불필요한 IPC를 하지 않게)
   const hasReadRedirectRef = useRef(false);
@@ -101,7 +114,7 @@ export const useLoginDialogState = () => {
     providers,
     isSigningIn,
     pendingProvider,
-    isAwaitingBrowser,
+    progressText: resolveProgressText(isEmailSigningIn, isAwaitingBrowser),
     errorMessage,
     isPageReloadLogin,
     dialogRef,

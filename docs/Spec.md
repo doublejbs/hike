@@ -268,7 +268,9 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 - `src/renderer/state/` — `AccountStore`, `FavoriteStore`, `RecentStore`, `DeviceImportStore`. `src/renderer/ui/account/` — 설정 안내(`SetupGuideView`)·세션 확인(`AccountSplashView`)·로그인 창(`LoginDialogView`)·계정 메뉴(`AccountMenuView`)·가져오기 배너(`DevicePlanImportBannerView`) 뷰와 `use*State` 훅. 스타일은 `src/renderer/style/Account.css`.
 - `src/main/CloudEnv.ts` — main용 설정 검증 결과. `src/main/service/OAuthLoopbackServer.ts` — 데스크탑 루프백 수신. `src/web/OAuthRedirectAdapter.ts` — 웹 리디렉션.
 
-**이번 범위 밖**: 실시간 동기화(다른 기기의 변경은 다시 불러올 때 반영), 오프라인 저장·충돌 해결, 계정 삭제 UI, 토큰의 OS 키체인 보관, 이메일·비밀번호 로그인.
+**이번 범위 밖**: 실시간 동기화(다른 기기의 변경은 다시 불러올 때 반영), 오프라인 저장·충돌 해결, 계정 삭제 UI, 토큰의 OS 키체인 보관, 이메일 가입·비밀번호 재설정.
+
+**이메일·비밀번호 로그인(운영자 발급 계정)**: 로그인 창의 "이메일로 로그인"을 누르면 이메일·비밀번호 입력이 펼쳐진다. 앱에서 가입은 받지 않고, 운영자가 Supabase에서 만든 계정(결제 심사용 계정 등)만 로그인할 수 있다. 실패하면 어느 쪽이 틀렸는지 구분하지 않고 "이메일 또는 비밀번호가 올바르지 않습니다."를 보인다(네트워크 오류는 따로 안내). 응답을 기다리는 사이 취소하면 늦게 성공해도 로그인하지 않고 그 세션을 지운다. 비밀번호는 입력 폼의 상태에만 두고 저장하지 않는다.
 
 ### F13. 배포
 

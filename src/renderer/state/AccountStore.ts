@@ -6,7 +6,7 @@ import type { AccountUser } from '@renderer/model/AccountUser';
 interface AccountState {
   status: AccountStatus;
   user: AccountUser | null;
-  /** 로그인 진행 중인 공급자 */
+  /** 로그인 진행 중인 공급자 (이메일·비밀번호 로그인 중이면 null) */
   pendingProvider: AuthProvider | null;
   /** 시스템 브라우저에서 로그인을 마치길 기다리는 중 (데스크탑 루프백) */
   isAwaitingBrowser: boolean;
@@ -25,7 +25,7 @@ interface AccountState {
   markUnconfigured: () => void;
   beginChecking: () => void;
   /** 로그아웃 상태에서만 시작할 수 있다. 시작했으면 true */
-  beginSigningIn: (provider: AuthProvider) => boolean;
+  beginSigningIn: (provider: AuthProvider | null) => boolean;
   setAwaitingBrowser: (isAwaitingBrowser: boolean) => void;
   setSignedIn: (user: AccountUser) => void;
   /** 안내 문구가 있으면 로그인 창을 연다 (인증 만료·다른 탭 로그아웃·시작 실패 등). 명시적 로그아웃은 문구 없이 부른다 */

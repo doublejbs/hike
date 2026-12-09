@@ -207,6 +207,32 @@
   word-break: keep-all;
 }
 
+/* 이메일·비밀번호 로그인 (운영자가 발급한 계정) */
+.login-email {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-email__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.login-email__submit {
+  justify-content: center;
+  height: 34px;
+  margin-top: 4px;
+}
+
+.login-email__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* 타이틀바 계정 메뉴 */
 .titlebar__divider {
   width: 1px;
