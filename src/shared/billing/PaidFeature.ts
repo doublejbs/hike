@@ -12,4 +12,6 @@ export enum PaidFeature {
   TIMETABLE = 'TIMETABLE',
   /** 탈출로 분석 (F28) */
   ESCAPE_ROUTE = 'ESCAPE_ROUTE',
+  /** 경사·난이도 정밀 분석 (F29) */
+  SLOPE_ANALYSIS = 'SLOPE_ANALYSIS',
 }

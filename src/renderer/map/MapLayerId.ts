@@ -32,9 +32,14 @@ export enum MapLayerId {
   EAST_WEST_TRAIL_HIT = 'east-west-trail-hit',
   EAST_WEST_TRAIL_LABEL = 'east-west-trail-label',
   SELECTION_LINE = 'selection-line',
+  /** 비교할 저장 계획의 경로 점선 (F29): 경로 선 아래 */
+  COMPARE_ROUTE_LINE = 'compare-route-line',
   ROUTE_CASING = 'route-casing',
   ROUTE_GLOW = 'route-glow',
   ROUTE_LINE = 'route-line',
+  /** 급경사 구간 선 (F29): 경로 선 위, 고른 구간은 더 굵게 */
+  STEEP_SECTION_LINE = 'steep-section-line',
+  STEEP_SECTION_SELECTED_LINE = 'steep-section-selected-line',
   /** 고른 탈출로 점선 (F28): 경로 선 위 */
   ESCAPE_ROUTE_LINE = 'escape-route-line',
   BUILDING_EXTRUSION = 'building-extrusion',

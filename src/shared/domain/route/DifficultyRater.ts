@@ -1,3 +1,5 @@
+import type { DifficultyExplanation } from '../../model/DifficultyExplanation';
+import { DifficultyFactor } from '../../model/DifficultyFactor';
 import { DifficultyGrade } from '../../model/DifficultyGrade';
 import { SacScale } from '../../model/SacScale';
 
@@ -52,9 +54,31 @@ export const findMaxSacScale = (scales: Iterable<SacScale | undefined>): SacScal
   return max;
 };
 
-const rateByEffort = (distance: number, ascent: number): DifficultyGrade => {
-  const effort = distance / 1000 + ascent / 100;
+/** 등급별 부담 지수 하한 */
+const GRADE_EFFORT_FLOORS: Record<DifficultyGrade, number> = {
+  [DifficultyGrade.EASY]: 0,
+  [DifficultyGrade.MODERATE]: EASY_EFFORT_LIMIT,
+  [DifficultyGrade.HARD]: MODERATE_EFFORT_LIMIT,
+  [DifficultyGrade.EXPERT]: HARD_EFFORT_LIMIT,
+};
 
+/** 부담 지수의 두 몫: 거리(km)와 누적 상승(m)/100 — 부담 지수 공식은 여기 한 곳이다 */
+const computeEffortParts = (
+  distance: number,
+  ascent: number,
+): { distanceEffort: number; ascentEffort: number } => ({
+  distanceEffort: distance / 1000,
+  ascentEffort: ascent / 100,
+});
+
+/** 부담 지수 = 거리(km) + 누적 상승(m)/100 */
+export const computeEffort = (distance: number, ascent: number): number => {
+  const { distanceEffort, ascentEffort } = computeEffortParts(distance, ascent);
+
+  return distanceEffort + ascentEffort;
+};
+
+const rateByEffort = (effort: number): DifficultyGrade => {
   if (effort < EASY_EFFORT_LIMIT) {
     return DifficultyGrade.EASY;
   }
@@ -88,10 +112,44 @@ const getSacScaleFloor = (scale: SacScale | undefined): DifficultyGrade => {
   return DifficultyGrade.EASY;
 };
 
-/** 거리·누적 상승·sac_scale로 난이도 등급을 매긴다 */
-export const rateDifficulty = ({ distance, ascent, maxSacScale }: DifficultyInput): DifficultyGrade => {
-  const effortRank = GRADE_ORDER.indexOf(rateByEffort(distance, ascent));
-  const floorRank = GRADE_ORDER.indexOf(getSacScaleFloor(maxSacScale));
+const resolveDecidedBy = (effortRank: number, floorRank: number | null): DifficultyFactor => {
+  if (floorRank === null || effortRank > floorRank) {
+    return DifficultyFactor.EFFORT;
+  }
 
-  return GRADE_ORDER[Math.max(effortRank, floorRank)] ?? DifficultyGrade.EXPERT;
+  return effortRank < floorRank ? DifficultyFactor.SAC_SCALE : DifficultyFactor.BOTH;
 };
+
+/**
+ * 난이도 근거 (F29-C): 부담 지수 등급과 등산로 등급(sac_scale) 하한 중 높은 쪽이 최종 등급이다.
+ * 다음 등급까지 남은 부담 지수는 최종 등급보다 한 단계 높은 등급의 부담 지수 하한까지 남은 값이다 (최고 등급이면 null)
+ */
+export const explainDifficulty = ({
+  distance,
+  ascent,
+  maxSacScale,
+}: DifficultyInput): DifficultyExplanation => {
+  const { distanceEffort, ascentEffort } = computeEffortParts(distance, ascent);
+  const effort = distanceEffort + ascentEffort;
+  const effortGrade = rateByEffort(effort);
+  const sacFloorGrade = maxSacScale === undefined ? null : getSacScaleFloor(maxSacScale);
+  const effortRank = GRADE_ORDER.indexOf(effortGrade);
+  const floorRank = sacFloorGrade === null ? null : GRADE_ORDER.indexOf(sacFloorGrade);
+  const gradeRank = Math.max(effortRank, floorRank ?? -1);
+  const nextGrade = GRADE_ORDER[gradeRank + 1] ?? null;
+
+  return {
+    effort,
+    distanceEffort,
+    ascentEffort,
+    effortGrade,
+    sacFloorGrade,
+    grade: GRADE_ORDER[gradeRank] ?? DifficultyGrade.EXPERT,
+    decidedBy: resolveDecidedBy(effortRank, floorRank),
+    effortToNextGrade: nextGrade === null ? null : GRADE_EFFORT_FLOORS[nextGrade] - effort,
+    nextGrade,
+  };
+};
+
+/** 거리·누적 상승·sac_scale로 난이도 등급을 매긴다 (기준은 explainDifficulty 한 곳) */
+export const rateDifficulty = (input: DifficultyInput): DifficultyGrade => explainDifficulty(input).grade;

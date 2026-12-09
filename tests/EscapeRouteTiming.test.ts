@@ -35,9 +35,9 @@ import {
   ESCAPE_TIME_LOADING_TEXT,
   buildEscapeRowDisplays,
   describeFarthestSummary,
-  formatCheckpointLabel,
   resolveEscapeSectionMode,
 } from '@renderer/util/EscapeRouteDisplay';
+import { formatCheckpointLabel } from '@renderer/util/Format';
 import { TRAILS, createGraph, createRoute, nodePoint, parkingPoi } from './EscapeRouteFixtures';
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));

@@ -18,6 +18,9 @@ export const formatDistance = (meters: number): string => {
   return `${km.toFixed(Math.abs(km) < 10 ? 2 : 1)} km`;
 };
 
+/** 경로 위 지점 이름: "1.45 km 지점" / "445 m 지점" (탈출로 확인 지점 F28·급경사 구간 위치 F29) */
+export const formatCheckpointLabel = (distanceMeters: number): string => `${formatDistance(distanceMeters)} 지점`;
+
 export const formatElevation = (meters: number): string =>
   Number.isFinite(meters) ? `${Math.round(meters).toLocaleString('en-US')} m` : '—';
 

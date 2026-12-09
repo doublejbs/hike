@@ -2,7 +2,7 @@ import { PoiKind } from '@shared/model/PoiKind';
 import { SacScale } from '@shared/model/SacScale';
 import { TrailKind } from '@shared/model/TrailKind';
 import { DifficultyGrade } from '@shared/model/DifficultyGrade';
-import { GradeBand } from '@renderer/model/GradeBand';
+import { GradeBand } from '@shared/model/GradeBand';
 import { ObjectType } from '@renderer/model/ObjectType';
 import { IconName } from '@renderer/ui/icon/IconName';
 
@@ -66,5 +66,5 @@ export const GRADE_BAND_META: Record<GradeBand, { label: string; color: string }
   [GradeBand.GENTLE]: { label: '< 8%', color: '#32A467' },
   [GradeBand.MODERATE]: { label: '8–15%', color: '#F0B726' },
   [GradeBand.STEEP]: { label: '15–25%', color: '#EC9A3C' },
-  [GradeBand.SEVERE]: { label: '> 25%', color: '#E76A6E' },
+  [GradeBand.SEVERE]: { label: '≥ 25%', color: '#E76A6E' },
 };

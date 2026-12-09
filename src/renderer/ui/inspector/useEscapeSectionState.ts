@@ -30,6 +30,7 @@ import {
   describeSelectionTitle,
   resolveEscapeSectionMode,
 } from '@renderer/util/EscapeRouteDisplay';
+import { isInsideButton } from '@renderer/util/SelectableTable';
 
 /** 고른 행의 동작 영역 */
 export interface EscapeSelectionDisplay {
@@ -127,7 +128,7 @@ export const useEscapeSectionState = () => {
 
   // 마우스 편의용: 행 어디를 눌러도 고른다. 지점 버튼 안의 클릭은 버튼 핸들러가 맡으므로 건너뛴다
   const handleRowClick = (event: MouseEvent<HTMLTableRowElement>, key: string) => {
-    if (event.target instanceof Element && event.target.closest('button')) {
+    if (isInsideButton(event.target)) {
       return;
     }
 

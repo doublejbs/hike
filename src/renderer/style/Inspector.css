@@ -802,15 +802,57 @@ button.photo-preview__license:hover {
   font-size: var(--text-sm);
 }
 
-.escape-table-scroll {
+/* 행을 골라 지도에 보여 주는 표 공용 (탈출로 F28·급경사 구간 F29) */
+.selectable-table-scroll {
   max-width: 100%;
   overflow-x: auto;
 }
 
-/* 열 폭 고정: 하산 지점 칸이 남는 폭을 쓰고 긴 이름은 말줄임 (내용 폭 336px에서 가로 스크롤 없음) */
-.escape-table {
+/* 열 폭 고정: 폭을 정하지 않은 칸이 남는 폭을 쓰고 긴 글자는 말줄임 */
+.selectable-table {
   table-layout: fixed;
 }
+
+.selectable-table th,
+.selectable-table td {
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectable-table__row {
+  cursor: pointer;
+}
+
+.selectable-table__row:hover {
+  background: var(--raised);
+}
+
+.selectable-table__row--selected,
+.selectable-table__row--selected:hover {
+  background: var(--accent-tint);
+}
+
+.selectable-table__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.selectable-table__select:focus-visible {
+  outline: 1px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+/* 탈출로 표 열 폭: 하산 지점 칸이 남는 폭을 쓴다 (내용 폭 336px에서 가로 스크롤 없음) */
 
 .escape-table__col-point {
   width: 80px;
@@ -828,46 +870,7 @@ button.photo-preview__license:hover {
   width: 56px;
 }
 
-.escape-table th,
-.escape-table td {
-  overflow: hidden;
-  padding: 0 4px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.escape-table__row {
-  cursor: pointer;
-}
-
-.escape-table__row:hover {
-  background: var(--raised);
-}
-
-.escape-table__row--selected,
-.escape-table__row--selected:hover {
-  background: var(--accent-tint);
-}
-
-.escape-table__select {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.escape-table__select:focus-visible {
-  outline: 1px solid var(--border-focus);
-  outline-offset: 1px;
-}
-
-.escape-table td .escape-table__select .leg-badge {
+.escape-table td .selectable-table__select .leg-badge {
   margin: 0;
 }
 
@@ -897,4 +900,91 @@ button.photo-preview__license:hover {
 .escape-actions__title {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 경사·난이도 정밀 분석 (F29) */
+.slope-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slope-block + .slope-block {
+  margin-top: 10px;
+}
+
+.slope-block__title {
+  font-size: var(--text-xs);
+}
+
+/* 구간 4색 가로 막대 (폭 = 비율) */
+.slope-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--raised);
+}
+
+.slope-bar__part {
+  height: 100%;
+}
+
+.slope-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 1px;
+  vertical-align: middle;
+}
+
+.slope-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.slope-table th,
+.slope-table td {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.slope-steep-summary {
+  padding: 6px 8px;
+  border-left: 2px solid var(--danger);
+  background: var(--danger-tint);
+  color: var(--danger-bright);
+  font-size: var(--text-sm);
+}
+
+/* 급경사 표 열 폭 (위치 칸이 남는 폭을 쓴다 — 내용 폭 336px에서 위치 칸 약 100px) */
+.steep-table__col-direction {
+  width: 48px;
+}
+
+.steep-table__col-length {
+  width: 60px;
+}
+
+.steep-table__col-grade {
+  width: 60px;
+}
+
+.steep-table__col-change {
+  width: 60px;
+}
+
+.slope-basis {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.slope-basis__decision {
+  color: var(--text);
 }

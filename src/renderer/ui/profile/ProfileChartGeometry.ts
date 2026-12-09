@@ -1,8 +1,8 @@
+import type { GradeBand } from '@shared/model/GradeBand';
 import type { ProfileSample } from '@shared/model/ProfileSample';
+import { classifyGrade, computeSegmentGrades } from '@shared/domain/route/Grade';
 import { GRADE_BAND_META } from '@renderer/data/ObjectCatalog';
-import type { GradeBand } from '@renderer/model/GradeBand';
 import { computeNiceScale } from '@renderer/util/NiceTicks';
-import { classifyGrade, computeGradeAt } from '@renderer/util/ProfileMath';
 
 export const CHART_MARGIN = { top: 14, right: 14, bottom: 20, left: 46 };
 
@@ -57,9 +57,10 @@ export const buildChartGeometry = (profile: ProfileSample[], width: number, heig
   const segments: GradeSegment[] = [];
   let currentBand: GradeBand | null = null;
   let currentPoints: string[] = [];
+  const grades = computeSegmentGrades(profile);
 
-  for (let i = 0; i < profile.length - 1; i += 1) {
-    const band = classifyGrade(computeGradeAt(profile, i));
+  for (let i = 0; i < grades.length; i += 1) {
+    const band = classifyGrade(grades[i] ?? 0);
 
     if (band !== currentBand) {
       if (currentBand && currentPoints.length > 1) {

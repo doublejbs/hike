@@ -18,6 +18,7 @@ import {
 } from '@shared/domain/route/EscapeRoute';
 import type { EscapeTiming } from '@shared/domain/route/EscapeRouteTiming';
 import { computeEscapeTiming } from '@shared/domain/route/EscapeRouteTiming';
+import { buildProfile } from '@shared/domain/route/ProfileBuilder';
 import type { TrailGraph } from '@shared/domain/route/TrailGraph';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { fitToPath } from '@renderer/map/CameraMoves';
@@ -31,7 +32,7 @@ import { useRouteStore } from '@renderer/state/RouteStore';
 import { selectCanUseFeature, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import { ESCAPE_APPLY_FAILED_MESSAGE } from '@renderer/util/EscapeRouteDisplay';
-import { SAMPLE_STEP_METERS, buildProfile, smoothElevations } from '@renderer/util/ProfileMath';
+import { SAMPLE_STEP_METERS, smoothElevations } from '@renderer/util/ProfileMath';
 import { elevationSampler } from './ElevationSampler';
 import { escapeRouteCache } from './EscapeRouteCache';
 import { captureRouteSnapshot, replaceRouteGeometry, restoreRouteSnapshot } from './RouteService';

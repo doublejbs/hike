@@ -16,6 +16,7 @@ import { useRouteLayerSync } from '@renderer/map/useRouteLayerSync';
 import { useSceneClockSync } from '@renderer/map/useSceneClockSync';
 import { useSceneLightingSync } from '@renderer/map/useSceneLightingSync';
 import { useSelectionHighlight } from '@renderer/map/useSelectionHighlight';
+import { useSlopeAnalysisHighlight } from '@renderer/map/useSlopeAnalysisHighlight';
 import { useSummitMarker } from '@renderer/map/useSummitMarker';
 import { useTreeLayerSync } from '@renderer/map/useTreeLayerSync';
 import { useViewportTrailSync } from '@renderer/map/useViewportTrailSync';
@@ -40,6 +41,7 @@ export const MapStageView = () => {
   usePlaceMarker(map);
   useSelectionHighlight(map);
   useEscapeRouteHighlight(map);
+  useSlopeAnalysisHighlight(map);
   useHoverMarker(map);
   useMapPointerHandlers(map);
   useMapStatusSync(map);

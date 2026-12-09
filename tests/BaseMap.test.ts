@@ -98,8 +98,8 @@ describe('일반 지도·지명 레이어 정의 (F15)', () => {
     expect(indexOf(MapLayerId.SELECTION_ENDPOINT_LABEL)).toBe(indexOf(MapLayerId.POI_SYMBOL) + 1);
     expect(indexOf(MapLayerId.TREE_CROWN_TOP)).toBeLessThan(indexOf(PLACE_LABEL_LAYER_IDS[0]));
     expect(indexOf(MapLayerId.POI_SYMBOL)).toBeLessThan(indexOf(MapLayerId.PHOTO_SYMBOL));
-    // 고른 탈출로(F28): 점선은 경로 선 바로 위, 하산 지점 원·이름은 끝점 글자 바로 위
-    expect(indexOf(MapLayerId.ESCAPE_ROUTE_LINE)).toBe(indexOf(MapLayerId.ROUTE_LINE) + 1);
+    // 고른 탈출로(F28): 점선은 경로 선·급경사 구간(F29) 바로 위, 하산 지점 원·이름은 끝점 글자 바로 위
+    expect(indexOf(MapLayerId.ESCAPE_ROUTE_LINE)).toBe(indexOf(MapLayerId.STEEP_SECTION_SELECTED_LINE) + 1);
     expect(indexOf(MapLayerId.ESCAPE_ROUTE_EXIT)).toBe(indexOf(MapLayerId.SELECTION_ENDPOINT_LABEL) + 1);
     expect(indexOf(MapLayerId.ESCAPE_ROUTE_EXIT_LABEL)).toBe(indexOf(MapLayerId.ESCAPE_ROUTE_EXIT) + 1);
   });
@@ -222,16 +222,55 @@ describe('탈출로 지도 레이어 (F28)', () => {
     expect(exit?.type === 'circle' ? exit.paint?.['circle-color'] : null).toBe('#238551');
   });
 
-  it('모바일 스타일에는 탈출로 소스·레이어가 없다 (모바일은 범위 밖) — 나머지는 그대로', () => {
+  it('모바일 스타일에는 탈출로(F28)·경사 분석(F29) 소스·레이어가 없다 (모바일은 범위 밖) — 나머지는 그대로', () => {
     const desktop = createBaseStyle(1);
     const mobile = createMobileMapStyle();
-    const escapeLayerIds = [MapLayerId.ESCAPE_ROUTE_LINE, MapLayerId.ESCAPE_ROUTE_EXIT, MapLayerId.ESCAPE_ROUTE_EXIT_LABEL];
+    const desktopOnlyLayerIds = [
+      MapLayerId.ESCAPE_ROUTE_LINE,
+      MapLayerId.ESCAPE_ROUTE_EXIT,
+      MapLayerId.ESCAPE_ROUTE_EXIT_LABEL,
+      MapLayerId.STEEP_SECTION_LINE,
+      MapLayerId.STEEP_SECTION_SELECTED_LINE,
+      MapLayerId.COMPARE_ROUTE_LINE,
+    ];
 
     expect(mobile.sources[MapSourceId.ESCAPE_ROUTE]).toBeUndefined();
+    expect(mobile.sources[MapSourceId.STEEP_SECTIONS]).toBeUndefined();
+    expect(mobile.sources[MapSourceId.COMPARE_ROUTE]).toBeUndefined();
     expect(mobile.layers.map((layer) => layer.id)).toEqual(
-      desktop.layers.map((layer) => layer.id).filter((id) => !escapeLayerIds.includes(id as MapLayerId)),
+      desktop.layers.map((layer) => layer.id).filter((id) => !desktopOnlyLayerIds.includes(id as MapLayerId)),
     );
     expect(mobile.terrain).toBeUndefined();
     expect(validateStyleMin(mobile)).toEqual([]);
+  });
+});
+
+describe('경사 분석 지도 레이어 (F29)', () => {
+  const findLayer = (layers: ReturnType<typeof createBaseStyle>['layers'], id: MapLayerId) =>
+    layers.find((layer) => layer.id === id);
+
+  it('급경사 구간 선은 경로 선 바로 위, 고른 구간 선은 그 위 — 비교 경로 선은 경로 선(테두리) 바로 아래', () => {
+    const style = createBaseStyle(1.3);
+    const order = style.layers.map((layer) => layer.id);
+    const indexOf = (id: MapLayerId): number => order.indexOf(id);
+
+    expect(style.sources[MapSourceId.STEEP_SECTIONS]).toEqual({ type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    expect(style.sources[MapSourceId.COMPARE_ROUTE]).toEqual({ type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    expect(indexOf(MapLayerId.STEEP_SECTION_LINE)).toBe(indexOf(MapLayerId.ROUTE_LINE) + 1);
+    expect(indexOf(MapLayerId.STEEP_SECTION_SELECTED_LINE)).toBe(indexOf(MapLayerId.STEEP_SECTION_LINE) + 1);
+    expect(indexOf(MapLayerId.COMPARE_ROUTE_LINE)).toBe(indexOf(MapLayerId.ROUTE_CASING) - 1);
+  });
+
+  it('급경사 선은 차트 급경사 색, 고른 구간만 selected 속성으로 굵게, 비교 경로는 회청색 점선', () => {
+    const { layers } = createBaseStyle(1.5);
+    const steep = findLayer(layers, MapLayerId.STEEP_SECTION_LINE);
+    const selected = findLayer(layers, MapLayerId.STEEP_SECTION_SELECTED_LINE);
+    const compare = findLayer(layers, MapLayerId.COMPARE_ROUTE_LINE);
+
+    expect(steep?.type === 'line' ? steep.paint?.['line-color'] : null).toBe('#E76A6E');
+    expect(selected?.type === 'line' ? selected.paint?.['line-color'] : null).toBe('#E76A6E');
+    expect(selected?.type === 'line' ? selected.filter : null).toEqual(['==', ['get', 'selected'], true]);
+    expect(compare?.type === 'line' ? compare.paint?.['line-color'] : null).toBe('#8F99A8');
+    expect(compare?.type === 'line' ? compare.paint?.['line-dasharray'] : null).toEqual([2, 2]);
   });
 });

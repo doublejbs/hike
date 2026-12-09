@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import type { EscapeRowDisplay } from '@renderer/util/EscapeRouteDisplay';
 import { ESCAPE_FARTHEST_BADGE, ESCAPE_FARTHEST_LABEL, ESCAPE_TABLE_HEADERS } from '@renderer/util/EscapeRouteDisplay';
+import { getSelectableRowClassName } from '@renderer/util/SelectableTable';
 
 interface Props {
   rows: EscapeRowDisplay[];
@@ -10,17 +11,14 @@ interface Props {
   onRowClick: (event: MouseEvent<HTMLTableRowElement>, key: string) => void;
 }
 
-const getRowClassName = (row: EscapeRowDisplay): string =>
-  `escape-table__row${row.isSelected ? ' escape-table__row--selected' : ''}`;
-
 /**
  * 확인 지점별 탈출로 표 (F28-D): 지점 / 하산 지점 / 거리 / 하강 / 시간.
  * 지점 칸의 버튼이 고르기를 맡고(키보드·스크린리더), 행 클릭은 마우스 편의용이다.
  * 열 폭을 고정하고 긴 하산 지점 이름은 말줄임, "가장 멂" 배지는 지점 이름 아래 줄에 둔다
  */
 export const EscapeTableView = ({ rows, onSelectRow, onRowClick }: Props) => (
-  <div className="escape-table-scroll">
-    <table className="data-table escape-table">
+  <div className="selectable-table-scroll">
+    <table className="data-table selectable-table escape-table">
       <colgroup>
         <col className="escape-table__col-point" />
         <col />
@@ -40,11 +38,11 @@ export const EscapeTableView = ({ rows, onSelectRow, onRowClick }: Props) => (
       <tbody>
         {rows.map((row) => (
           // 행 클릭은 마우스 편의용 — 키보드·스크린리더는 지점 버튼을 쓴다
-          <tr key={row.key} className={getRowClassName(row)} onClick={(event) => onRowClick(event, row.key)}>
+          <tr key={row.key} className={getSelectableRowClassName(row.isSelected)} onClick={(event) => onRowClick(event, row.key)}>
             <td>
               <button
                 type="button"
-                className="escape-table__select"
+                className="selectable-table__select"
                 aria-pressed={row.isSelected}
                 aria-label={row.ariaLabel}
                 onClick={() => onSelectRow(row.key)}

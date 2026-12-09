@@ -2,6 +2,7 @@ import type { GeoPoint } from '@shared/model/GeoPoint';
 import type { ProfileSample } from '@shared/model/ProfileSample';
 import type { Trail } from '@shared/model/Trail';
 import { computePathLength, resamplePath } from '@shared/domain/geo/GeoMath';
+import { buildProfile } from '@shared/domain/route/ProfileBuilder';
 import { computeRouteStats } from '@shared/domain/route/RouteStats';
 import type { TrailGraph } from '@shared/domain/route/TrailGraph';
 import { findNearestNode, findShortestPath } from '@shared/domain/route/TrailGraph';
@@ -24,7 +25,6 @@ import { useSelectionStore } from '@renderer/state/SelectionStore';
 import { showToast } from '@renderer/state/ToastStore';
 import {
   SAMPLE_STEP_METERS,
-  buildProfile,
   computeCumulativeTimes,
   sliceProfile,
   smoothElevations,
