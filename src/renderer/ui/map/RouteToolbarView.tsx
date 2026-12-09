@@ -31,14 +31,14 @@ export const RouteToolbarView = () => {
       <div className="map-toolbar__group" role="toolbar" aria-label="경로 작성">
         <button
           type="button"
-          className={`btn btn--sm${isEditing ? ' btn--active' : ''}`}
+          className={`btn btn--sm${isEditing ? ' btn--primary' : ''}`}
           aria-pressed={isEditing}
           disabled={!canStartRoute}
           onClick={handleToggleEditing}
-          title={canStartRoute ? '지도를 클릭해 경유점을 추가합니다' : '산을 선택하거나 지도를 확대해 등산로를 먼저 불러오세요'}
+          title={isEditing ? '경로 작성을 끝냅니다' : canStartRoute ? '지도를 클릭해 경유점을 추가합니다' : '산을 선택하거나 지도를 확대해 등산로를 먼저 불러오세요'}
         >
           <IconView name={IconName.PENCIL} size={12} />
-          경로 작성
+          {isEditing ? '작성 끝내기' : '경로 작성'}
         </button>
         <button
           type="button"
@@ -82,9 +82,11 @@ export const RouteToolbarView = () => {
         )}
       </div>
       {isEditing ? (
-        <div className="map-toolbar__hint">
-          <span className="status-dot status-dot--loading" />
-          등산로를 클릭해 경유점 추가 · <span className="num">{SNAP_RADIUS_METERS} m</span> 이내 노드로 스냅
+        <div className="map-toolbar__hint map-toolbar__hint--editing" role="status">
+          <strong>경로 작성 중</strong>
+          <span>
+            등산로를 클릭해 경유점 추가 · <span className="num">{SNAP_RADIUS_METERS} m</span> 이내 노드로 스냅
+          </span>
         </div>
       ) : null}
     </>
