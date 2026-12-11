@@ -1,3 +1,4 @@
+/* global process, console, Buffer */
 // Sign in with Apple 웹 OAuth용 Client Secret(JWT, ES256)을 만들어 클립보드에 복사한다.
 // Supabase → Authentication → Apple → Secret Key (for OAuth)에 붙여 넣는다. 6개월마다 다시 만든다.
 // 사용: node scripts/apple/GenerateAppleClientSecret.mjs <AuthKey_XXXX.p8 경로>
