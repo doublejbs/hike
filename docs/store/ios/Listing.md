@@ -69,7 +69,7 @@ Apple, Google, 카카오 계정으로 로그인할 수 있으며, 설정에서 �
   - 앱 생성, 개인정보 라벨 게시
   - 설명·프로모션 텍스트·키워드·지원/마케팅 URL·저작권, 부제·카테고리, 스크린샷 4장
   - 가격 무료(USD 0 기준), 판매 국가 대한민국만(한국 산·한국어 전용이라 EU 판매자 신고 등 해외 요건을 피함)
-  - 새 팀(SUZ336H4W3)으로 서명한 빌드 1.0(1) 업로드, 버전에 연결
+  - 새 팀(SUZ336H4W3)으로 서명한 빌드 1.0(2) 업로드(1.0(1)은 Capacitor 기본 아이콘이라 교체), 버전에 연결
   - 심사 연락처(장하림, +82 31-490-6586, hello@magmacorp.kr)와 심사 메모(영문) 저장
   - 출시 방식: 승인 후 수동 출시
 - 남음(사용자 몫)
@@ -85,10 +85,10 @@ App Store Connect API 키(팀 키 "Trail Studio 업로드", 키 ID F39TS4LFKS, �
 ```bash
 npm run mobile:sync
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath build/TrailStudio.xcarchive \
+  -destination 'generic/platform=iOS' -archivePath ios/App/build/TrailStudio.xcarchive \
   -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_F39TS4LFKS.p8 \
   -authenticationKeyID F39TS4LFKS -authenticationKeyIssuerID 13c59c8b-aeb6-49f7-813c-1aa762bfa3eb archive
-xcodebuild -exportArchive -archivePath build/TrailStudio.xcarchive -exportPath build/export \
+xcodebuild -exportArchive -archivePath ios/App/build/TrailStudio.xcarchive -exportPath ios/App/build/export \
   -exportOptionsPlist docs/store/ios/ExportOptions.plist -allowProvisioningUpdates \
   -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_F39TS4LFKS.p8 \
   -authenticationKeyID F39TS4LFKS -authenticationKeyIssuerID 13c59c8b-aeb6-49f7-813c-1aa762bfa3eb
