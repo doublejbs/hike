@@ -3,7 +3,7 @@ import type { HtmlTag } from './HtmlHead';
 import { HtmlTagName } from './HtmlTagName';
 
 /** 공유 미리보기 제목 (og:title·twitter:title이 함께 쓴다. 문서 <title>은 "Trail Studio" 그대로 둔다) */
-export const SITE_TITLE = 'Trail Studio — 3D 등산 계획';
+export const SITE_TITLE = 'Trail Studio | 3D 등산 계획';
 /** 공유 미리보기 설명 (description·og:description·twitter:description이 함께 쓴다) */
 export const SITE_DESCRIPTION =
   '실제 위성영상과 지형 위에서 산을 미리 올라 보고 경로, 고도, 날씨, 일몰 시각까지 한 번에 계획하세요.';
