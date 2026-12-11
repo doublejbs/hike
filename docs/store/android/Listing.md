@@ -1,6 +1,6 @@
 # Google Play 등록 정보 (Android)
 
-개발자 계정 magmacorp(조직 계정, ID 5974306579541340830) · 패키지 `app.trailstudio` · 기본 언어 한국어 · 무료.
+개발자 계정 magmacorp(조직 계정, ID 5974306579541340830, rkdlqdydthstnrjs@gmail.com) · 앱 ID 4972635280298621354 · 패키지 `app.trailstudio` · 기본 언어 한국어 · 무료.
 
 설명·개인정보처리방침 URL·연령 등급 답은 iOS와 같습니다(`docs/store/ios/Listing.md`).
 
@@ -12,6 +12,8 @@
 | 간단한 설명 (80자) | 산에 가기 전에 코스를 3D 지형 위에서 미리 걸어 보는 등산 계획 앱 |
 | 자세한 설명 | iOS "설명"과 같음 |
 | 카테고리 | 지도/내비게이션 |
+| 전화번호 | +82 31-490-6586 |
+| 판매 국가 | 대한민국 |
 | 이메일 | hello@magmacorp.kr |
 | 웹사이트 | https://trail-studio.vercel.app/about/ |
 | 개인정보처리방침 | https://trail-studio.vercel.app/Privacy.html |
@@ -20,7 +22,7 @@
 
 - `icon-512.png` — 앱 아이콘 512×512 (`build/Icon.svg`에서 렌더)
 - `feature-graphic.png` — 그래픽 이미지 1024×500
-- `01-courses.png`~`04-login.png` — 휴대전화 스크린샷 1206×2412. iOS 스크린샷에서 위쪽 상태 표시줄을 잘라 Play 비율 한도(긴 변 ≤ 짧은 변 × 2)에 맞춤
+- `01-courses.png`~`04-login.png` — 휴대전화 스크린샷 1476×2624. Play는 9:16만 받아서 iOS 스크린샷(1206×2622) 양옆에 배경색(#0E1116) 여백을 넣음
 
 ## 앱 콘텐츠 (데이터 보안)
 
@@ -41,3 +43,8 @@ iOS 개인정보 라벨과 같은 항목. 모두 전송 중 암호화, 사용자
 - Play 앱 서명 사용. 업로드 키는 `~/.trailstudio/upload-keystore.jks`, 비밀번호는 `~/.trailstudio/keystore.properties`(레포 밖, 커밋하지 않음). 잃어버리면 Play Console에서 업로드 키 재설정을 요청한다.
 - `android/app/build.gradle`이 위 properties가 있으면 release에 서명한다.
 - 빌드: `npm run mobile:sync` 후 `cd android && ./gradlew bundleRelease` → `android/app/build/outputs/bundle/release/app-release.aab`. 올릴 때마다 `versionCode`를 올린다.
+
+## 진행 상황 (2026-12-12)
+
+- 완료: 앱 만들기, 개인정보처리방침, 광고(없음), 광고 ID(없음), 정부 앱·금융·건강(해당 없음), 데이터 보안(임시저장, 타깃층 뒤 확정), 기본 스토어 등록정보(설명·그래픽·스크린샷), 카테고리·연락처, 프로덕션 버전 1 (1.0) 임시저장(Play 앱 서명), 판매 국가 대한민국
+- 남음: 로그인 세부정보 비밀번호(사용자), 콘텐츠 등급 설문(IARC 약관 동의 — 사용자), 타깃층(만 18세 이상), 데이터 보안 확정, 검토 제출
