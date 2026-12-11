@@ -246,6 +246,18 @@ body.landing {
   letter-spacing: -0.055em;
 }
 
+.hero__badge {
+  display: inline-block;
+  margin: 0 0 20px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--landing-text);
+}
+
 .hero__subtitle {
   margin: 20px 0 0;
   font-size: clamp(20px, 2.6vw, 30px);
@@ -556,7 +568,7 @@ body.landing {
 
 .platforms__list {
   display: grid;
-  grid-template-columns: 2fr repeat(4, minmax(0, 1fr));
+  grid-template-columns: 2fr repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 56px 0 0;
   padding: 0;
@@ -636,6 +648,29 @@ body.landing {
 .plan__price {
   font-size: 32px;
   font-weight: 600;
+}
+
+.plan__beta {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--landing-button);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pricing__beta {
+  margin: 24px 0 0;
+  padding: 16px 20px;
+  border: 1px solid var(--landing-line);
+  border-radius: 12px;
+  line-height: 1.7;
+}
+
+.pricing__beta strong {
+  color: var(--landing-text);
 }
 
 .plan__note {

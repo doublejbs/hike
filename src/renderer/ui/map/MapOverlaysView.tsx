@@ -5,6 +5,7 @@ import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useLayerStore } from '@renderer/state/LayerStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
+import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { FieldReportToolbarView } from '@renderer/ui/report/FieldReportToolbarView';
 import { FlythroughBarView } from './FlythroughBarView';
 import { FlythroughHudView } from './FlythroughHudView';
@@ -27,6 +28,8 @@ export const MapOverlaysView = ({ map }: Props) => {
   const isFlying = useFlythroughStore((state) => state.isActive);
   const isPhotoLayerOn = useLayerStore((state) => state.visibility[LayerId.PHOTOS]);
   const isWeatherEffectOn = useLayerStore((state) => state.visibility[LayerId.WEATHER_EFFECT]);
+  const isBetaOpen = useSubscriptionStore((state) => state.isBetaOpen);
+  const isStartHintVisible = isMapReady && !mountain;
 
   return (
     <div className="map-overlays">
@@ -51,7 +54,13 @@ export const MapOverlaysView = ({ map }: Props) => {
         </>
       )}
       {isFlying ? null : <ScaleBarView />}
-      {isMapReady && !mountain ? (
+      {isStartHintVisible && isBetaOpen ? (
+        <div className="map-hint map-hint--beta">
+          <span className="caps">베타</span>
+          <span>베타 기간에는 Plus 기능을 모두 무료로 쓸 수 있습니다.</span>
+        </div>
+      ) : null}
+      {isStartHintVisible ? (
         <div className="map-hint">
           <span className="caps">시작하기</span>
           <span>좌측 목록에서 산을 선택하면 위성영상·3D 지형·등산로를 불러옵니다.</span>

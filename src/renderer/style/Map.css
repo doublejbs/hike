@@ -413,6 +413,11 @@
   color: var(--accent-soft);
 }
 
+/* 베타 개방 안내: 시작 안내 바로 위 */
+.map-hint--beta {
+  bottom: 80px;
+}
+
 /* 가상 등산 HUD */
 .hud {
   position: absolute;
