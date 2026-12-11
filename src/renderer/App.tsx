@@ -3,9 +3,14 @@ import { AccountSplashView } from './ui/account/AccountSplashView';
 import { LoginDialogView } from './ui/account/LoginDialogView';
 import { SetupGuideView } from './ui/account/SetupGuideView';
 import { useAccountGateState } from './ui/account/useAccountGateState';
+import { useIsCompactViewport } from './ui/shell/useIsCompactViewport';
 
 // 지도(MapLibre·three.js)를 포함한 본 화면은 세션 확인이 끝난 뒤 불러온다
 const AppShellView = lazy(async () => ({ default: (await import('./ui/shell/AppShellView')).AppShellView }));
+// 좁은 화면(F33)은 인기 코스 미리 보기 셸
+const CompactShellView = lazy(async () => ({
+  default: (await import('./ui/compact/CompactShellView')).CompactShellView,
+}));
 
 /**
  * 앱 게이트 (F12-A): 서버 설정 오류 → 설정 안내, 세션 확인 중 → 대기 화면, 그 밖(비로그인·로그인 중·로그인됨) → 본 화면.
@@ -13,6 +18,7 @@ const AppShellView = lazy(async () => ({ default: (await import('./ui/shell/AppS
  */
 export const App = () => {
   const { isChecking, shellKey, isShellInert, configResult } = useAccountGateState();
+  const isCompact = useIsCompactViewport();
 
   if (!configResult.ok) {
     return <SetupGuideView issues={configResult.issues} />;
@@ -26,7 +32,7 @@ export const App = () => {
     <>
       <div className="shell-host" inert={isShellInert}>
         <Suspense fallback={<AccountSplashView message="화면을 준비하는 중입니다" />}>
-          <AppShellView key={shellKey} />
+          {isCompact ? <CompactShellView key={shellKey} /> : <AppShellView key={shellKey} />}
         </Suspense>
       </div>
       <LoginDialogView />

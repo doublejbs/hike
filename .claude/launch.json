@@ -4,14 +4,20 @@
     {
       "name": "ridgeline-web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:web"],
+      "runtimeArgs": [
+        "run",
+        "dev:web"
+      ],
       "port": 5183,
       "url": "https://localhost:5183"
     },
     {
       "name": "ridgeline-web-preview",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview:web"],
+      "runtimeArgs": [
+        "run",
+        "preview:web"
+      ],
       "port": 5183,
       "url": "https://localhost:5183"
     },
@@ -30,6 +36,20 @@
       ],
       "port": 5184,
       "url": "https://localhost:5184"
+    },
+    {
+      "name": "ridgeline-web-5185",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:web",
+        "--",
+        "--port",
+        "5185",
+        "--strictPort"
+      ],
+      "port": 5185,
+      "url": "https://localhost:5185"
     }
   ]
 }
