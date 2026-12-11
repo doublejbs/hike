@@ -13,6 +13,8 @@ import { getCloudClient } from './CloudClient';
 import { CLOUD_CONFIG_RESULT } from './CloudEnv';
 import { discardPlanSharePending, readPlanSharePendingStorage } from './PlanSharePending';
 import { createSupabasePasswordSignIn } from './PasswordSignIn';
+import type { RefStorage } from './SignupRef';
+import { captureSignupRef, createSupabaseRefAccountPort, recordSignupRef } from './SignupRef';
 import { createSupabaseAuthPort } from './SupabaseAuthPort';
 import { createPlatformBillingGateway } from './SupabaseBillingGateway';
 import { createSupabaseGateway } from './SupabaseGateway';
@@ -43,6 +45,15 @@ const readLocalStorage = (): AuthItemStorage | null => {
   }
 };
 
+/** 유입 출처(?ref=) 보관 저장소 */
+const readRefStorage = (): RefStorage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
 /** 로그아웃이 실패했을 때 직접 지울 세션 저장 위치 (CloudClient와 같은 저장 키) */
 const readSessionLocation = (): AuthSessionLocation =>
   CLOUD_CONFIG_RESULT.ok
@@ -53,6 +64,14 @@ const createController = async (): Promise<AccountController | null> => {
   try {
     const client = await getCloudClient();
     const authPort = createSupabaseAuthPort(client, readSessionLocation());
+    const refAccount = createSupabaseRefAccountPort(client);
+
+    // 로그인되면(복원·새 로그인 모두) 보관해 둔 유입 출처를 계정에 한 번 남긴다
+    useAccountStore.subscribe((state, previous) => {
+      if (state.status === AccountStatus.SIGNED_IN && previous.status !== AccountStatus.SIGNED_IN) {
+        void recordSignupRef(readRefStorage(), refAccount);
+      }
+    });
 
     return createAccountController({
       authService: createAuthService({
@@ -130,6 +149,13 @@ export const captureBillingReturnFromLocation = (): void => {
 
 /** 앱 시작 시 한 번: 설정이 없으면 설정 안내, 있으면 세션 확인 (여러 번 불러도 한 번만 시작한다) */
 export const startAccount = async (): Promise<void> => {
+  try {
+    // href 대신 search만 읽는다 (주소 읽기는 로그인 콜백 처리가 맡는다)
+    captureSignupRef(window.location.search ?? '', readRefStorage());
+  } catch {
+    // 주소를 읽지 못하면 출처를 남기지 않는다
+  }
+
   if (!CLOUD_CONFIG_RESULT.ok) {
     useAccountStore.getState().markUnconfigured();
 

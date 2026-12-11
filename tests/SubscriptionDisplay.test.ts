@@ -8,6 +8,9 @@ import type { Subscription } from '@shared/billing/Subscription';
 import { SubscriptionStatus } from '@shared/billing/SubscriptionStatus';
 import { SubscriptionNotice } from '@renderer/model/SubscriptionNotice';
 import {
+  describeStartBetaHint,
+  START_BETA_HINT_SIGNED_IN,
+  START_BETA_HINT_SIGNED_OUT,
   AUTO_RENEWAL_NOTICE,
   PAID_FEATURE_DESCRIPTIONS,
   PAID_FEATURE_LABELS,
@@ -126,5 +129,17 @@ describe('SubscriptionDisplay', () => {
     expect(
       describeCheckoutUnavailable({ mode: BillingCheckoutMode.IN_APP, isReady: true, subscribePageUrl: null }),
     ).toBeNull();
+  });
+});
+
+describe('describeStartBetaHint', () => {
+  it('비로그인은 홍보 여부를 따른다', () => {
+    expect(describeStartBetaHint(true, false, true)).toBe(START_BETA_HINT_SIGNED_OUT);
+    expect(describeStartBetaHint(true, true, false)).toBeNull();
+  });
+
+  it('로그인 계정은 실제 베타 개방 여부를 따른다', () => {
+    expect(describeStartBetaHint(false, true, false)).toBe(START_BETA_HINT_SIGNED_IN);
+    expect(describeStartBetaHint(false, false, true)).toBeNull();
   });
 });

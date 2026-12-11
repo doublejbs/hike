@@ -127,6 +127,32 @@ export const AUTO_RENEWAL_NOTICE =
 /** 베타 기간 전체 개방 안내 (F14-B — 구독 대화상자·모바일 설정 구독 항목) */
 export const BETA_OPEN_NOTICE = '베타 기간에는 모든 Plus 기능을 무료로 쓸 수 있습니다';
 
+/** 잠긴 유료 기능의 비로그인 안내 */
+export const SIGNED_OUT_NOTE = '로그인하면 Plus 구독 상태를 확인하고 이용할 수 있습니다.';
+/** 잠긴 유료 기능의 비로그인 안내 (베타 홍보 중) */
+export const SIGNED_OUT_BETA_NOTE = '베타 기간에는 로그인만 하면 무료로 쓸 수 있습니다.';
+
+/** 지도 첫 화면 베타 안내: 로그인 계정 (베타 개방 중) */
+export const START_BETA_HINT_SIGNED_IN = '베타 기간에는 Plus 기능을 모두 무료로 쓸 수 있습니다.';
+/** 지도 첫 화면 베타 안내: 비로그인 (베타 홍보 중) */
+export const START_BETA_HINT_SIGNED_OUT = '베타 기간에는 로그인만 하면 Plus 기능을 모두 무료로 쓸 수 있습니다.';
+
+/**
+ * 지도 첫 화면의 베타 안내. 로그인 계정은 실제 개방 여부(isBetaOpen), 비로그인은 홍보 여부(isBetaPromoted)를 따른다.
+ * 둘 다 아니면 null
+ */
+export const describeStartBetaHint = (
+  isSignedOut: boolean,
+  isBetaOpen: boolean,
+  isBetaPromoted: boolean,
+): string | null => {
+  if (isSignedOut) {
+    return isBetaPromoted ? START_BETA_HINT_SIGNED_OUT : null;
+  }
+
+  return isBetaOpen ? START_BETA_HINT_SIGNED_IN : null;
+};
+
 /** 베타가 열려 있을 때만 안내 문구, 아니면 null */
 export const describeBetaNotice = (isBetaOpen: boolean): string | null => (isBetaOpen ? BETA_OPEN_NOTICE : null);
 
