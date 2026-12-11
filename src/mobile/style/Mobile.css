@@ -381,7 +381,7 @@ button.m-row:active {
   inset: 0;
 }
 
-/* 정보 덩어리 바로 위 오른쪽 (덩어리 높이는 useHikingBottomStackState가 --m-hiking-stack-h로 넘긴다) */
+/* 하단 시트 바로 위 오른쪽 (시트 높이는 useHikingBottomStackState가 --m-hiking-stack-h로 넘긴다) */
 .m-hiking-map__controls {
   position: absolute;
   right: calc(var(--m-safe-right) + 12px);
@@ -420,26 +420,58 @@ button.m-row:active {
 }
 
 /*
- * 하단 정보 덩어리: 위에서 아래로 배너 → 위치 안내 → 진행 카드 또는 계획 요약 → 고도 그래프 → 하단 버튼.
- * 지도가 화면의 30% 이상 남도록 높이를 70%로 막고, 넘치면 정보 부분만 스크롤한다 (버튼은 늘 보임).
- * 빈 곳의 터치는 지도로 넘긴다.
+ * 하단 시트 (docs/MobileSpec.md 14.2): 지도 앱처럼 화면 아래에 붙은 패널. 접힌 상태는 손잡이·핵심 수치 한 줄·버튼 줄,
+ * 펼치면 진행 카드(또는 계획 요약)·고도 그래프까지. 지도가 화면의 30% 이상 남도록 높이를 70%로 막고,
+ * 넘치면 펼친 정보 부분만 스크롤한다 (버튼 줄은 늘 보임)
  */
-.m-hiking-stack {
+.m-hiking-sheet {
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   max-height: 70vh;
   max-height: 70dvh;
-  padding: 24px calc(var(--m-safe-right) + 12px) calc(var(--m-safe-bottom) + 10px) calc(var(--m-safe-left) + 12px);
-  background: linear-gradient(to top, rgb(12 14 17 / 85%) 0%, rgb(12 14 17 / 55%) 60%, rgb(12 14 17 / 0%));
-  pointer-events: none;
+  padding: 0 calc(var(--m-safe-right) + 14px) calc(var(--m-safe-bottom) + 10px) calc(var(--m-safe-left) + 14px);
+  border-top: var(--hairline-strong);
+  border-radius: 16px 16px 0 0;
+  background: rgb(22 26 31 / 97%);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 40%);
 }
 
-.m-hiking-stack__info {
+/* 손잡이 + 접힌 요약: 누르면 펼치기·접기, 위아래로 끌면 펼치기·접기 */
+.m-hiking-sheet__head {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.m-hiking-sheet__handle {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.m-hiking-sheet__handle::before {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--text-faint);
+  content: '';
+  transform: translateX(-50%);
+}
+
+.m-hiking-sheet__detail {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
@@ -449,12 +481,99 @@ button.m-row:active {
   overscroll-behavior: contain;
 }
 
-.m-hiking-stack__info > * {
+.m-hiking-sheet__detail > * {
   flex-shrink: 0;
-  pointer-events: auto;
 }
 
+/* 펼친 시트 안의 카드는 시트 배경 위에 얹으므로 그림자를 뺀다 */
+.m-hiking-sheet .m-hiking-card,
+.m-hiking-sheet .m-hiking-elevation,
+.m-hiking-sheet .m-hiking-notice {
+  box-shadow: none;
+}
+
+/* 접힌 시트의 핵심 한 줄 */
+.m-hiking-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.m-hiking-peek__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-hiking-peek__percent {
+  flex: none;
+  color: var(--text);
+  font-size: var(--m-text-lg);
+  font-weight: 600;
+}
+
+.m-hiking-peek__bar {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--raised-hover);
+}
+
+.m-hiking-peek__bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent-bright);
+}
+
+.m-hiking-peek__status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--m-text-sm);
+}
+
+.m-hiking-peek__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+
+.m-hiking-peek__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.m-hiking-peek__label {
+  color: var(--text-faint);
+  font-size: var(--m-text-sm);
+}
+
+.m-hiking-peek__value {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--m-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-hiking-peek__label--alert,
+.m-hiking-peek__value--alert {
+  color: var(--warning-bright);
+}
+
+/* 이탈·일몰 배너: 머리 아래에 띄운다 */
 .m-hiking-banners {
+  position: absolute;
+  top: calc(var(--m-map-top-inset) + 8px);
+  right: calc(var(--m-safe-right) + 12px);
+  left: calc(var(--m-safe-left) + 12px);
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -698,26 +817,32 @@ button.m-row:active {
   stroke-width: 2;
 }
 
-/* 하단 버튼: 정보 덩어리의 맨 아래 (스크롤되지 않는다). 오프라인 저장은 위 줄 전체, 나머지는 아래 줄에 같은 폭으로 */
+/* 시트의 버튼 줄: 한 줄로 두고 좁으면 옆으로 민다 (장갑 낀 손 — 높이 48pt) */
 .m-hiking-footer {
   display: flex;
   flex-shrink: 0;
-  flex-wrap: wrap;
-  gap: 10px;
-  pointer-events: auto;
+  gap: 8px;
+  margin: 0 calc(-14px - var(--m-safe-right)) 0 calc(-14px - var(--m-safe-left));
+  padding: 0 calc(14px + var(--m-safe-right)) 0 calc(14px + var(--m-safe-left));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.m-hiking-footer::-webkit-scrollbar {
+  display: none;
 }
 
 .m-hiking-footer__button {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: none;
   min-height: var(--m-touch-lg);
-  padding: 0 8px;
+  padding: 0 16px;
   border: var(--hairline-strong);
   border-radius: 24px;
-  background: rgb(28 33 39 / 95%);
+  background: var(--raised);
   color: var(--text);
-  font-size: var(--m-text);
+  font-size: var(--m-text-sm);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .m-hiking-footer__button:disabled {
@@ -726,10 +851,6 @@ button.m-row:active {
 
 .m-hiking-footer__button:active {
   opacity: 0.7;
-}
-
-.m-hiking-footer__button--wide {
-  flex-basis: 100%;
 }
 
 /* 오프라인 저장 (F32): 받는 중은 강조, 저장됨은 차분하게, 잠김은 흐리게 */

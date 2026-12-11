@@ -24,7 +24,13 @@ export const MobileFieldReportComposeSheetView = ({ pointSourceLabel }: Props) =
 
   return (
     <div className="m-overlay m-overlay--sheet">
-      <div ref={sheetRef} className="m-sheet m-report-sheet" role="dialog" aria-modal="true" aria-labelledby={TITLE_ID}>
+      <div
+        ref={sheetRef}
+        className="m-sheet m-report-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={TITLE_ID}
+      >
         <h2 className="m-sheet__title" id={TITLE_ID}>
           현장 제보
         </h2>
@@ -63,12 +69,20 @@ export const MobileFieldReportComposeSheetView = ({ pointSourceLabel }: Props) =
           aria-describedby={COUNT_ID}
           onChange={state.handleNoteChange}
         />
-        <div id={COUNT_ID} className={`m-report-sheet__count num${state.isNoteTooLong ? ' m-report-sheet__count--over' : ''}`}>
+        <div
+          id={COUNT_ID}
+          className={`m-report-sheet__count num${state.isNoteTooLong ? ' m-report-sheet__count--over' : ''}`}
+        >
           {state.noteLength} / {state.noteMaxLength}
         </div>
         {state.draftError ? <CalloutView level={ToastLevel.DANGER}>{state.draftError}</CalloutView> : null}
         <div className="m-report-sheet__actions">
-          <button type="button" className="m-sheet__close" disabled={state.isSubmitting} onClick={state.handleCancel}>
+          <button
+            type="button"
+            className="m-sheet__close"
+            disabled={state.isSubmitting}
+            onClick={state.handleCancel}
+          >
             취소
           </button>
           <button
