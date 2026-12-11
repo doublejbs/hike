@@ -1225,3 +1225,101 @@ button.m-row:active {
   gap: 2px;
   min-width: 0;
 }
+
+/* 비로그인 인기 코스 목록 (docs/MobileSpec.md 18): 로그인 안내 아래 */
+.m-course-list {
+  border-top: var(--hairline);
+}
+
+.m-course-list__title {
+  margin: 0;
+  padding: 20px var(--m-gutter) 4px;
+  color: var(--text);
+  font-size: var(--m-text-lg);
+  font-weight: 600;
+}
+
+.m-course-list__note {
+  margin: 0;
+  padding: 0 var(--m-gutter) 12px;
+  color: var(--text-muted);
+  font-size: var(--m-text-sm);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.m-course-list__progress {
+  width: 160px;
+  margin: 16px auto;
+}
+
+/* 코스 미리 보기 시트 */
+.m-course-sheet {
+  gap: 6px;
+  padding-top: 16px;
+}
+
+.m-course-sheet__mountain {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--m-text-sm);
+}
+
+.m-course-sheet__stats {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--m-text);
+  font-weight: 600;
+}
+
+.m-course-sheet__summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--m-text-sm);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.m-course-sheet__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.m-course-sheet__fly,
+.m-course-sheet__login {
+  min-height: var(--m-touch-lg);
+  font-size: var(--m-text);
+}
+
+/* 가상 등산 중 아래 줄: 재생 · 진행 막대 · 끝내기 */
+.m-flythrough-bar {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.m-flythrough-bar__play {
+  min-width: 96px;
+}
+
+.m-flythrough-bar__slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent-bright);
+}
+
+/* 가상 등산 등산객 점 (웹 Map.css와 같다) */
+.hiker-marker {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  box-shadow:
+    0 0 0 1px #0a0c0f,
+    0 0 0 6px rgb(76 144 240 / 25%);
+  pointer-events: none;
+}

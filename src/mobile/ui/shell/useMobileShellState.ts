@@ -3,9 +3,12 @@ import { App } from '@capacitor/app';
 import { dismissLoginDialog } from '@renderer/cloud/AccountService';
 import { onGuestSignIn } from '@renderer/cloud/GuestSignIn';
 import { refreshPlans } from '@renderer/service/PlanService';
+import type { FeaturedCourse } from '@shared/model/FeaturedCourse';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { hasOpenFieldReportLayer, useFieldReportStore } from '@renderer/state/FieldReportStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { createHikingDeviceAdapter } from '@mobile/HikingDeviceAdapter';
 import { HikingOverlay } from '@mobile/model/HikingOverlay';
 import { MobileBackAction } from '@mobile/model/MobileBackAction';
@@ -40,6 +43,8 @@ export const useMobileShellState = () => {
   const { activeTab, selectedPlanId, hikingOverlay } = navigation;
   // 계획 상세가 쓰는 기기 기능 (Capacitor 플러그인) — 셸마다 한 번 만든다
   const [hikingPorts] = useState(createHikingDeviceAdapter);
+  // 비로그인 인기 코스 미리 보기 (계획 목록과 따로 둔다 — 로그인하면 닫는다)
+  const [selectedCourse, setSelectedCourse] = useState<FeaturedCourse | null>(null);
   // 오프라인 팩 프로토콜·서비스 (한 번만 시작 — 지도를 만들기 전에 등록되도록 렌더 중에 시작한다)
   const [offlinePacks] = useState(startOfflinePackRuntime);
   const userId = useAccountStore((state) => state.user?.id ?? null);
@@ -83,6 +88,7 @@ export const useMobileShellState = () => {
 
     // 비로그인 → 로그인은 셸을 다시 마운트하지 않으므로 그때 계획 목록을 다시 불러온다 (F12-A)
     return onGuestSignIn(() => {
+      setSelectedCourse(null);
       lastRefreshRef.current = Date.now();
       void refreshPlans();
     });
@@ -119,6 +125,19 @@ export const useMobileShellState = () => {
     setNavigation(closePlanDetail);
   };
 
+  const handleOpenCourse = (course: FeaturedCourse) => {
+    trackEvent(AnalyticsEvent.COURSE_OPEN, { courseId: course.id });
+    setSelectedCourse(course);
+  };
+
+  const handleCloseCourse = () => {
+    setSelectedCourse(null);
+  };
+
+  const handleSignIn = () => {
+    useAccountStore.getState().openLoginDialog();
+  };
+
   const handleOpenThresholdSheet = () => {
     setNavigation((state) => openHikingOverlay(state, HikingOverlay.THRESHOLD_SHEET));
   };
@@ -142,6 +161,13 @@ export const useMobileShellState = () => {
 
     if (action === MobileBackAction.CLOSE_LOGIN_DIALOG) {
       dismissLoginDialog();
+
+      return;
+    }
+
+    // 코스 미리 보기는 목록으로 돌아간다
+    if (selectedCourse !== null) {
+      handleCloseCourse();
 
       return;
     }
@@ -179,11 +205,15 @@ export const useMobileShellState = () => {
   return {
     activeTab,
     selectedPlan,
+    selectedCourse,
     hikingOverlay,
     hikingPorts,
     handleSelectTab,
     handleOpenPlan,
     handleClosePlan,
+    handleOpenCourse,
+    handleCloseCourse,
+    handleSignIn,
     handleOpenThresholdSheet,
     handleOpenOfflinePackSheet,
     handleCloseHikingOverlay,
