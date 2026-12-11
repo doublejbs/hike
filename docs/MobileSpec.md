@@ -601,3 +601,12 @@ src/
 - 이용 지표(F34): 코스 열기 `COURSE_OPEN`, 가상 등산 시작 `FLYTHROUGH_START`(courseId).
 - 위치 추적·오프라인 저장·제보는 미리 보기에 없다(로그인한 계획 상세의 기능).
 
+
+## 19. iOS 출시 설정 (2026-12-11)
+
+- **기기**: iPhone 전용(`TARGETED_DEVICE_FAMILY = 1`), 세로 고정. 화면이 하단 시트 중심 세로 배치라 가로·iPad는 지원하지 않는다. 필요 기기 `arm64`.
+- **서명 팀**: `SUZ336H4W3`(Sign in with Apple·App Store 팀). 이 Mac의 Xcode → Settings → Accounts에 해당 Apple 계정이 있어야 서명된다.
+- **버전**: 첫 출시 1.0 (빌드 1). 업로드할 때마다 `CURRENT_PROJECT_VERSION`을 올린다.
+- **암호화 수출 규정**: HTTPS만 쓰므로 `ITSAppUsesNonExemptEncryption = false`(업로드마다 묻지 않게).
+- **개인정보 매니페스트** `ios/App/App/PrivacyInfo.xcprivacy`: 추적 없음. 수집 — 이메일·사용자 ID·현장 제보 위치(정확한 위치)·계획과 제보 내용(앱 기능), 이용 기록·설치별 식별 번호(이용 통계). 모두 계정과 연결. 사유가 필요한 API는 앱 코드에서 직접 쓰지 않는다(Capacitor·플러그인은 자체 매니페스트 포함).
+- **App Store Connect 개인정보 라벨**은 위 매니페스트와 같게 적는다: 연락처 정보(이메일), 식별자(사용자 ID·기기 ID), 위치(정확한 위치), 사용자 콘텐츠(기타), 사용 데이터(제품 상호작용). 추적 없음.
