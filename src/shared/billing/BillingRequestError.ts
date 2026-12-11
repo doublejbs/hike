@@ -7,7 +7,7 @@ const SILENT_MESSAGE = '결제를 취소했습니다.';
 
 /**
  * 결제 요청 실패. 정해진 코드(BillingErrorCode)와 한글 문구만 담는다 —
- * 서버·토스 원문, authKey·customerKey는 넣지 않는다.
+ * 서버·포트원·결제사 원문, 빌링키·customerKey는 넣지 않는다.
  */
 export class BillingRequestError extends Error {
   readonly code: BillingErrorCode;

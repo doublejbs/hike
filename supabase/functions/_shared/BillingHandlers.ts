@@ -8,11 +8,11 @@ import { SubscriptionStatus } from './SubscriptionStatus.ts';
 import { updateSubscription } from './SubscriptionUpdate.ts';
 import { UpdateDecisionKind } from './UpdateDecisionKind.ts';
 import { UpdateOutcomeKind } from './UpdateOutcomeKind.ts';
-import { verifyTossWebhookSignature } from './TossWebhookSignature.ts';
+import { verifyPortOneWebhookSignature } from './PortOneWebhookSignature.ts';
 import { isRecord } from './TypeGuard.ts';
 
-/** 웹훅에서 처리하는 이벤트 */
-const BILLING_DELETED_EVENT = 'BILLING_DELETED';
+/** 웹훅에서 처리하는 이벤트 (포트원 V2 웹훅 type) */
+const BILLING_KEY_DELETED_EVENT = 'BillingKey.Deleted';
 const MAX_BILLING_KEY_LENGTH = 200;
 
 const NOT_SUBSCRIBED = respondError(BillingErrorCode.NOT_SUBSCRIBED);
@@ -30,7 +30,7 @@ export const prepareBilling = async (deps: BillingDeps, userId: string, body: un
     return respondError(request.code);
   }
 
-  if (!deps.isTossConfigured) {
+  if (!deps.isProviderConfigured) {
     return respondError(BillingErrorCode.NOT_CONFIGURED);
   }
 
@@ -125,15 +125,16 @@ export const resumeBilling = async (deps: BillingDeps, userId: string): Promise<
 export interface WebhookInput {
   /** 요청 본문 원문 (서명 검증에 그대로 쓴다) */
   payload: string;
-  signatureHeader: string | null;
-  transmissionTime: string | null;
-  /** TOSS_WEBHOOK_SECURITY_KEY */
-  securityKey: string;
+  webhookId: string | null;
+  webhookTimestamp: string | null;
+  webhookSignature: string | null;
+  /** PORTONE_WEBHOOK_SECRET */
+  secret: string;
 }
 
-/** 서명 검증이 끝난 본문에서 BILLING_DELETED의 빌링키를 꺼낸다. 다른 이벤트·형식이면 null */
+/** 서명 검증이 끝난 본문에서 BillingKey.Deleted의 빌링키를 꺼낸다. 다른 이벤트·형식이면 null */
 const readDeletedBillingKey = (event: unknown): string | null => {
-  if (!isRecord(event) || event.eventType !== BILLING_DELETED_EVENT || !isRecord(event.data)) {
+  if (!isRecord(event) || event.type !== BILLING_KEY_DELETED_EVENT || !isRecord(event.data)) {
     return null;
   }
 
@@ -145,17 +146,20 @@ const readDeletedBillingKey = (event: unknown): string | null => {
 };
 
 /**
- * billing-webhook: 서명(원문 본문 + 전송 시각, 5분 안)을 검증한 뒤에만 JSON을 해석한다.
- * BILLING_DELETED만 처리: 그 빌링키의 구독이 ACTIVE·PAST_DUE면 기간이 남았을 때 CANCELED, 아니면 EXPIRED로 바꾸고
- * (다음 청구 없음) 저장된 빌링키를 지운다. 모르는 이벤트·모르는 빌링키는 200으로 무시한다.
- * 그 계정에 결과 확인 전 결제가 있거나 갱신 처리 중·쓰기 충돌이면 500 — 토스가 다시 보낸다.
+ * billing-webhook: Standard Webhooks 서명(webhook-id·webhook-timestamp·원문 본문, 5분 안)을 검증한 뒤에만 JSON을 해석한다.
+ * 검증 실패·시크릿 형식 오류는 401. 본문이 JSON이 아니거나 type이 없으면 200으로 무시한다.
+ * BillingKey.Deleted만 처리: 그 빌링키의 구독이 ACTIVE·PAST_DUE면 기간이 남았을 때 CANCELED, 아니면 EXPIRED로 바꾸고
+ * (다음 청구 없음) 저장된 빌링키를 지운다. 다른 이벤트(Transaction.* 등)·모르는 빌링키는 200으로 무시한다
+ * (우리가 직접 지운 빌링키의 웹훅도 저장값이 이미 없으므로 무시된다).
+ * 그 계정에 결과 확인 전 결제가 있거나 갱신 처리 중·쓰기 충돌이면 500 — 포트원이 다시 보낸다.
  */
-export const handleTossWebhook = async (deps: BillingDeps, input: WebhookInput): Promise<HandlerResult> => {
-  const isVerified = await verifyTossWebhookSignature({
+export const handlePaymentWebhook = async (deps: BillingDeps, input: WebhookInput): Promise<HandlerResult> => {
+  const isVerified = await verifyPortOneWebhookSignature({
     payload: input.payload,
-    signatureHeader: input.signatureHeader,
-    transmissionTime: input.transmissionTime,
-    securityKey: input.securityKey,
+    webhookId: input.webhookId,
+    webhookTimestamp: input.webhookTimestamp,
+    webhookSignature: input.webhookSignature,
+    secret: input.secret,
     nowMs: deps.now(),
   });
 
@@ -170,7 +174,8 @@ export const handleTossWebhook = async (deps: BillingDeps, input: WebhookInput):
   try {
     event = JSON.parse(input.payload);
   } catch {
-    return respondError(BillingErrorCode.INVALID_REQUEST);
+    // 서명은 맞지만 해석할 수 없는 본문 — 재전송해도 같으므로 받아 두고 무시한다
+    return respondOk();
   }
 
   const billingKey = readDeletedBillingKey(event);

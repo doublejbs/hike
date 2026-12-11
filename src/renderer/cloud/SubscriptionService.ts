@@ -307,7 +307,12 @@ export const openSubscriptionLink = async (url: string | null, platform: LinkPla
 };
 
 /** 웹: billing-prepare로 customerKey를 받아 결제창을 연다 (성공·실패 시 페이지가 이동한다) */
-const requestInAppBillingAuth = async (session: CloudSession, platform: BillingPlatform, interval: PlanInterval) => {
+const requestInAppBillingAuth = async (
+  session: CloudSession,
+  platform: BillingPlatform,
+  interval: PlanInterval,
+  customerPhone: string | null,
+) => {
   const billing = beginBillingAction(session, SubscriptionAction.SUBSCRIBE);
 
   if (!billing) {
@@ -328,6 +333,7 @@ const requestInAppBillingAuth = async (session: CloudSession, platform: BillingP
       interval,
       customerEmail: user?.email ?? null,
       customerName: user?.displayName ?? null,
+      customerPhone,
     });
   } catch (error) {
     showActionError(session, error);
@@ -346,8 +352,13 @@ const isSubscriptionBlocked = (): boolean => {
 /**
  * "구독하기". 웹은 결제창을 연다. 데스크탑(외부 사이트 방식)은 결제 함수를 부르지 않고 웹 구독 화면을 브라우저로 연다.
  * 결제를 시작할 수 없는 설정(클라이언트 키 없음 등)이면 NOT_CONFIGURED, 이미 구독 중인 행이면 ALREADY_SUBSCRIBED 안내만 한다.
+ * customerPhone: 결제창에 넘길 휴대폰 번호(숫자만). 저장하지 않는다.
  */
-export const startSubscription = async (interval: PlanInterval, platform: BillingPlatform): Promise<void> => {
+export const startSubscription = async (
+  interval: PlanInterval,
+  platform: BillingPlatform,
+  customerPhone: string | null = null,
+): Promise<void> => {
   const session = getActiveCloudSession();
 
   if (!session || getStore().pendingAction !== null) {
@@ -374,7 +385,7 @@ export const startSubscription = async (interval: PlanInterval, platform: Billin
     return;
   }
 
-  await requestInAppBillingAuth(session, platform, interval);
+  await requestInAppBillingAuth(session, platform, interval, customerPhone);
 };
 
 /** 해지·재개 공통: 성공하면 안내하고 상태를 다시 읽는다 */
@@ -443,7 +454,7 @@ const confirmBilling = async (
   if (billing) {
     try {
       await billing.confirm({
-        authKey: callback.authKey,
+        billingKey: callback.billingKey,
         customerKey: callback.customerKey,
         interval: callback.interval,
       });
@@ -484,7 +495,7 @@ const processBillingCallback = async (session: CloudSession, callback: PendingBi
 /**
  * 로그인 세션을 연 직후(AccountController): 결제창에서 돌아온 결과가 있으면 확정(또는 실패 안내) 후 상태를 읽고,
  * 없으면 상태만 읽는다. `?subscribe=1`로 들어왔으면 구독 화면을 연다.
- * 결제 결과는 한 번만 꺼내므로 같은 authKey로 billing-confirm을 두 번 보내지 않는다.
+ * 결제 결과는 한 번만 꺼내므로 같은 빌링키로 billing-confirm을 두 번 보내지 않는다.
  */
 export const startSubscriptionSession = async (): Promise<void> => {
   const session = getActiveCloudSession();

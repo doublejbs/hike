@@ -21,7 +21,7 @@ import {
   resolveSubscriptionControls,
 } from '@renderer/ui/billing/SubscriptionDialogRule';
 import { createFakeGateway, flushPromises } from './CloudFakes';
-import { AUTH_KEY, CUSTOMER_KEY, createFakeBillingGateway } from './SubscriptionFakes';
+import { BILLING_KEY, CUSTOMER_KEY, createFakeBillingGateway } from './SubscriptionFakes';
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));
 
@@ -127,7 +127,7 @@ describe('결제 복귀 — 확정은 복귀 시점의 로그인 사용자에게
   const captureSuccess = () => {
     captureBillingReturn({
       getCurrentUrl: () =>
-        `https://ridgeline.example/?billing=success&interval=MONTH&authKey=${AUTH_KEY}&customerKey=${CUSTOMER_KEY}`,
+        `https://ridgeline.example/?billing=return&interval=MONTH&billingKey=${BILLING_KEY}&customerKey=${CUSTOMER_KEY}`,
       replaceUrl: vi.fn(),
       intentStorage: null,
     });

@@ -5,7 +5,7 @@ import { BillingErrorCode } from '../supabase/functions/_shared/BillingErrorCode
 import type { BillingDeps, BillingLogFields } from '../supabase/functions/_shared/BillingDeps.ts';
 import {
   cancelBilling,
-  handleTossWebhook,
+  handlePaymentWebhook,
   prepareBilling,
   resumeBilling,
 } from '../supabase/functions/_shared/BillingHandlers.ts';
@@ -25,7 +25,12 @@ import {
   RENEWAL_LEASE_MS,
   RENEWAL_TIME_BUDGET_MS,
 } from '../supabase/functions/_shared/RenewalContext.ts';
-import { PAST_DUE_GRACE_MS, RETRY_DELAY_MS, createInitialState } from '../supabase/functions/_shared/RenewalDecision.ts';
+import {
+  PAST_DUE_GRACE_MS,
+  PROVIDER_CONFIG_RETRY_DELAY_MS,
+  RETRY_DELAY_MS,
+  createInitialState,
+} from '../supabase/functions/_shared/RenewalDecision.ts';
 import type { RenewalState } from '../supabase/functions/_shared/RenewalDecision.ts';
 import { ReviewReason } from '../supabase/functions/_shared/ReviewReason.ts';
 import { SubscriptionStatus } from '../supabase/functions/_shared/SubscriptionStatus.ts';
@@ -35,75 +40,81 @@ import type {
   ChargeBillingResult,
   DeleteBillingKeyResult,
   FindPaymentResult,
-  IssueBillingKeyRequest,
-  IssueBillingKeyResult,
-  TossApiClient,
-  TossPayment,
-} from '../supabase/functions/_shared/TossApiClient.ts';
+  PaymentProviderClient,
+  ProviderPayment,
+  VerifyBillingKeyRequest,
+  VerifyBillingKeyResult,
+} from '../supabase/functions/_shared/PortOneApiClient.ts';
+import { ProviderPaymentStatus } from '../supabase/functions/_shared/ProviderPaymentStatus.ts';
 import { createMemoryStore } from './BillingMemoryStore.ts';
 
 const USER_ID = '7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f10';
 const OTHER_USER_ID = '11111111-2222-4333-8444-555555555555';
 const CUSTOMER_KEY = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const NEW_CUSTOMER_KEY = 'ffffffff-0000-4111-8222-333333333333';
-const AUTH_KEY = 'fake-auth-key';
-const OTHER_AUTH_KEY = 'fake-auth-key-second-tab';
 const BILLING_KEY = 'fake_billing_key_new';
+const OTHER_TAB_BILLING_KEY = 'fake_billing_key_second_tab';
 const OLD_BILLING_KEY = 'fake_billing_key_old';
 const NOW_MS = Date.parse('2026-12-03T01:00:00Z');
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const WEBHOOK_KEY = 'fake-webhook-security-key';
+const WEBHOOK_SECRET_BYTES = Buffer.from('fake-portone-webhook-secret');
+const WEBHOOK_SECRET = `whsec_${WEBHOOK_SECRET_BYTES.toString('base64')}`;
 const TODAY_PREFIX = buildOrderIdPrefix(USER_ID, new Date(NOW_MS));
 const DB_ERROR_CODE = '08006';
 
-interface TossScript {
-  issue: (request: IssueBillingKeyRequest) => IssueBillingKeyResult | Promise<IssueBillingKeyResult>;
+interface PaymentScript {
+  verify: (request: VerifyBillingKeyRequest) => VerifyBillingKeyResult | Promise<VerifyBillingKeyResult>;
   charge: (request: ChargeBillingRequest) => ChargeBillingResult | Promise<ChargeBillingResult>;
   find: (orderId: string) => FindPaymentResult;
   remove: (billingKey: string) => DeleteBillingKeyResult;
 }
 
-const donePayment = (amount: number, overrides: Partial<TossPayment> = {}): TossPayment => ({
+const donePayment = (amount: number, overrides: Partial<ProviderPayment> = {}): ProviderPayment => ({
   paymentKey: 'fake_payment_key',
-  status: 'DONE',
+  status: ProviderPaymentStatus.PAID,
   approvedAt: null,
   totalAmount: amount,
   receiptUrl: 'https://example.test/receipt',
-  cardIssuerCode: '61',
+  cardIssuerCode: 'SHINHAN_CARD',
   cardNumberMasked: '43301234****123*',
+  isChannelAllowed: true,
   ...overrides,
 });
 
-/** chargeBilling의 금액 불일치 승인 결과 (승인된 결제를 함께 돌려준다) */
-const amountMismatch = (amount: number): ChargeBillingResult => ({
+/** chargeBilling의 운영자 확인 승인 결과 (승인된 결제와 사유를 함께 돌려준다) */
+const needsReview = (amount: number, reason: ReviewReason): ChargeBillingResult => ({
   ok: false,
-  code: 'AMOUNT_MISMATCH',
+  code: reason,
   httpStatus: null,
   approvedPayment: donePayment(amount, { paymentKey: 'fake_mismatch_payment_key' }),
+  reviewReason: reason,
 });
 
-const createFakeToss = () => {
+/** chargeBilling의 금액 불일치 승인 결과 */
+const amountMismatch = (amount: number): ChargeBillingResult => needsReview(amount, ReviewReason.AMOUNT_MISMATCH);
+
+const createFakePayments = () => {
   const calls = {
-    issue: [] as IssueBillingKeyRequest[],
+    verify: [] as VerifyBillingKeyRequest[],
     charge: [] as ChargeBillingRequest[],
     find: [] as string[],
     remove: [] as string[],
   };
-  const script: TossScript = {
-    issue: () => ({
+  const script: PaymentScript = {
+    verify: (request) => ({
       ok: true,
-      billing: { billingKey: BILLING_KEY, cardIssuerCode: '61', cardNumberMasked: '43301234****123*' },
+      billing: { billingKey: request.billingKey, cardIssuerCode: 'SHINHAN_CARD', cardNumberMasked: '43301234****123*' },
     }),
     charge: (request) => ({ ok: true, payment: donePayment(request.amount) }),
     find: () => ({ ok: true, payment: null }),
     remove: () => ({ ok: true }),
   };
-  const toss: TossApiClient = {
-    issueBillingKey: async (request) => {
-      calls.issue.push(request);
+  const payments: PaymentProviderClient = {
+    verifyBillingKey: async (request) => {
+      calls.verify.push(request);
 
-      return script.issue(request);
+      return script.verify(request);
     },
     chargeBilling: async (request) => {
       calls.charge.push(request);
@@ -122,19 +133,19 @@ const createFakeToss = () => {
     },
   };
 
-  return { toss, calls, script };
+  return { payments, calls, script };
 };
 
 let now = NOW_MS;
 let memory = createMemoryStore(() => now);
-let fake = createFakeToss();
+let fake = createFakePayments();
 let logs: ({ event: string } & BillingLogFields)[] = [];
 let deps: BillingDeps;
 
 const buildDeps = (overrides: Partial<BillingDeps> = {}): BillingDeps => ({
   store: memory.store,
-  toss: fake.toss,
-  isTossConfigured: true,
+  payments: fake.payments,
+  isProviderConfigured: true,
   now: () => now,
   createUuid: () => NEW_CUSTOMER_KEY,
   log: (event, fields = {}) => {
@@ -159,7 +170,7 @@ const seedSubscription = (state: RenewalState, userId: string = USER_ID): void =
   memory.subscriptions.set(userId, {
     userId,
     state,
-    cardIssuerCode: '61',
+    cardIssuerCode: 'SHINHAN_CARD',
     cardNumberMasked: '43301234****123*',
     version: 1,
     lease: null,
@@ -184,8 +195,8 @@ const seedSettledOrders = (prefix: string, count: number, kind: PaymentKind): vo
   }
 };
 
-const confirmBody = (interval: PlanInterval = PlanInterval.MONTH, authKey: string = AUTH_KEY) => ({
-  authKey,
+const confirmBody = (interval: PlanInterval = PlanInterval.MONTH, billingKey: string = BILLING_KEY) => ({
+  billingKey,
   customerKey: CUSTOMER_KEY,
   interval,
 });
@@ -195,7 +206,7 @@ const subscriptionOf = (userId: string = USER_ID) => memory.subscriptions.get(us
 beforeEach(() => {
   now = NOW_MS;
   memory = createMemoryStore(() => now);
-  fake = createFakeToss();
+  fake = createFakePayments();
   logs = [];
   deps = buildDeps();
 });
@@ -249,8 +260,8 @@ describe('billing-prepare', () => {
     }
   });
 
-  it('토스 시크릿 키가 없으면 503 NOT_CONFIGURED', async () => {
-    expect(await prepareBilling(buildDeps({ isTossConfigured: false }), USER_ID, { interval: 'MONTH' })).toEqual({
+  it('포트원 API Secret·Store ID가 없으면 503 NOT_CONFIGURED', async () => {
+    expect(await prepareBilling(buildDeps({ isProviderConfigured: false }), USER_ID, { interval: 'MONTH' })).toEqual({
       status: 503,
       body: { code: BillingErrorCode.NOT_CONFIGURED },
     });
@@ -258,18 +269,15 @@ describe('billing-prepare', () => {
 });
 
 describe('billing-confirm', () => {
-  it('빌링키 발급 → 첫 결제(서버 금액) → 구독 ACTIVE·첫 주기, 결제 DONE', async () => {
+  it('빌링키 검증 → 첫 결제(서버 금액) → 구독 ACTIVE·첫 주기, 결제 DONE', async () => {
     seedCustomer();
 
     const result = await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR));
     const orderId = `${TODAY_PREFIX}0`;
 
     expect(result).toEqual({ status: 200, body: { ok: true } });
-    expect(orderId).toBe('rl_7d1f6c1e0d1f4a359a516a3a3c2b9f10_20261203_0');
-    // 멱등키는 주문번호 기반의 결정적 값이다
-    expect(fake.calls.issue).toEqual([
-      { authKey: AUTH_KEY, customerKey: CUSTOMER_KEY, idempotencyKey: `issue-${orderId}` },
-    ]);
+    expect(orderId).toMatch(/^rl[0-9a-z]{25}202612030$/);
+    expect(fake.calls.verify).toEqual([{ billingKey: BILLING_KEY, customerKey: CUSTOMER_KEY }]);
     expect(fake.calls.charge).toEqual([
       {
         billingKey: BILLING_KEY,
@@ -277,7 +285,6 @@ describe('billing-confirm', () => {
         amount: YEARLY_PRICE,
         orderId,
         orderName: 'Trail Studio Plus 연 구독',
-        idempotencyKey: `charge-${orderId}`,
       },
     ]);
 
@@ -303,14 +310,14 @@ describe('billing-confirm', () => {
     expect(subscriptionOf()?.state.anchorAt).toBe(Date.parse('2026-12-03T01:00:05Z'));
   });
 
-  it('기간이 남은 CANCELED는 토스를 부르지 않고 ALREADY_SUBSCRIBED', async () => {
+  it('기간이 남은 CANCELED는 포트원을 부르지 않고 ALREADY_SUBSCRIBED', async () => {
     seedCustomer(OLD_BILLING_KEY);
     seedSubscription({ ...createInitialState(NOW_MS - DAY_MS, PlanInterval.MONTH), status: SubscriptionStatus.CANCELED });
 
     expect((await confirmBilling(deps, USER_ID, confirmBody())).body).toEqual({
       code: BillingErrorCode.ALREADY_SUBSCRIBED,
     });
-    expect(fake.calls.issue).toHaveLength(0);
+    expect(fake.calls.verify).toHaveLength(0);
     expect(memory.payments).toHaveLength(0);
   });
 
@@ -325,16 +332,16 @@ describe('billing-confirm', () => {
       status: 409,
       body: { code: BillingErrorCode.ALREADY_SUBSCRIBED },
     });
-    expect(fake.calls.issue).toHaveLength(0);
+    expect(fake.calls.verify).toHaveLength(0);
   });
 
-  it('customerKey가 이 계정 것이 아니면 토스 호출 전에 403 CUSTOMER_KEY_MISMATCH', async () => {
+  it('customerKey가 이 계정 것이 아니면 포트원 호출 전에 403 CUSTOMER_KEY_MISMATCH', async () => {
     seedCustomer();
 
     const result = await confirmBilling(deps, USER_ID, { ...confirmBody(), customerKey: NEW_CUSTOMER_KEY });
 
     expect(result).toEqual({ status: 403, body: { code: BillingErrorCode.CUSTOMER_KEY_MISMATCH } });
-    expect(fake.calls.issue).toHaveLength(0);
+    expect(fake.calls.verify).toHaveLength(0);
     expect(memory.payments).toHaveLength(0);
   });
 
@@ -344,11 +351,14 @@ describe('billing-confirm', () => {
 
   it('잘못된 본문은 400', async () => {
     seedCustomer();
-    expect((await confirmBilling(deps, USER_ID, { ...confirmBody(), authKey: '' })).status).toBe(400);
-    expect((await confirmBilling(deps, USER_ID, { authKey: AUTH_KEY, customerKey: CUSTOMER_KEY })).status).toBe(400);
+    expect((await confirmBilling(deps, USER_ID, { ...confirmBody(), billingKey: '' })).status).toBe(400);
+    expect((await confirmBilling(deps, USER_ID, { ...confirmBody(), billingKey: 'x'.repeat(201) })).status).toBe(400);
+    expect((await confirmBilling(deps, USER_ID, { billingKey: BILLING_KEY, customerKey: CUSTOMER_KEY })).status).toBe(400);
+    // 이전 형식(authKey)은 받지 않는다
+    expect((await confirmBilling(deps, USER_ID, { authKey: 'x', customerKey: CUSTOMER_KEY, interval: 'MONTH' })).status).toBe(400);
   });
 
-  it('서로 다른 authKey로 동시에 확정해도 한 번만 결제한다 (진행 중 결제는 UNKNOWN)', async () => {
+  it('서로 다른 빌링키로 동시에 확정해도 한 번만 결제한다 (진행 중 결제는 UNKNOWN)', async () => {
     seedCustomer();
 
     let releaseCharge: () => void = () => undefined;
@@ -362,8 +372,8 @@ describe('billing-confirm', () => {
       return { ok: true, payment: donePayment(request.amount) };
     };
 
-    const first = confirmBilling(deps, USER_ID, confirmBody(PlanInterval.MONTH, AUTH_KEY));
-    const secondResult = await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR, OTHER_AUTH_KEY));
+    const first = confirmBilling(deps, USER_ID, confirmBody(PlanInterval.MONTH, BILLING_KEY));
+    const secondResult = await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR, OTHER_TAB_BILLING_KEY));
 
     releaseCharge();
 
@@ -371,16 +381,16 @@ describe('billing-confirm', () => {
 
     expect(firstResult.status).toBe(200);
     expect(secondResult).toEqual({ status: 500, body: { code: BillingErrorCode.UNKNOWN } });
-    expect(fake.calls.issue.map((request) => request.authKey)).toEqual([AUTH_KEY]);
+    expect(fake.calls.verify.map((request) => request.billingKey)).toEqual([BILLING_KEY]);
     expect(fake.calls.charge).toHaveLength(1);
     expect(memory.payments).toHaveLength(1);
   });
 
-  it('첫 확정이 끝난 직후 다른 authKey로 확정하면 ALREADY_SUBSCRIBED (청구 없음)', async () => {
+  it('첫 확정이 끝난 직후 다른 빌링키로 확정하면 ALREADY_SUBSCRIBED (청구 없음)', async () => {
     seedCustomer();
 
-    expect((await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.MONTH, AUTH_KEY))).status).toBe(200);
-    expect(await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR, OTHER_AUTH_KEY))).toEqual({
+    expect((await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.MONTH, BILLING_KEY))).status).toBe(200);
+    expect(await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR, OTHER_TAB_BILLING_KEY))).toEqual({
       status: 409,
       body: { code: BillingErrorCode.ALREADY_SUBSCRIBED },
     });
@@ -394,7 +404,7 @@ describe('billing-confirm', () => {
     const racingDeps = buildDepsWithStore({
       settlePayment: async (orderId, settlement) => {
         // 두 번째 탭: 빠른 거부를 건너뛴 채 바로 선점 RPC까지 가는 경우와 같다 (구독은 이미 ACTIVE)
-        secondResult = await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR, OTHER_AUTH_KEY));
+        secondResult = await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.YEAR, OTHER_TAB_BILLING_KEY));
 
         return memory.store.settlePayment(orderId, settlement);
       },
@@ -414,12 +424,12 @@ describe('billing-confirm', () => {
     expect((await confirmBilling(lateDeps, USER_ID, confirmBody())).body).toEqual({
       code: BillingErrorCode.ALREADY_SUBSCRIBED,
     });
-    expect(fake.calls.issue).toHaveLength(0);
+    expect(fake.calls.verify).toHaveLength(0);
   });
 
   it('결제 실패가 확정되면 FAILED, 방금 발급한 빌링키를 지우고 구독을 만들지 않는다', async () => {
     seedCustomer();
-    fake.script.charge = () => ({ ok: false, code: 'REJECT_CARD_COMPANY', httpStatus: 403 });
+    fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
 
     const result = await confirmBilling(deps, USER_ID, confirmBody());
 
@@ -428,21 +438,21 @@ describe('billing-confirm', () => {
     expect(memory.customers.get(USER_ID)?.billingKey).toBeNull();
     expect(memory.subscriptions.has(USER_ID)).toBe(false);
     expect(memory.payments[0]?.status).toBe(PaymentStatus.FAILED);
-    expect(memory.payments[0]?.settlement?.failureCode).toBe('REJECT_CARD_COMPANY');
-    expect(logs).toContainEqual({ event: 'confirm_charge_failed', code: 'REJECT_CARD_COMPANY' });
+    expect(memory.payments[0]?.settlement?.failureCode).toBe('PG_REJECTED');
+    expect(logs).toContainEqual({ event: 'confirm_charge_failed', code: 'PG_REJECTED' });
   });
 
   it('실패 뒤 같은 날 다시 시도하면 다음 시도 번호로 주문한다', async () => {
     seedCustomer();
-    fake.script.charge = () => ({ ok: false, code: 'REJECT_CARD_COMPANY', httpStatus: 403 });
+    fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
     await confirmBilling(deps, USER_ID, confirmBody());
     fake.script.charge = (request) => ({ ok: true, payment: donePayment(request.amount) });
 
     expect((await confirmBilling(deps, USER_ID, confirmBody())).status).toBe(200);
-    expect(fake.calls.charge.map((request) => request.orderId.slice(-2))).toEqual(['_0', '_1']);
+    expect(fake.calls.charge.map((request) => request.orderId.slice(-2))).toEqual(['30', '31']);
   });
 
-  it('같은 날 시도 번호 0–9를 다 쓰면 토스 호출 없이 PAYMENT_FAILED', async () => {
+  it('같은 날 시도 번호 0–9를 다 쓰면 포트원 호출 없이 PAYMENT_FAILED', async () => {
     seedCustomer();
     seedSettledOrders(TODAY_PREFIX, 10, PaymentKind.FIRST);
 
@@ -450,21 +460,21 @@ describe('billing-confirm', () => {
       status: 402,
       body: { code: BillingErrorCode.PAYMENT_FAILED },
     });
-    expect(fake.calls.issue).toHaveLength(0);
+    expect(fake.calls.verify).toHaveLength(0);
     expect(logs).toContainEqual({ event: 'confirm_claim_rejected', code: PaymentClaimResult.ATTEMPTS_EXHAUSTED });
   });
 
   it('결제 실패 시 남아 있던 이전 빌링키는 되돌린다', async () => {
     seedCustomer(OLD_BILLING_KEY);
     seedSubscription({ ...createInitialState(NOW_MS - 40 * DAY_MS, PlanInterval.MONTH), status: SubscriptionStatus.CANCELED });
-    fake.script.charge = () => ({ ok: false, code: 'REJECT_CARD_COMPANY', httpStatus: 403 });
+    fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
 
     await confirmBilling(deps, USER_ID, confirmBody());
 
     expect(memory.customers.get(USER_ID)?.billingKey).toBe(OLD_BILLING_KEY);
   });
 
-  it('성공하면 끝난 이전 구독의 빌링키를 토스에서 지우고 기존 행을 기대 버전으로 덮어쓴다', async () => {
+  it('성공하면 끝난 이전 구독의 빌링키를 포트원에서 지우고 기존 행을 기대 버전으로 덮어쓴다', async () => {
     seedCustomer(OLD_BILLING_KEY);
     seedSubscription({ ...createInitialState(NOW_MS - 40 * DAY_MS, PlanInterval.MONTH), status: SubscriptionStatus.CANCELED });
 
@@ -490,13 +500,43 @@ describe('billing-confirm', () => {
     expect(fake.calls.charge).toHaveLength(1);
   });
 
-  it('빌링키 발급 실패는 청구 없이 FAILED로 닫는다', async () => {
-    seedCustomer();
-    fake.script.issue = () => ({ ok: false, code: 'INVALID_AUTH_KEY', httpStatus: 400 });
+  it('빌링키 검증 실패(남의·없는·삭제된 빌링키)는 청구 없이 FAILED, 빌링키를 지우지 않고 CUSTOMER_KEY_MISMATCH', async () => {
+    seedCustomer(OLD_BILLING_KEY);
+    fake.script.verify = () => ({ ok: false, code: 'BILLING_KEY_MISMATCH', httpStatus: null });
 
-    expect((await confirmBilling(deps, USER_ID, confirmBody())).body).toEqual({ code: BillingErrorCode.PAYMENT_FAILED });
+    expect(await confirmBilling(deps, USER_ID, confirmBody())).toEqual({
+      status: 403,
+      body: { code: BillingErrorCode.CUSTOMER_KEY_MISMATCH },
+    });
     expect(fake.calls.charge).toHaveLength(0);
+    expect(fake.calls.remove).toHaveLength(0);
+    expect(memory.customers.get(USER_ID)?.billingKey).toBe(OLD_BILLING_KEY);
+    expect(memory.payments[0]).toMatchObject({
+      status: PaymentStatus.FAILED,
+      settlement: { failureCode: 'BILLING_KEY_MISMATCH' },
+    });
+  });
+
+  it('빌링키 조회를 못 하면(결과 불명) 청구 없이 FAILED로 닫고 UNKNOWN', async () => {
+    seedCustomer();
+    fake.script.verify = () => ({ ok: false, code: 'NETWORK', httpStatus: null });
+
+    expect((await confirmBilling(deps, USER_ID, confirmBody())).body).toEqual({ code: BillingErrorCode.UNKNOWN });
+    expect(fake.calls.charge).toHaveLength(0);
+    expect(fake.calls.remove).toHaveLength(0);
     expect(memory.payments[0]?.status).toBe(PaymentStatus.FAILED);
+  });
+
+  it('결제창이 이전과 같은 빌링키를 돌려줘 결제가 실패하면 그 빌링키는 지우지 않는다', async () => {
+    seedCustomer(OLD_BILLING_KEY);
+    seedSubscription({ ...createInitialState(NOW_MS - 40 * DAY_MS, PlanInterval.MONTH), status: SubscriptionStatus.CANCELED });
+    fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
+
+    expect((await confirmBilling(deps, USER_ID, confirmBody(PlanInterval.MONTH, OLD_BILLING_KEY))).body).toEqual({
+      code: BillingErrorCode.CARD_REJECTED,
+    });
+    expect(fake.calls.remove).toHaveLength(0);
+    expect(memory.customers.get(USER_ID)?.billingKey).toBe(OLD_BILLING_KEY);
   });
 
   it('금액이 다른 승인은 NEEDS_REVIEW(paymentKey 기록)로 두고 새 빌링키를 지운다', async () => {
@@ -521,7 +561,45 @@ describe('billing-confirm', () => {
     expect(logs).toContainEqual({ event: NEEDS_REVIEW_EVENT, code: ReviewReason.AMOUNT_MISMATCH, paymentId: payment?.id });
   });
 
-  it('발급 직후 DB 예외(청구 전)면 새 빌링키를 토스에서 지우고 결제를 FAILED로 닫는다', async () => {
+  it.each(['UNAUTHORIZED', 'FORBIDDEN', 'CHANNEL_NOT_FOUND'])(
+    '청구가 운영자 설정 오류(%s)면 503 NOT_CONFIGURED로 알린다',
+    async (code) => {
+      seedCustomer();
+      fake.script.charge = () => ({ ok: false, code, httpStatus: 401 });
+
+      expect(await confirmBilling(deps, USER_ID, confirmBody())).toEqual({
+        status: 503,
+        body: { code: BillingErrorCode.NOT_CONFIGURED },
+      });
+      expect(memory.payments[0]?.status).toBe(PaymentStatus.FAILED);
+      expect(memory.subscriptions.has(USER_ID)).toBe(false);
+    },
+  );
+
+  it('빌링키 조회가 운영자 설정 오류면 503 NOT_CONFIGURED (청구하지 않는다)', async () => {
+    seedCustomer();
+    fake.script.verify = () => ({ ok: false, code: 'UNAUTHORIZED', httpStatus: 401 });
+
+    expect((await confirmBilling(deps, USER_ID, confirmBody())).body).toEqual({ code: BillingErrorCode.NOT_CONFIGURED });
+    expect(fake.calls.charge).toHaveLength(0);
+  });
+
+  it.each([ReviewReason.TEST_CHANNEL, ReviewReason.PAYMENT_BILLING_KEY_MISMATCH])(
+    '%s 승인은 구독을 만들지 않고 그 사유로 NEEDS_REVIEW, 새 빌링키를 지운다',
+    async (reason) => {
+      seedCustomer();
+      fake.script.charge = (request) => needsReview(request.amount, reason);
+
+      expect((await confirmBilling(deps, USER_ID, confirmBody())).body).toEqual({ code: BillingErrorCode.PAYMENT_FAILED });
+      expect(memory.payments[0]?.status).toBe(PaymentStatus.NEEDS_REVIEW);
+      expect(memory.payments[0]?.settlement?.failureCode).toBe(reason);
+      expect(memory.subscriptions.has(USER_ID)).toBe(false);
+      expect(fake.calls.remove).toEqual([BILLING_KEY]);
+      expect(fake.calls.charge).toHaveLength(1);
+    },
+  );
+
+  it('검증 직후 DB 예외(청구 전)면 새 빌링키를 포트원에서 지우고 결제를 FAILED로 닫는다', async () => {
     seedCustomer();
 
     const failingDeps = buildDepsWithStore({ setBillingKey: throwDbError });
@@ -561,10 +639,10 @@ describe('billing-confirm', () => {
     expect(memory.payments[0]?.status).toBe(PaymentStatus.PENDING);
   });
 
-  it('실패 확정 뒤 DB 예외면 새 빌링키를 토스에서 지우고 저장값도 이전 키로 되돌린다', async () => {
+  it('실패 확정 뒤 DB 예외면 새 빌링키를 포트원에서 지우고 저장값도 이전 키로 되돌린다', async () => {
     seedCustomer(OLD_BILLING_KEY);
     seedSubscription({ ...createInitialState(NOW_MS - 40 * DAY_MS, PlanInterval.MONTH), status: SubscriptionStatus.CANCELED });
-    fake.script.charge = () => ({ ok: false, code: 'REJECT_CARD_COMPANY', httpStatus: 403 });
+    fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
 
     const failingDeps = buildDepsWithStore({ settlePayment: throwDbError });
 
@@ -606,7 +684,7 @@ describe('billing-confirm', () => {
 
     const text = JSON.stringify(logs);
 
-    for (const secret of [AUTH_KEY, BILLING_KEY, CUSTOMER_KEY, USER_ID, TODAY_PREFIX, 'fake_mismatch_payment_key']) {
+    for (const secret of [BILLING_KEY, CUSTOMER_KEY, USER_ID, TODAY_PREFIX, 'fake_mismatch_payment_key']) {
       expect(text).not.toContain(secret);
     }
 
@@ -771,8 +849,9 @@ describe('billing-renew', () => {
 
     const result = await runRenewal(deps);
     // 주문번호의 날짜 = 새 주기 시작(KST 12/3)
-    const orderId = 'rl_7d1f6c1e0d1f4a359a516a3a3c2b9f10_20261203_0';
+    const orderId = `${buildOrderIdPrefix(USER_ID, new Date(NOW_MS))}0`;
 
+    expect(orderId.endsWith('202612030')).toBe(true);
     expect(result.status).toBe(200);
     expect(result.body).toMatchObject({ claimed: 1, charged: 1, failed: 0, needsReview: 0 });
     expect(fake.calls.charge).toEqual([
@@ -782,7 +861,6 @@ describe('billing-renew', () => {
         amount: MONTHLY_PRICE,
         orderId,
         orderName: 'Trail Studio Plus 월 구독',
-        idempotencyKey: `charge-${orderId}`,
       },
     ]);
 
@@ -827,7 +905,7 @@ describe('billing-renew', () => {
   it('실패하면 PAST_DUE·24시간 뒤 재시도, 4번째 실패에 EXPIRED·빌링키 삭제', async () => {
     seedCustomer(BILLING_KEY);
     seedSubscription(dueMonthly());
-    fake.script.charge = () => ({ ok: false, code: 'REJECT_CARD_COMPANY', httpStatus: 403 });
+    fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       await runRenewal(deps);
@@ -907,6 +985,54 @@ describe('billing-renew', () => {
     expect(subscriptionOf()?.state.status).toBe(SubscriptionStatus.ACTIVE);
   });
 
+  it('PENDING 조회가 진행 중(준비·대기)이면 그대로 두고 다시 청구하지 않는다', async () => {
+    await leaveUnknownRenewal();
+
+    now = NOW_MS + HOUR_MS;
+    fake.script.find = () => ({
+      ok: true,
+      payment: donePayment(MONTHLY_PRICE, { status: ProviderPaymentStatus.IN_PROGRESS }),
+    });
+    await runRenewal(deps);
+
+    expect(memory.payments[0]?.status).toBe(PaymentStatus.PENDING);
+    expect(fake.calls.charge).toHaveLength(1);
+  });
+
+  it('PENDING 조회 결과가 결제 실패·전액 취소면 그 상태를 실패 코드로 닫는다', async () => {
+    for (const status of [ProviderPaymentStatus.FAILED, ProviderPaymentStatus.CANCELLED]) {
+      now = NOW_MS;
+      memory = createMemoryStore(() => now);
+      fake = createFakePayments();
+      deps = buildDeps();
+      await leaveUnknownRenewal();
+
+      now = NOW_MS + HOUR_MS;
+      fake.script.find = () => ({ ok: true, payment: donePayment(MONTHLY_PRICE, { status }) });
+      await runRenewal(deps);
+
+      expect(memory.payments[0]).toMatchObject({ status: PaymentStatus.FAILED, settlement: { failureCode: status } });
+      expect(subscriptionOf()?.state).toMatchObject({ status: SubscriptionStatus.PAST_DUE, retryCount: 1 });
+    }
+  });
+
+  it('PENDING 조회 결과가 일부 취소면 승인됐던 결제로 보고 NEEDS_REVIEW (운영자 확인)', async () => {
+    await leaveUnknownRenewal();
+
+    now = NOW_MS + HOUR_MS;
+    fake.script.find = () => ({
+      ok: true,
+      payment: donePayment(MONTHLY_PRICE, { status: ProviderPaymentStatus.PARTIAL_CANCELLED }),
+    });
+    await runRenewal(deps);
+
+    expect(memory.payments[0]).toMatchObject({
+      status: PaymentStatus.NEEDS_REVIEW,
+      settlement: { failureCode: ReviewReason.AMOUNT_MISMATCH },
+    });
+    expect(fake.calls.charge).toHaveLength(1);
+  });
+
   it('PENDING 조회도 실패하면 그대로 두고 청구하지 않는다', async () => {
     await leaveUnknownRenewal();
 
@@ -948,7 +1074,7 @@ describe('billing-renew', () => {
     });
 
     it('실패 확정: 다음 실행이 결제만 FAILED로 닫고 retryCount를 다시 올리지 않는다', async () => {
-      fake.script.charge = () => ({ ok: false, code: 'REJECT_CARD_COMPANY', httpStatus: 403 });
+      fake.script.charge = () => ({ ok: false, code: 'PG_REJECTED', httpStatus: null });
       await runWithFailingSettle();
       expect(subscriptionOf()?.state).toMatchObject({ status: SubscriptionStatus.PAST_DUE, retryCount: 1 });
 
@@ -973,6 +1099,85 @@ describe('billing-renew', () => {
       expect(memory.payments[0]?.status).toBe(PaymentStatus.NEEDS_REVIEW);
       expect(subscriptionOf()?.state.retryCount).toBe(1);
     });
+  });
+
+  it.each(['UNAUTHORIZED', 'FORBIDDEN', 'CHANNEL_NOT_FOUND'])(
+    '운영자 설정 오류(%s)는 고객 실패로 세지 않는다: 결제 행만 닫고 다음 청구 시각을 미룬다',
+    async (code) => {
+      seedCustomer(BILLING_KEY);
+      seedSubscription(dueMonthly());
+      fake.script.charge = () => ({ ok: false, code, httpStatus: 403 });
+
+      expect((await runRenewal(deps)).body).toMatchObject({ failed: 0, skipped: 1, charged: 0 });
+      expect(memory.payments[0]?.status).toBe(PaymentStatus.FAILED);
+      expect(memory.payments[0]?.settlement?.failureCode).toBe(code);
+      expect(subscriptionOf()?.state).toMatchObject({
+        status: SubscriptionStatus.ACTIVE,
+        retryCount: 0,
+        nextChargeAt: NOW_MS + PROVIDER_CONFIG_RETRY_DELAY_MS,
+      });
+      expect(fake.calls.remove).toHaveLength(0);
+      expect(memory.customers.get(USER_ID)?.billingKey).toBe(BILLING_KEY);
+      expect(logs).toContainEqual({ event: 'renewal_provider_config_error', code });
+      expect(JSON.stringify(logs)).not.toContain(USER_ID);
+
+      // 미룬 시각 전에는 다시 청구하지 않는다(시도 번호를 매시간 쓰지 않음)
+      now = NOW_MS + HOUR_MS;
+      await runRenewal(deps);
+      expect(fake.calls.charge).toHaveLength(1);
+
+      // 설정을 고친 뒤 미룬 시각이 되면 다음 시도 번호로 청구한다
+      now = NOW_MS + PROVIDER_CONFIG_RETRY_DELAY_MS;
+      fake.script.charge = (request) => ({ ok: true, payment: donePayment(request.amount) });
+
+      expect((await runRenewal(deps)).body).toMatchObject({ charged: 1 });
+      expect(fake.calls.charge.map((request) => request.orderId)).toEqual([`${TODAY_PREFIX}0`, `${TODAY_PREFIX}1`]);
+    },
+  );
+
+  it.each([ReviewReason.TEST_CHANNEL, ReviewReason.PAYMENT_BILLING_KEY_MISMATCH])(
+    '갱신 청구의 %s 승인은 성공으로 보지 않고 NEEDS_REVIEW·빌링키 삭제 (새 주문번호로 다시 청구하지 않음)',
+    async (reason) => {
+      seedCustomer(BILLING_KEY);
+      seedSubscription(dueMonthly());
+      fake.script.charge = (request) => needsReview(request.amount, reason);
+
+      expect((await runRenewal(deps)).body).toMatchObject({ needsReview: 1, charged: 0 });
+      expect(memory.payments[0]?.settlement?.failureCode).toBe(reason);
+      expect(subscriptionOf()?.state.cycleIndex).toBe(0);
+      expect(memory.customers.get(USER_ID)?.billingKey).toBeNull();
+
+      now = NOW_MS + RETRY_DELAY_MS;
+      await runRenewal(deps);
+      expect(fake.calls.charge).toHaveLength(1);
+    },
+  );
+
+  it('남은 갱신 PENDING이 테스트 채널 승인이면 반영하지 않고 TEST_CHANNEL로 NEEDS_REVIEW', async () => {
+    await leaveUnknownRenewal();
+
+    now = NOW_MS + HOUR_MS;
+    fake.script.find = () => ({ ok: true, payment: donePayment(MONTHLY_PRICE, { isChannelAllowed: false }) });
+
+    expect((await runRenewal(deps)).body).toMatchObject({ needsReview: 1, charged: 0 });
+    expect(memory.payments[0]?.status).toBe(PaymentStatus.NEEDS_REVIEW);
+    expect(memory.payments[0]?.settlement?.failureCode).toBe(ReviewReason.TEST_CHANNEL);
+    expect(subscriptionOf()?.state.cycleIndex).toBe(0);
+    expect(fake.calls.charge).toHaveLength(1);
+  });
+
+  it('오래된 첫 결제 PENDING이 테스트 채널 승인이면 구독을 만들지 않고 TEST_CHANNEL로 NEEDS_REVIEW', async () => {
+    seedCustomer();
+    fake.script.charge = () => ({ ok: false, code: 'NETWORK', httpStatus: null });
+    await confirmBilling(deps, USER_ID, confirmBody());
+    expect(memory.payments[0]?.status).toBe(PaymentStatus.PENDING);
+
+    now = NOW_MS + PENDING_STALE_MS + 1;
+    fake.script.find = () => ({ ok: true, payment: donePayment(MONTHLY_PRICE, { isChannelAllowed: false }) });
+
+    expect((await runRenewal(deps)).body).toMatchObject({ needsReview: 1 });
+    expect(memory.payments[0]?.settlement?.failureCode).toBe(ReviewReason.TEST_CHANNEL);
+    expect(memory.subscriptions.has(USER_ID)).toBe(false);
   });
 
   it('갱신 청구의 금액 불일치 승인은 NEEDS_REVIEW로 두고 실패 처리·빌링키 삭제', async () => {
@@ -1311,24 +1516,37 @@ describe('billing-renew', () => {
     expect(logs).toContainEqual({ event: 'renewal_item_failed', code: DB_ERROR_CODE });
   });
 
-  it('토스 키가 없으면 아무것도 하지 않고 503', async () => {
+  it('포트원 API Secret·Store ID가 없으면 아무것도 하지 않고 503', async () => {
     seedCustomer(BILLING_KEY);
     seedSubscription(dueMonthly());
 
-    expect((await runRenewal(buildDeps({ isTossConfigured: false }))).status).toBe(503);
+    expect((await runRenewal(buildDeps({ isProviderConfigured: false }))).status).toBe(503);
     expect(subscriptionOf()?.state.cycleIndex).toBe(0);
   });
 });
 
 describe('billing-webhook', () => {
-  const sign = (payload: string, time: string): string =>
-    createHmac('sha256', WEBHOOK_KEY).update(`${payload}:${time}`).digest('base64');
-  const time = new Date(NOW_MS).toISOString();
-  const send = (payload: string, signature: string = `v1:${sign(payload, time)}`) =>
-    handleTossWebhook(deps, { payload, signatureHeader: signature, transmissionTime: time, securityKey: WEBHOOK_KEY });
-  const deletedEvent = (billingKey: string) => JSON.stringify({ eventType: 'BILLING_DELETED', data: { billingKey } });
+  const WEBHOOK_ID = 'msg_fake_webhook_id';
+  const timestamp = String(Math.floor(NOW_MS / 1000));
+  /** Standard Webhooks 서명 (node:crypto — 구현과 독립된 기준) */
+  const sign = (payload: string): string =>
+    createHmac('sha256', WEBHOOK_SECRET_BYTES).update(`${WEBHOOK_ID}.${timestamp}.${payload}`).digest('base64');
+  const send = (payload: string, signature: string = `v1,${sign(payload)}`, secret: string = WEBHOOK_SECRET) =>
+    handlePaymentWebhook(deps, {
+      payload,
+      webhookId: WEBHOOK_ID,
+      webhookTimestamp: timestamp,
+      webhookSignature: signature,
+      secret,
+    });
+  const deletedEvent = (billingKey: string) =>
+    JSON.stringify({
+      type: 'BillingKey.Deleted',
+      timestamp: new Date(NOW_MS).toISOString(),
+      data: { storeId: 'store-11111111-2222-3333-4444-555555555555', billingKey },
+    });
 
-  it('BILLING_DELETED: 기간이 남은 구독은 CANCELED·다음 청구 없음, 빌링키를 지운다', async () => {
+  it('BillingKey.Deleted: 기간이 남은 구독은 CANCELED·다음 청구 없음, 빌링키를 지운다', async () => {
     seedCustomer(BILLING_KEY);
     seedSubscription(createInitialState(NOW_MS - DAY_MS, PlanInterval.MONTH));
 
@@ -1339,6 +1557,7 @@ describe('billing-webhook', () => {
     });
     expect(memory.customers.get(USER_ID)?.billingKey).toBeNull();
     expect(fake.calls.remove).toHaveLength(0);
+    expect(logs).toContainEqual({ event: 'webhook_billing_deleted' });
   });
 
   it('기간이 끝난 PAST_DUE는 EXPIRED', async () => {
@@ -1349,7 +1568,7 @@ describe('billing-webhook', () => {
     expect(subscriptionOf()?.state.status).toBe(SubscriptionStatus.EXPIRED);
   });
 
-  it('그 계정에 결과 확인 전 결제가 있으면 500 (토스가 다시 보낸다), 상태를 바꾸지 않는다', async () => {
+  it('그 계정에 결과 확인 전 결제가 있으면 500 (포트원이 다시 보낸다), 상태를 바꾸지 않는다', async () => {
     seedCustomer(BILLING_KEY);
     seedSubscription(createInitialState(NOW_MS - 31 * DAY_MS, PlanInterval.MONTH));
     fake.script.charge = () => ({ ok: false, code: 'NETWORK', httpStatus: null });
@@ -1374,10 +1593,29 @@ describe('billing-webhook', () => {
     seedCustomer(BILLING_KEY);
     seedSubscription(createInitialState(NOW_MS - DAY_MS, PlanInterval.MONTH));
 
-    const result = await send(deletedEvent(BILLING_KEY), 'v1:AAAA');
+    const result = await send(deletedEvent(BILLING_KEY), 'v1,AAAA');
 
     expect(result).toEqual({ status: 401, body: { code: BillingErrorCode.UNAUTHORIZED } });
     expect(memory.customers.get(USER_ID)?.billingKey).toBe(BILLING_KEY);
+    expect(logs).toContainEqual({ event: 'webhook_signature_rejected' });
+  });
+
+  it('웹훅 시크릿이 없거나 형식이 틀리면 항상 401', async () => {
+    seedCustomer(BILLING_KEY);
+
+    const payload = deletedEvent(BILLING_KEY);
+
+    expect((await send(payload, `v1,${sign(payload)}`, '')).status).toBe(401);
+    expect((await send(payload, `v1,${sign(payload)}`, 'whsec_***not base64***')).status).toBe(401);
+    expect(memory.customers.get(USER_ID)?.billingKey).toBe(BILLING_KEY);
+  });
+
+  it('접두사 없는 base64 웹훅 시크릿도 받는다', async () => {
+    seedCustomer(BILLING_KEY);
+
+    const payload = deletedEvent(BILLING_KEY);
+
+    expect((await send(payload, `v1,${sign(payload)}`, WEBHOOK_SECRET_BYTES.toString('base64'))).status).toBe(200);
   });
 
   it('서명 검증은 원문 문자열로 한다 (공백이 다른 같은 JSON은 거부)', async () => {
@@ -1386,19 +1624,32 @@ describe('billing-webhook', () => {
     const payload = deletedEvent(BILLING_KEY);
     const reformatted = JSON.stringify(JSON.parse(payload), null, 2);
 
-    expect((await send(reformatted, `v1:${sign(payload, time)}`)).status).toBe(401);
+    expect((await send(reformatted, `v1,${sign(payload)}`)).status).toBe(401);
   });
 
-  it('모르는 이벤트·모르는 빌링키·빌링키 없음은 200으로 무시한다', async () => {
+  it('다른 이벤트·모르는 빌링키·빌링키 없음·type 없음은 200으로 무시한다', async () => {
     seedCustomer(BILLING_KEY);
+    seedSubscription(createInitialState(NOW_MS - DAY_MS, PlanInterval.MONTH));
 
-    expect((await send(JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: {} }))).status).toBe(200);
-    expect((await send(deletedEvent('unknown_key'))).status).toBe(200);
-    expect((await send(JSON.stringify({ eventType: 'BILLING_DELETED' }))).status).toBe(200);
+    const ignored = [
+      JSON.stringify({ type: 'Transaction.Paid', data: { paymentId: 'x', billingKey: BILLING_KEY } }),
+      JSON.stringify({ type: 'BillingKey.Issued', data: { billingKey: BILLING_KEY } }),
+      // 이전 결제사 형식의 이벤트 이름은 처리하지 않는다
+      JSON.stringify({ eventType: 'BILLING_DELETED', data: { billingKey: BILLING_KEY } }),
+      JSON.stringify({ data: { billingKey: BILLING_KEY } }),
+      deletedEvent('unknown_key'),
+      JSON.stringify({ type: 'BillingKey.Deleted', data: {} }),
+    ];
+
+    for (const payload of ignored) {
+      expect(await send(payload)).toEqual({ status: 200, body: { ok: true } });
+    }
+
     expect(memory.customers.get(USER_ID)?.billingKey).toBe(BILLING_KEY);
+    expect(subscriptionOf()?.state.status).toBe(SubscriptionStatus.ACTIVE);
   });
 
-  it('서명은 맞지만 JSON이 아니면 400', async () => {
-    expect((await send('not-json')).status).toBe(400);
+  it('서명은 맞지만 JSON이 아니면 200으로 무시한다', async () => {
+    expect(await send('not-json')).toEqual({ status: 200, body: { ok: true } });
   });
 });

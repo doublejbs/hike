@@ -6,10 +6,17 @@ export interface BillingEnv {
   supabaseUrl: string;
   /** service_role 권한 키: SUPABASE_SECRET_KEYS(새 키 체계, JSON)의 default, 없으면 SUPABASE_SERVICE_ROLE_KEY(기존 키) */
   serviceKey: string;
-  /** TOSS_SECRET_KEY (test_sk_·live_sk_) */
-  tossSecretKey: string;
-  /** TOSS_WEBHOOK_SECURITY_KEY */
-  webhookSecurityKey: string;
+  /** PORTONE_API_SECRET (포트원 V2 API Secret) */
+  portOneApiSecret: string;
+  /** PORTONE_STORE_ID (store-<uuid>) */
+  portOneStoreId: string;
+  /**
+   * PORTONE_ALLOW_TEST_CHANNEL이 정확히 `true`일 때만 true (기본 false). 테스트 채널 빌링키·결제를 실결제처럼 받는다 —
+   * 테스트 단계에서만 켜고 실결제 전환 전에 반드시 지운다 (옛 번들에 테스트 채널 키가 공개돼 있다)
+   */
+  portOneAllowTestChannel: boolean;
+  /** PORTONE_WEBHOOK_SECRET (whsec_<base64> 또는 <base64>) */
+  webhookSecret: string;
   /** BILLING_CRON_SECRET */
   cronSecret: string;
   /** ALLOWED_ORIGINS (CORS 허용 origin 쉼표 목록) */
@@ -59,12 +66,17 @@ export const resolveServiceKey = (read: EnvReader): string => {
   return readTrimmed(read, 'SUPABASE_SERVICE_ROLE_KEY');
 };
 
+/** 테스트 채널 허용 값 (이 문자열과 정확히 같을 때만 켠다) */
+const ALLOW_TEST_CHANNEL_VALUE = 'true';
+
 /** 환경 변수에서 설정을 읽는다 (없는 값은 빈 문자열 — 쓰는 쪽이 NOT_CONFIGURED·401로 처리) */
 export const readBillingEnv = (read: EnvReader): BillingEnv => ({
   supabaseUrl: readTrimmed(read, 'SUPABASE_URL'),
   serviceKey: resolveServiceKey(read),
-  tossSecretKey: readTrimmed(read, 'TOSS_SECRET_KEY'),
-  webhookSecurityKey: readTrimmed(read, 'TOSS_WEBHOOK_SECURITY_KEY'),
+  portOneApiSecret: readTrimmed(read, 'PORTONE_API_SECRET'),
+  portOneStoreId: readTrimmed(read, 'PORTONE_STORE_ID'),
+  portOneAllowTestChannel: read('PORTONE_ALLOW_TEST_CHANNEL') === ALLOW_TEST_CHANNEL_VALUE,
+  webhookSecret: readTrimmed(read, 'PORTONE_WEBHOOK_SECRET'),
   cronSecret: readTrimmed(read, 'BILLING_CRON_SECRET'),
   allowedOrigins: readTrimmed(read, 'ALLOWED_ORIGINS'),
 });

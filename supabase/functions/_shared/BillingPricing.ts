@@ -20,5 +20,5 @@ const ORDER_NAMES: Record<PlanInterval, string> = {
 /** 주기별 청구 금액(원) */
 export const resolvePrice = (interval: PlanInterval): number => PRICES[interval];
 
-/** 주기별 주문명 (토스 orderName) */
+/** 주기별 주문명 (포트원 orderName·빌링키 발급 issueName) */
 export const resolveOrderName = (interval: PlanInterval): string => ORDER_NAMES[interval];

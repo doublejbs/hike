@@ -117,8 +117,8 @@ const getController = async (): Promise<AccountController | null> => {
 };
 
 /**
- * 앱 시작 시 startAccount보다 먼저: 결제 복귀 쿼리(authKey·토스 오류 code)와 `subscribe=1`을 주소에서 지우고 기억한다.
- * 세션 확인(웹 OAuth 콜백 처리)이 토스 오류 `code`를 OAuth code로 오인하지 않게 한다. 여러 번 불러도 안전하다.
+ * 앱 시작 시 startAccount보다 먼저: 결제 복귀 쿼리(billingKey·포트원 오류 code)와 `subscribe=1`을 주소에서 지우고 기억한다.
+ * 세션 확인(웹 OAuth 콜백 처리)이 포트원 오류 `code`를 OAuth code로 오인하지 않게 한다. 여러 번 불러도 안전하다.
  */
 export const captureBillingReturnFromLocation = (): void => {
   captureBillingReturn({

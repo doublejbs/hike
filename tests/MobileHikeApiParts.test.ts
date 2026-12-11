@@ -117,6 +117,7 @@ describe('MobileHikeApi 부품', () => {
       interval: PlanInterval.MONTH,
       customerEmail: null,
       customerName: null,
+      customerPhone: null,
     });
 
     await expect(request).rejects.toThrow(/[가-힣]/);

@@ -23,7 +23,7 @@ interface SubscriptionState {
    */
   clockMs: number;
   pendingAction: SubscriptionAction | null;
-  /** 작업 실패 코드 (화면에는 toBillingErrorMessage 문구). authKey·customerKey 같은 값은 담지 않는다 */
+  /** 작업 실패 코드 (화면에는 toBillingErrorMessage 문구). 빌링키·customerKey 같은 값은 담지 않는다 */
   errorCode: BillingErrorCode | null;
   /** 약관·웹 구독 화면 같은 외부 링크를 열지 못했다 */
   hasLinkError: boolean;

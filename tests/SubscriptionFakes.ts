@@ -10,8 +10,8 @@ import type { BillingPlatform } from '@renderer/cloud/SubscriptionService';
 
 /** 형식에 맞는 가짜 customerKey (22–50자) */
 export const CUSTOMER_KEY = 'ck_customer_0123456789abcdef';
-/** 가짜 authKey — 어떤 오류 메시지·스토어에도 남으면 안 된다 */
-export const AUTH_KEY = 'bln_secret_auth_key_value_42';
+/** 가짜 빌링키 — 어떤 오류 메시지·스토어에도 남으면 안 된다 */
+export const BILLING_KEY = 'billing-key-secret-value-42';
 
 /** 먼 미래에 끝나는 기간 (구독자) */
 export const FUTURE_END = '2999-01-01T00:00:00.000Z';

@@ -11,9 +11,9 @@ export interface Subscription {
   currentPeriodEnd: string;
   /** 다음 청구 시각. 해지 예약·만료면 null */
   nextChargeAt: string | null;
-  /** 카드 발급사 코드 (토스 card.issuerCode) */
+  /** 카드 발급사 값 (포트원 card.issuer) */
   cardIssuerCode: string | null;
-  /** 마스킹된 카드 번호 (토스 card.number) */
+  /** 마스킹된 카드 번호 (포트원 card.number) */
   cardNumberMasked: string | null;
 }
 

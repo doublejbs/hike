@@ -7,6 +7,7 @@ import type { Entitlement } from '@shared/billing/Entitlement';
 import { PAST_DUE_GRACE_MS } from '@shared/billing/Entitlement';
 import { PaidFeature } from '@shared/billing/PaidFeature';
 import { PlanInterval } from '@shared/billing/PlanInterval';
+import { PortOneCardIssuer } from '@shared/billing/PortOneCardIssuer';
 import type { Subscription } from '@shared/billing/Subscription';
 import { SubscriptionStatus } from '@shared/billing/SubscriptionStatus';
 import { SubscriptionNotice } from '@renderer/model/SubscriptionNotice';
@@ -19,6 +20,40 @@ import {
 /** 구독 기간은 KST 달력 기준이므로 날짜도 KST로 보인다 */
 const BILLING_TIME_ZONE = 'Asia/Seoul';
 const CARD_SUFFIX_LENGTH = 4;
+
+/** 카드사를 모를 때의 중립 문구 */
+export const NEUTRAL_CARD_LABEL = '카드';
+
+/** 포트원 카드사 값 → 한글 이름 (스키마 enum의 제목) */
+const CARD_ISSUER_LABELS: Record<PortOneCardIssuer, string> = {
+  [PortOneCardIssuer.KOREA_DEVELOPMENT_BANK]: 'KDB산업은행',
+  [PortOneCardIssuer.KFCC]: '새마을금고',
+  [PortOneCardIssuer.SHINHYUP]: '신협',
+  [PortOneCardIssuer.EPOST]: '우체국',
+  [PortOneCardIssuer.SAVINGS_BANK_KOREA]: '저축은행',
+  [PortOneCardIssuer.KAKAO_BANK]: '카카오뱅크',
+  [PortOneCardIssuer.WOORI_CARD]: '우리카드',
+  [PortOneCardIssuer.BC_CARD]: 'BC카드',
+  [PortOneCardIssuer.GWANGJU_CARD]: '광주카드',
+  [PortOneCardIssuer.SAMSUNG_CARD]: '삼성카드',
+  [PortOneCardIssuer.SHINHAN_CARD]: '신한카드',
+  [PortOneCardIssuer.HYUNDAI_CARD]: '현대카드',
+  [PortOneCardIssuer.LOTTE_CARD]: '롯데카드',
+  [PortOneCardIssuer.SUHYUP_CARD]: '수협카드',
+  [PortOneCardIssuer.CITI_CARD]: '씨티카드',
+  [PortOneCardIssuer.NH_CARD]: 'NH카드',
+  [PortOneCardIssuer.JEONBUK_CARD]: '전북카드',
+  [PortOneCardIssuer.JEJU_CARD]: '제주카드',
+  [PortOneCardIssuer.HANA_CARD]: '하나카드',
+  [PortOneCardIssuer.KOOKMIN_CARD]: '국민카드',
+  [PortOneCardIssuer.K_BANK]: '케이뱅크',
+  [PortOneCardIssuer.TOSS_BANK]: '토스뱅크',
+  [PortOneCardIssuer.MIRAE_ASSET_SECURITIES]: '미래에셋증권',
+};
+const KNOWN_CARD_ISSUERS = new Set<string>(Object.values(PortOneCardIssuer));
+
+const isKnownCardIssuer = (value: string): value is PortOneCardIssuer => KNOWN_CARD_ISSUERS.has(value);
+
 const UNKNOWN_DATE = '-';
 
 const DATE_FORMAT = new Intl.DateTimeFormat('ko-KR', {
@@ -164,6 +199,10 @@ export const describeCancelConfirmation = (status: SubscriptionStatus | null): C
 /** 마스킹된 카드 번호의 끝 4자리 (마스킹 문자 포함 그대로). 없으면 null */
 export const readCardSuffix = (cardNumberMasked: string | null): string | null =>
   cardNumberMasked !== null && cardNumberMasked.length > 0 ? cardNumberMasked.slice(-CARD_SUFFIX_LENGTH) : null;
+
+/** 카드사 이름 (포트원 card.issuer 값). 없거나 표에 없는 값은 중립 문구 '카드' */
+export const describeCardIssuer = (cardIssuerCode: string | null): string =>
+  cardIssuerCode !== null && isKnownCardIssuer(cardIssuerCode) ? CARD_ISSUER_LABELS[cardIssuerCode] : NEUTRAL_CARD_LABEL;
 
 export const describeSubscriptionNotice = (notice: SubscriptionNotice): string => NOTICE_MESSAGES[notice];
 

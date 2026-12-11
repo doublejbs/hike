@@ -15,9 +15,17 @@ interface Props {
   isBusy: boolean;
   isSubscribing: boolean;
   unavailableMessage: string | null;
+  isPhoneRequired: boolean;
+  phoneInput: string;
+  phoneErrorMessage: string | null;
   onSelectInterval: (event: ChangeEvent<HTMLInputElement>) => void;
+  onChangePhone: (event: ChangeEvent<HTMLInputElement>) => void;
+  onBlurPhone: () => void;
   onSubscribe: () => void;
 }
+
+const PHONE_INPUT_ID = 'subscription-phone';
+const PHONE_ERROR_ID = 'subscription-phone-error';
 
 /** 요금제(월·연) 선택과 구독하기 (웹). 결제를 시작할 수 없으면 버튼 대신 안내 */
 export const SubscriptionPlanPickerView = ({
@@ -26,7 +34,12 @@ export const SubscriptionPlanPickerView = ({
   isBusy,
   isSubscribing,
   unavailableMessage,
+  isPhoneRequired,
+  phoneInput,
+  phoneErrorMessage,
   onSelectInterval,
+  onChangePhone,
+  onBlurPhone,
   onSubscribe,
 }: Props) => (
   <section className="subscription-plans" aria-label="요금제">
@@ -52,6 +65,32 @@ export const SubscriptionPlanPickerView = ({
         </label>
       ))}
     </fieldset>
+    {isPhoneRequired && !unavailableMessage ? (
+      <div className="subscription-phone">
+        <label className="caps subscription-phone__label" htmlFor={PHONE_INPUT_ID}>
+          휴대폰 번호 (카드 등록에 필요)
+        </label>
+        <input
+          id={PHONE_INPUT_ID}
+          className="input subscription-phone__input"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="010-1234-5678"
+          value={phoneInput}
+          disabled={isBusy}
+          aria-invalid={phoneErrorMessage !== null}
+          aria-describedby={phoneErrorMessage ? PHONE_ERROR_ID : undefined}
+          onChange={onChangePhone}
+          onBlur={onBlurPhone}
+        />
+        {phoneErrorMessage ? (
+          <p id={PHONE_ERROR_ID} className="subscription-phone__error" role="alert">
+            {phoneErrorMessage}
+          </p>
+        ) : null}
+      </div>
+    ) : null}
     <p className="subscription-plans__notice">{AUTO_RENEWAL_NOTICE}</p>
     {unavailableMessage ? (
       <p className="subscription-plans__unavailable" role="status">

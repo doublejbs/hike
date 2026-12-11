@@ -27,8 +27,12 @@ import { isPlanInterval } from '@shared/billing/PlanIntervalGuard';
 import type { Subscription } from '@shared/billing/Subscription';
 import { parseSubscriptionRow } from '@shared/billing/Subscription';
 import { SubscriptionStatus } from '@shared/billing/SubscriptionStatus';
-import { validateTossClientKey } from '@shared/billing/TossClientKey';
-import { TossClientKeyStatus } from '@shared/billing/TossClientKeyStatus';
+import {
+  resolvePortOneClientConfig,
+  validatePortOneChannelKey,
+  validatePortOneStoreId,
+} from '@shared/billing/PortOneClientConfig';
+import { PortOneClientValueStatus } from '@shared/billing/PortOneClientValueStatus';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -345,47 +349,52 @@ describe('isValidCustomerKey', () => {
   });
 });
 
-describe('validateTossClientKey', () => {
-  it.each(['test_ck_ABCDEFGH1234567890', 'live_ck_abcdefghijklmnop12', ` test_ck_${'A'.repeat(192)}\n`])(
-    '허용: %s',
-    (key) => {
-      expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.OK);
+const STORE_ID = 'store-11111111-2222-3333-4444-555555555555';
+const CHANNEL_KEY = 'channel-key-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+describe('포트원 클라이언트 값 검증', () => {
+  it.each([STORE_ID, ` ${STORE_ID.toUpperCase().replace('STORE-', 'store-')}\n`])('Store ID 허용: %j', (value) => {
+    expect(validatePortOneStoreId(value)).toBe(PortOneClientValueStatus.OK);
+  });
+
+  it.each([CHANNEL_KEY, ` ${CHANNEL_KEY} `])('채널 키 허용: %j', (value) => {
+    expect(validatePortOneChannelKey(value)).toBe(PortOneClientValueStatus.OK);
+  });
+
+  it.each([undefined, null, '', '   '])('비면 MISSING: %j', (value) => {
+    expect(validatePortOneStoreId(value)).toBe(PortOneClientValueStatus.MISSING);
+    expect(validatePortOneChannelKey(value)).toBe(PortOneClientValueStatus.MISSING);
+  });
+
+  it.each([
+    // API Secret·웹훅 시크릿을 잘못 넣은 경우
+    'fake-portone-v2-api-secret-0123456789abcdef',
+    'whsec_ZmFrZS13ZWJob29r',
+    'store-11111111-2222-3333-4444-55555555555',
+    'store-11111111222233334444555555555555',
+    `${STORE_ID},${STORE_ID}`,
+    `"${STORE_ID}"`,
+    CHANNEL_KEY,
+  ])('Store ID 형식이 다르면 INVALID: %s', (value) => {
+    expect(validatePortOneStoreId(value)).toBe(PortOneClientValueStatus.INVALID);
+  });
+
+  it.each(['fake-portone-v2-api-secret', STORE_ID, 'channel-key-xyz', `channel-${CHANNEL_KEY}`])(
+    '채널 키 형식이 다르면 INVALID: %s',
+    (value) => {
+      expect(validatePortOneChannelKey(value)).toBe(PortOneClientValueStatus.INVALID);
     },
   );
 
-  it.each([undefined, null, '', '   '])('비면 MISSING: %j', (key) => {
-    expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.MISSING);
+  it('두 값이 모두 맞을 때만 앞뒤 공백을 뗀 설정을 돌려준다', () => {
+    expect(resolvePortOneClientConfig(` ${STORE_ID} `, `${CHANNEL_KEY}\n`)).toEqual({ storeId: STORE_ID, channelKey: CHANNEL_KEY });
+    expect(resolvePortOneClientConfig(STORE_ID, undefined)).toBeNull();
+    expect(resolvePortOneClientConfig(undefined, CHANNEL_KEY)).toBeNull();
+    expect(resolvePortOneClientConfig(STORE_ID, 'bad')).toBeNull();
   });
 
-  it.each([
-    'test_gck_ABCDEFGH1234567890',
-    'live_gck_ABCDEFGH1234567890',
-    'test_ck_short',
-    `test_ck_${'A'.repeat(193)}`,
-    'prod_ck_ABCDEFGH1234567890',
-    'test_ck_ABCDEFGH-1234567890',
-    'test_ck_ABCDEFGH 1234567890',
-    '"test_ck_ABCDEFGH1234567890"',
-  ])('형식이 다르면 INVALID: %s', (key) => {
-    expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.INVALID);
-  });
-
-  it.each([
-    'test_sk_ABCDEFGH1234567890',
-    'live_sk_ABCDEFGH1234567890',
-    'test_gsk_ABCDEFGH1234567890',
-    'live_gsk_ABCDEFGH1234567890',
-    'Bearer test_sk_x',
-    'x_sk_',
-    `test_ck_ABCDEFGH1234567890,live_sk_ABCDEFGH1234567890`,
-  ])('시크릿 키가 들어 있으면 형식과 무관하게 SECRET_KEY: %s', (key) => {
-    expect(validateTossClientKey(key)).toBe(TossClientKeyStatus.SECRET_KEY);
-  });
-
-  it('결과에 키 값을 담지 않는다', () => {
-    const result = validateTossClientKey('test_sk_ABCDEFGH1234567890');
-
-    expect(JSON.stringify(result)).not.toContain('ABCDEFGH');
+  it('결과에 값을 담지 않는다', () => {
+    expect(JSON.stringify(validatePortOneStoreId('fake-secret-ABCDEFGH'))).not.toContain('ABCDEFGH');
   });
 });
 

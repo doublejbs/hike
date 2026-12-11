@@ -12,7 +12,9 @@ import {
   PAID_FEATURE_DESCRIPTIONS,
   PAID_FEATURE_LABELS,
   describeBillingError,
+  NEUTRAL_CARD_LABEL,
   describeCancelConfirmation,
+  describeCardIssuer,
   describeCheckoutUnavailable,
   describePlanInterval,
   describeSubscriptionNotice,
@@ -75,6 +77,16 @@ describe('SubscriptionDisplay', () => {
     expect(readCardSuffix('43301234****123*')).toBe('123*');
     expect(readCardSuffix(null)).toBeNull();
     expect(readCardSuffix('')).toBeNull();
+  });
+
+  it('카드사는 포트원 카드사 값을 한글 이름으로, 모르거나 없으면 중립 표기 "카드"', () => {
+    expect(describeCardIssuer('SHINHAN_CARD')).toBe('신한카드');
+    expect(describeCardIssuer('TOSS_BANK')).toBe('토스뱅크');
+    expect(NEUTRAL_CARD_LABEL).toBe('카드');
+    // 이전 결제사의 숫자 카드사 코드·알 수 없는 값·프로토타입 키는 중립 표기
+    for (const code of ['61', 'UNKNOWN_CARD', 'toString', '__proto__', '', null]) {
+      expect(describeCardIssuer(code)).toBe(NEUTRAL_CARD_LABEL);
+    }
   });
 
   it('자동 결제 고지·안내·오류 문구는 한글이고, 사용자 취소는 문구가 없다', () => {

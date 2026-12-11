@@ -120,7 +120,7 @@ React Native 대신 **기존 웹 앱 코드를 Capacitor로 감싸** iOS·Androi
 - 데스크탑과 같은 방식: 구독 상태만 읽고, 앱 안에 결제 버튼·가격·웹 결제로 가는 링크·"웹에서 구독하세요" 같은 안내를 **두지 않는다**(스토어의 외부 결제 유도 금지 규정). 웹에서 구독한 계정이면 모바일에서도 풀린다.
 - 잠긴 기능 자리에는 "Plus 전용" 표시만 한다(구독 버튼 없음).
 - 모바일에서 무엇을 Plus로 묶을지는 미결정 2.
-- 나중에 스토어 인앱결제를 넣을 수 있게 구독 상태 판정(`Entitlement`)은 출처(토스/스토어)를 몰라도 되게 유지한다.
+- 나중에 스토어 인앱결제를 넣을 수 있게 구독 상태 판정(`Entitlement`)은 출처(포트원/스토어)를 몰라도 되게 유지한다.
 
 ## 7. 구조
 
@@ -272,7 +272,7 @@ src/
 - `AuthService`: 모바일 redirect면 흐름 id 저장 안 함·`isAwaitingBrowser` true, beginOAuth null이면 안내 없는 취소(데스크탑은 시간 초과 안내).
 - `MobileHikeApi`: 리디렉트 URL, GPX 미지원 메시지, 결제 읽기 전용, 등산로 타일·개인정보처리방침 주소가 `VITE_PUBLIC_SITE_URL`에서 만들어짐.
 - `AuthProvider` apple 파싱.
-- 모바일 CSP: 웹 CSP에서 토스 결제(script-src·frame-src·connect-src)를 뺀 허용 대상 + Supabase origin + 공개 웹 origin(등산로 타일). 웹 CSP 문자열은 바뀌지 않는다.
+- 모바일 CSP: 웹 CSP에서 포트원 결제(script-src·frame-src·connect-src)를 뺀 허용 대상 + Supabase origin + 공개 웹 origin(등산로 타일). 웹 CSP 문자열은 바뀌지 않는다.
 - 계획 목록 행 요약 문구(거리·오르막·수정일 형식) 순수 함수.
 
 ### 11.7 M0 확인

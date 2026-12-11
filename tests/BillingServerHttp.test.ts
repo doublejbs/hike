@@ -201,13 +201,14 @@ describe('billing-webhook HTTP', () => {
   it('원문 본문과 서명 헤더를 그대로 넘긴다', async () => {
     const handle = vi.fn(async () => ({ status: 200, body: { ok: true } }));
     const handler = createWebhookFunctionHandler({ handle, log: vi.fn() });
-    const payload = '{"eventType":"BILLING_DELETED" ,"data":{}}';
+    const payload = '{"type":"BillingKey.Deleted" ,"data":{}}';
     const response = await handler(
       new Request('https://project.example.test/functions/v1/billing-webhook', {
         method: 'POST',
         headers: {
-          'tosspayments-webhook-signature': 'v1:abc',
-          'tosspayments-webhook-transmission-time': '2026-12-03T10:00:00+09:00',
+          'webhook-id': 'msg_abc',
+          'webhook-timestamp': '1764723600',
+          'webhook-signature': 'v1,abc',
         },
         body: payload,
       }),
@@ -216,8 +217,9 @@ describe('billing-webhook HTTP', () => {
     expect(response.status).toBe(200);
     expect(handle).toHaveBeenCalledWith({
       payload,
-      signatureHeader: 'v1:abc',
-      transmissionTime: '2026-12-03T10:00:00+09:00',
+      webhookId: 'msg_abc',
+      webhookTimestamp: '1764723600',
+      webhookSignature: 'v1,abc',
     });
   });
 });
@@ -226,8 +228,10 @@ describe('createBillingFunctionHandler (조립)', () => {
   const env: BillingEnv = {
     supabaseUrl: 'https://project.example.test',
     serviceKey: 'fake-service-key',
-    tossSecretKey: 'test_sk_fake',
-    webhookSecurityKey: 'fake-webhook-key',
+    portOneApiSecret: 'fake-portone-secret',
+    portOneStoreId: 'store-11111111-2222-3333-4444-555555555555',
+    portOneAllowTestChannel: false,
+    webhookSecret: 'whsec_ZmFrZS13ZWJob29rLWtleQ==',
     cronSecret: CRON_SECRET,
     allowedOrigins: ORIGIN,
   };
@@ -274,12 +278,12 @@ describe('createBillingFunctionHandler (조립)', () => {
     ).toBe(503);
   });
 
-  it('billing-webhook: 보안 키로 서명을 검증한다 (틀리면 401)', async () => {
+  it('billing-webhook: 웹훅 시크릿으로 서명을 검증한다 (틀리면 401)', async () => {
     const handler = createBillingFunctionHandler(BillingFunctionName.WEBHOOK, env, createRuntime(vi.fn<RpcFn>()));
     const response = await handler(
       new Request(URL, {
         method: 'POST',
-        headers: { 'tosspayments-webhook-signature': 'v1:AAAA', 'tosspayments-webhook-transmission-time': '2026-12-03T10:00:00+09:00' },
+        headers: { 'webhook-id': 'msg_abc', 'webhook-timestamp': '1764723600', 'webhook-signature': 'v1,AAAA' },
         body: '{}',
       }),
     );

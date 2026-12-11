@@ -16,4 +16,6 @@ export interface BillingAuthRequest {
   interval: PlanInterval;
   customerEmail: string | null;
   customerName: string | null;
+  /** 숫자만 남긴 휴대폰 번호 (CustomerPhone.normalizeCustomerPhone). 결제창에만 넘기고 저장하지 않는다 */
+  customerPhone: string | null;
 }

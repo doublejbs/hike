@@ -74,6 +74,7 @@ describe('데스크탑 preload — 구독 결제 (결제창을 앱 안에서 열
         interval: PlanInterval.MONTH,
         customerEmail: null,
         customerName: null,
+        customerPhone: null,
       }),
     ).rejects.toMatchObject({ code: BillingErrorCode.NOT_CONFIGURED });
     expect(invokedChannels).toHaveLength(before);

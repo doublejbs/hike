@@ -203,26 +203,32 @@ npm run dist:win   # = electron-vite build && electron-builder --win
 
 **서명 없는 설치 파일 처음 실행하기** — 코드 서명 인증서가 없으므로 Windows SmartScreen이 "Windows의 PC 보호" 창으로 막는다. **추가 정보 → 실행**을 누르면 설치가 진행된다.
 
-## 9. 구독 결제 (토스페이먼츠 자동결제)
+## 9. 구독 결제 (포트원 V2 자동결제)
 
-Trail Studio Plus 구독(스펙 F14)은 토스페이먼츠 자동결제(빌링)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 해 주지 않으므로, 갱신 청구는 Supabase Edge Function(`billing-renew`)을 pg_cron이 한 시간마다 불러서 한다. 서버 쪽 구성은 다음과 같다.
+Trail Studio Plus 구독(스펙 F14)은 포트원(PortOne) V2로 카드 자동결제(빌링키)를 연동한다. 결제사(PG)는 포트원 관리자 콘솔의 **채널**로 정하므로 코드는 특정 결제사에 묶이지 않는다. 포트원은 정기 청구를 대신 해 주지 않으므로(빌링키로 그때그때 결제), 갱신 청구는 Supabase Edge Function(`billing-renew`)을 pg_cron이 한 시간마다 불러서 한다. 서버 쪽 구성은 다음과 같다.
 
 | 구성 | 위치 |
 | --- | --- |
 | DB 스키마 (구독·결제·결제 고객, 계획 한도 3/200, service_role 전용 RPC) | `supabase/migrations/0002_Subscription.sql` |
 | 베타 기간 전체 개방 설정 (`app_settings`, 계획 한도에 베타 반영) | `supabase/migrations/0003_BetaAccess.sql` (9.11) |
 | Edge Function 6개 | `supabase/functions/billing-{prepare,confirm,cancel,resume,renew,webhook}/index.ts` (로직은 `supabase/functions/_shared/`) |
+| 포트원 REST 클라이언트·웹훅 서명 검증 | `supabase/functions/_shared/PortOneApiClient.ts`·`PortOneWebhookSignature.ts` |
 | 함수별 JWT 검증 설정 | `supabase/config.toml` (모두 `verify_jwt = false`, 사용자 함수는 함수 안에서 JWT를 검증) |
 
-> 아래 Supabase 명령·SQL은 작성 시점의 Supabase 공식 문서(Edge Functions의 Secrets·Deploy·Function configuration·Scheduling, API keys)를 따랐다. 토스페이먼츠 개발자센터의 메뉴 이름과 일부 동작은 확인하지 못한 부분이 있어 **확인 필요**로 표시했다.
+> **주의 — 토스페이먼츠에서 옮겨 오는 경우 — 가장 먼저 할 일**: 함수 배포·비밀 교체·웹 배포보다 **먼저** 운영 DB의 토스 시절 구독 행을 지우고 저장된 빌링키를 비운다(9.8의 1번 SQL). 토스 빌링키는 포트원에서 쓸 수 없어서, 남겨 두면 새 `billing-renew`가 매 청구 시각마다 실패를 세고(`PAST_DUE` → 재시도 3회 → `EXPIRED`) 그 사용자를 만료시킨다.
 
-### 9.1 토스페이먼츠 키 확인
+> 아래 Supabase 명령·SQL은 작성 시점의 Supabase 공식 문서(Edge Functions의 Secrets·Deploy·Function configuration·Scheduling, API keys)를 따랐다. 포트원 호출 형식은 포트원 V2 OpenAPI 스키마와 브라우저 SDK를 기준으로 했고, 실제 채널에서 확인하지 못한 부분은 **확인 필요**로 표시했다(9.10).
 
-1. [토스페이먼츠 개발자센터](https://developers.tosspayments.com)에 로그인해 **API 키** 메뉴를 연다.
-2. 자동결제(빌링)는 결제위젯 키가 아니라 **API 개별 연동 키**를 쓴다. 테스트 환경의 두 값을 확인한다.
-   - 클라이언트 키 `test_ck_...` — 웹 번들에 들어가는 공개 값 (9.7)
-   - 시크릿 키 `test_sk_...` — **서버 비밀**. Edge Function 비밀(`TOSS_SECRET_KEY`)에만 넣는다. 저장소·`.env.local`·클라이언트·로그에 넣지 않는다.
-3. 계약 전에는 테스트 키로만 동작한다(실제 카드로 승인되지 않음). 라이브 키(`live_ck_`·`live_sk_`)는 9.8의 전제를 갖춘 뒤에 받는다.
+### 9.1 포트원 콘솔에서 값 확인
+
+[포트원 관리자 콘솔](https://admin.portone.io)에 로그인한다. 메뉴 이름은 작성 시점 기준이며 바뀔 수 있다.
+
+1. **채널 추가** — [결제 연동] → [연동 관리]에서 **테스트** 모드로 결제사 채널을 추가한다. 결제 유형은 **정기결제(빌링키 발급)** 를 지원하는 채널이어야 한다. 테스트 채널로는 실제 청구가 되지 않는다. 서버는 기본적으로 테스트 채널 빌링키·결제를 거부하므로, 테스트 단계에서는 함수 비밀 `PORTONE_ALLOW_TEST_CHANNEL=true`를 함께 넣는다(9.4·9.8).
+2. **Store ID·채널 키** — [결제 연동] → [연동 정보] 화면에서 확인한다.
+   - Store ID `store-<uuid>` — 공개 값. 웹 번들(`VITE_PORTONE_STORE_ID`, 9.7)과 함수 비밀(`PORTONE_STORE_ID`, 9.4) 두 곳에 같은 값을 넣는다.
+   - 채널 키 `channel-key-<uuid>` — 공개 값. 웹 번들(`VITE_PORTONE_CHANNEL_KEY`)에만 넣는다. 서버는 빌링키에 묶인 채널로 청구하므로 채널 키가 필요 없다.
+3. **V2 API Secret** — 같은 화면의 [식별코드・API Keys] → **V2 API** 탭에서 발급한다. **서버 비밀**이며 발급할 때 한 번만 표시된다. Edge Function 비밀(`PORTONE_API_SECRET`)에만 넣고 저장소·`.env*`·클라이언트·로그에 넣지 않는다. V1 API 키·시크릿은 쓰지 않는다.
+4. **웹훅 시크릿** — [결제 연동] → [결제알림(Webhook) 관리]에서 웹훅을 등록할 때 확인한다(9.6). `whsec_`로 시작한다.
 
 ### 9.2 마이그레이션 적용
 
@@ -256,8 +262,10 @@ done
 
 | 이름 | 값 |
 | --- | --- |
-| `TOSS_SECRET_KEY` | 토스 API 개별 연동 시크릿 키 (`test_sk_`·`live_sk_`) |
-| `TOSS_WEBHOOK_SECURITY_KEY` | 토스 웹훅 보안 키 (9.6) |
+| `PORTONE_API_SECRET` | 포트원 V2 API Secret (9.1) |
+| `PORTONE_STORE_ID` | 포트원 Store ID `store-<uuid>` (9.1 — 웹의 `VITE_PORTONE_STORE_ID`와 같은 값) |
+| `PORTONE_WEBHOOK_SECRET` | 포트원 웹훅 시크릿 `whsec_…` (9.6). 접두사 없는 base64 값도 받는다 |
+| `PORTONE_ALLOW_TEST_CHANNEL` | **테스트 단계에서만** `true`. 정확히 `true`일 때만 테스트 채널(`SelectedChannelType` `TEST`) 빌링키·결제를 받는다. 없거나 다른 값이면 꺼짐(기본) — **실결제 전환 전에 반드시 지운다**(9.8) |
 | `BILLING_CRON_SECRET` | 크론 호출 비밀. 운영자가 만든 충분히 긴 무작위 문자열 (예: `openssl rand -base64 48`) |
 | `ALLOWED_ORIGINS` | CORS 허용 origin 쉼표 목록. **웹 origin만** 넣는다 — 웹 배포 주소·로컬 웹 개발 주소 (예: `https://ridgeline.example.app,https://localhost:5183`). 데스크탑 앱은 결제 함수를 부르지 않으므로(결제는 웹에서) 넣을 값이 없다. `Origin: null`(파일·샌드박스 문서)은 목록과 관계없이 거부한다 |
 
@@ -267,8 +275,10 @@ done
 
 ```bash
 npx supabase secrets set \
-  TOSS_SECRET_KEY='<토스 시크릿 키>' \
-  TOSS_WEBHOOK_SECURITY_KEY='<토스 웹훅 보안 키>' \
+  PORTONE_API_SECRET='<포트원 V2 API Secret>' \
+  PORTONE_STORE_ID='<포트원 Store ID>' \
+  PORTONE_WEBHOOK_SECRET='<포트원 웹훅 시크릿>' \
+  PORTONE_ALLOW_TEST_CHANNEL='true' \
   BILLING_CRON_SECRET='<무작위 크론 비밀>' \
   ALLOWED_ORIGINS='<허용 origin 목록>'
 
@@ -276,7 +286,9 @@ npx supabase secrets list   # 이름만 확인 (값은 표시되지 않는 해�
 ```
 
 - 명령줄 인자는 셸 기록에 남는다. 남기지 않으려면 저장소 **밖**에 임시 파일을 만들어 `npx supabase secrets set --env-file <파일 경로>`로 넣고 파일을 지운다. 저장소 안의 `.env*` 파일에 서버 비밀을 넣지 않는다.
-- 비밀이 비어 있으면: `TOSS_SECRET_KEY` 없음 → prepare·confirm은 503 `NOT_CONFIGURED`, renew는 아무것도 하지 않고 503. `BILLING_CRON_SECRET` 없음 → renew는 항상 401. `TOSS_WEBHOOK_SECURITY_KEY` 없음 → 웹훅은 항상 401.
+- 비밀이 비어 있으면: `PORTONE_API_SECRET` 또는 `PORTONE_STORE_ID` 없음 → prepare·confirm은 503 `NOT_CONFIGURED`, renew는 아무것도 하지 않고 503. `BILLING_CRON_SECRET` 없음 → renew는 항상 401. `PORTONE_WEBHOOK_SECRET` 없음(또는 `whsec_<base64>`·`<base64>` 형식이 아님) → 웹훅은 항상 401.
+- `PORTONE_ALLOW_TEST_CHANNEL`이 꺼져 있으면: 테스트 채널로 발급한 빌링키는 confirm에서 `CUSTOMER_KEY_MISMATCH`로 거부되고, 테스트 채널에서 승인된 결제는 성공으로 보지 않고 `NEEDS_REVIEW`(`TEST_CHANNEL`)로 닫는다(9.9). 위 명령의 `PORTONE_ALLOW_TEST_CHANNEL='true'`는 테스트 단계용이다.
+- 이전 결제사 비밀(`TOSS_SECRET_KEY`·`TOSS_WEBHOOK_SECURITY_KEY`)이 남아 있으면 `npx supabase secrets unset TOSS_SECRET_KEY TOSS_WEBHOOK_SECURITY_KEY`로 지운다. 코드는 더 이상 읽지 않는다.
 - 비밀을 바꾼 뒤 재배포는 필요 없다(**확인 필요** — 반영이 늦으면 함수를 다시 배포한다).
 
 ### 9.5 갱신 스케줄러 (pg_cron + pg_net + Vault)
@@ -313,39 +325,68 @@ select cron.schedule(
 
 - `billing-renew`는 `verify_jwt = false`라 Supabase 키 헤더가 필요 없다. 공식 문서 예시는 `apikey` 헤더에 secret 키를 보내지만, 이 함수는 크론 비밀 헤더로만 인증하므로 secret 키를 Vault·요청에 둘 필요가 없다.
 - 문서 주의 사항: 요청이 큐에서 기다리는 동안 DB에 로그인할 수 있는 역할은 헤더 값을 읽을 수 있다. 크론 비밀은 `billing-renew` 호출에만 쓰이므로(유출돼도 할 수 있는 일은 "지금 갱신 처리 실행") 피해 범위가 작다.
-- `timeout_milliseconds`: 함수는 한 번에 최대 50건을 처리하고 실행 시간 예산(약 60초)을 넘기면 남은 건을 다음 실행으로 넘긴다. 토스 호출 한 번의 제한 시간이 60초(토스 문서: 승인에 최대 60초)라 예산 끝에 시작한 청구까지 끝나도록 넉넉히 잡았다(pg_net의 허용 최대값 **확인 필요**). 중간에 끊겨 남은 `PENDING`은 다음 실행이 조회해 정리한다.
+- `timeout_milliseconds`: 함수는 한 번에 최대 50건을 처리하고 실행 시간 예산(약 60초)을 넘기면 남은 건을 다음 실행으로 넘긴다. 청구 한 건은 포트원 결제 호출(제한 시간 60초)과 결과 조회(15초)로 최대 75초라 예산 끝에 시작한 청구까지 끝나도록 넉넉히 잡았다(pg_net의 허용 최대값 **확인 필요**). 중간에 끊겨 남은 `PENDING`은 다음 실행이 조회해 정리한다.
 - 확인: `select * from cron.job;`, 실행 기록 `select * from cron.job_run_details order by start_time desc limit 10;`, 응답 `select * from net._http_response order by created desc limit 10;`(응답 본문은 처리 건수 요약뿐이다).
 - 바꾸기: `select cron.unschedule('ridgeline-billing-renew');` 뒤 다시 등록. 크론 비밀을 바꾸면 함수 비밀과 Vault 값(`vault.update_secret`)을 함께 바꾼다.
 
 ### 9.6 웹훅 등록
 
-1. 토스페이먼츠 개발자센터의 **웹훅** 메뉴에서 웹훅을 추가한다(메뉴 위치 **확인 필요**).
-   - URL: `https://<프로젝트 ref>.supabase.co/functions/v1/billing-webhook`
-   - 이벤트: `BILLING_DELETED`(빌링키 삭제). 자동결제 승인은 요청 안에서 끝나므로 결제 상태 이벤트는 필요 없다.
-2. 웹훅 **보안 키**를 확인해 함수 비밀 `TOSS_WEBHOOK_SECURITY_KEY`에 넣는다(보안 키를 어디서 발급·확인하는지 **확인 필요**).
-3. 함수는 `tosspayments-webhook-signature`(`v1:<서명>`)와 `tosspayments-webhook-transmission-time` 헤더로 원문 본문의 HMAC-SHA256 서명을 검증하고, 전송 시각이 5분 안일 때만 받는다. 서명이 틀리면 401. 토스 웹훅 문서에 따르면 토스가 지원하는 모든 웹훅 이벤트에 서명 헤더가 붙으므로 `BILLING_DELETED`도 이 검증을 거친다.
-4. 처리: 그 빌링키의 구독이 유효 기간 안이면 `CANCELED`(기간 끝까지 사용, 다음 청구 없음), 기간이 지났으면 `EXPIRED`로 바꾸고 저장된 빌링키를 지운다. 모르는 이벤트·빌링키는 200으로 무시한다.
-5. 그 계정에 결과 확인 전 결제(`PENDING`)가 있거나, 갱신 스케줄러가 그 구독을 처리 중이거나, 쓰기 충돌이 계속되면 **500**을 돌려준다. 토스가 웹훅을 다시 보내므로 PENDING이 정리된 뒤 반영된다.
+1. 포트원 콘솔 [결제 연동] → [결제알림(Webhook) 관리]에서 **V2** 웹훅을 등록한다. 테스트 채널용과 실연동 채널용이 따로 있으므로(테스트/실연동 탭) 지금 쓰는 모드 쪽에 등록한다.
+   - 주소: `https://<프로젝트 ref>.supabase.co/functions/v1/billing-webhook`
+   - 웹훅 버전: 2024-04-25(본문 `{ type, timestamp, data }`).
+   - 쓰는 이벤트는 `BillingKey.Deleted`(빌링키 삭제)뿐이다. 다른 이벤트(`Transaction.*`, `BillingKey.Issued` 등)는 받아도 200으로 무시한다. 결제 승인은 요청 안에서 확인하므로 결제 상태 이벤트는 필요 없다.
+2. 표시되는 **웹훅 시크릿**(`whsec_…`)을 함수 비밀 `PORTONE_WEBHOOK_SECRET`에 넣는다.
+3. 함수는 Standard Webhooks 규격으로 검증한다: `webhook-id`·`webhook-timestamp`(초)·`webhook-signature`(`v1,<base64>`, 공백으로 여러 개) 헤더와 원문 본문으로 `HMAC-SHA256(시크릿의 base64 디코드, "<id>.<timestamp>.<본문>")`을 계산해 하나라도 맞고, 전송 시각이 지금과 5분 안일 때만 받는다. 틀리면 401.
+4. 처리: 그 빌링키의 구독이 유효 기간 안이면 `CANCELED`(기간 끝까지 사용, 다음 청구 없음), 기간이 지났으면 `EXPIRED`로 바꾸고 저장된 빌링키를 지운다. 모르는 이벤트·빌링키, JSON이 아닌 본문은 200으로 무시한다. 함수가 직접 빌링키를 지운 경우에도 웹훅이 오지만, 이미 지운 빌링키라 모르는 빌링키로 무시된다.
+5. 그 계정에 결과 확인 전 결제(`PENDING`)가 있거나, 갱신 스케줄러가 그 구독을 처리 중이거나, 쓰기 충돌이 계속되면 **500**을 돌려준다. 포트원이 200이 아닌 응답에 최대 5번까지 다시 보내므로 PENDING이 정리된 뒤 반영된다.
+6. 콘솔의 웹훅 테스트 호출로 401이 아닌 200이 오는지 확인한다(테스트 이벤트의 type이 무엇이든 서명이 맞으면 200).
 
 ### 9.7 클라이언트 설정
 
-`.env.local`에 클라이언트 키를 넣고 다시 빌드한다(5절과 같은 방식).
+`.env.local`에 Store ID와 채널 키를 넣고 다시 빌드한다(5절과 같은 방식).
 
 ```dotenv
-VITE_TOSS_CLIENT_KEY=<test_ck_ 또는 live_ck_로 시작하는 API 개별 연동 클라이언트 키>
+VITE_PORTONE_STORE_ID=<store-로 시작하는 Store ID>
+VITE_PORTONE_CHANNEL_KEY=<channel-key-로 시작하는 정기결제 채널 키>
 ```
 
-- 시크릿 키(`_sk_`·`_gsk_`)를 넣으면 build·dev가 실패한다. 없거나 형식이 다르면 구독 화면에 "결제가 아직 준비되지 않았습니다"가 보이고 다른 기능은 그대로 동작한다.
+- 형식이 다른 값(예: API Secret·웹훅 시크릿을 잘못 넣음)이 있으면 build·dev가 실패한다(메시지에 값은 담지 않는다). 비워 두면 build는 그대로 되고, 구독 화면에 "결제가 아직 준비되지 않았습니다"가 보이며 다른 기능은 그대로 동작한다.
+- 이전 변수 `VITE_TOSS_CLIENT_KEY`는 더 이상 읽지 않는다. 배포 환경(Vercel 등)의 환경 변수에서도 지운다.
 - 웹 배포 주소와 로컬 웹 개발 주소를 함수 비밀 `ALLOWED_ORIGINS`에 넣어야 브라우저에서 함수를 부를 수 있다(9.4). 데스크탑 앱은 결제 함수를 부르지 않는다.
+- 결제창은 `forceRedirect`로 열어 결과를 항상 복귀 주소의 쿼리(`?billing=return&…&billingKey=…` 또는 `&code=…`)로 받는다. 창의 형태(iframe·팝업·페이지 이동)는 결제사가 정한다.
+- 웹 CSP는 포트원 SDK(`script-src https://cdn.portone.io`)와 포트원 결제 서버(`connect-src`·`frame-src https://checkout-service.prod.iamport.co`)만 허용한다. 결제사(PG)를 정한 뒤 그 결제사 결제창이 다른 도메인의 스크립트·iframe을 쓰면 CSP 위반이 나므로, 테스트 채널에서 브라우저 콘솔을 보고 필요한 도메인을 `src/shared/security/ContentSecurityPolicy.ts`에 더한다(9.10).
+- 결제사에 따라 빌링키 발급에 구매자 전화번호·이름 등이 필수일 수 있다. 지금은 `customerId`·`email`·`fullName`만 보낸다. 테스트 채널에서 필수 값 오류가 나면 `src/web/PortOneBillingAdapter.ts`에서 보완한다.
 
-### 9.8 실결제 전제 (코드 밖)
+### 9.8 테스트 채널 확인 순서와 실연동 전환
 
-실제 결제를 받으려면 다음이 먼저 필요하다. 그 전에는 테스트 키로만 운영한다.
+**테스트 채널 확인 (실제 청구 없음)**
+
+1. **가장 먼저 — 토스 시절 구독 정리**: 운영 DB에 이전 결제사(토스페이먼츠)로 만든 구독이 있으면 **함수를 배포하기 전에** 지운다. 그 빌링키는 포트원에서 쓸 수 없어, 남겨 두면 새 `billing-renew`가 청구 시각마다 실패를 세고(`PAST_DUE` → 재시도 → `EXPIRED`) 빌링키 삭제 호출도 실패 로그를 남긴다(SQL Editor).
+   ```sql
+   -- 대상 확인 (토스 시절에 만든 구독 모두)
+   select user_id, status, next_charge_at from public.subscriptions;
+   -- 계정마다
+   delete from public.subscriptions where user_id = '<사용자 uuid>';
+   update private.billing_customers set billing_key = null where user_id = '<사용자 uuid>';
+   -- 남은 PENDING 결제가 없는지 확인 (있으면 새 갱신 실행이 포트원 조회 "결제 없음"으로 FAILED로 닫는다)
+   select id, kind, created_at from public.payments where status = 'PENDING';
+   ```
+   끝난 `payments` 행(`DONE`·`FAILED`)은 기록으로 남긴다.
+2. 9.1의 테스트 채널·값 확보 → 9.4 함수 비밀 설정(**`PORTONE_ALLOW_TEST_CHANNEL=true` 포함**) → 9.3 함수 재배포 → 9.7 클라이언트 값으로 웹 배포.
+3. 웹에서 구독 → 카드 등록 → 첫 결제가 `DONE`, 구독이 `ACTIVE`인지 확인한다. 포트원 콘솔 [결제 내역]에 같은 주문번호(`rl…`, 36자)가 보여야 한다.
+4. 해지·재개, 콘솔에서 빌링키 삭제 → 웹훅으로 `CANCELED` 전환을 확인한다.
+5. 결제창에서 사용자가 창을 닫았을 때 복귀 주소의 `code` 값을 함수 로그가 아닌 브라우저 주소창으로 확인한다(9.10의 사용자 취소 항목).
+
+**실연동 전환 (코드 밖 전제)**
+
+실제 결제를 받으려면 다음이 먼저 필요하다. 그 전에는 테스트 채널로만 운영한다.
 
 - 사업자등록, 통신판매업 신고
-- 토스페이먼츠 가맹 계약과 **자동결제(빌링) 계약 심사** — 자동결제는 별도 심사를 거쳐야 라이브 키로 쓸 수 있다
-- 사이트에 사업자 정보·이용약관·환불 규정 게시(`Terms.html`), 개인정보처리방침에 결제 처리 위탁(토스페이먼츠) 명시
-- 라이브 전환: 함수 비밀 `TOSS_SECRET_KEY`를 `live_sk_`로, 클라이언트 `VITE_TOSS_CLIENT_KEY`를 `live_ck_`로 바꾸고, 웹훅·보안 키를 라이브 환경 기준으로 다시 확인한다.
+- 결제사와 가맹 계약, **정기결제(빌링) 심사** — 포트원 콘솔에서 결제사 계약을 신청할 수 있다
+- 사이트에 사업자 정보·이용약관·환불 규정 게시(`Terms.html`), 개인정보처리방침에 결제 처리 위탁(포트원·계약한 결제사) 명시. **지금 `Terms.html`·`Privacy.html`은 이전 결제대행사(토스페이먼츠)를 적고 있으므로 결제사가 정해진 뒤 고친다.**
+- **테스트 채널 허용 끄기(필수)**: 실결제를 받기 전에 `npx supabase secrets unset PORTONE_ALLOW_TEST_CHANNEL`로 지운다(`secrets list`에 없어야 한다). 테스트 채널 키(`VITE_PORTONE_CHANNEL_KEY`)는 이미 배포한 옛 웹 번들에 공개돼 있어 누구나 그 채널로 빌링키를 발급할 수 있다. 허용이 켜진 채로 두면 테스트 채널 빌링키(실제 청구 없음)로 구독을 시작하거나 갱신해 Plus를 무료로 쓸 수 있다. 꺼져 있으면 서버가 빌링키 조회·결제 조회의 채널 type이 `LIVE`인 것만 받는다.
+- 전환: 콘솔에 **실연동** 채널을 추가하고, 클라이언트 `VITE_PORTONE_CHANNEL_KEY`를 실연동 채널 키로 바꿔 웹을 다시 배포한다. 실연동 탭에 웹훅을 다시 등록하고 그 시크릿으로 `PORTONE_WEBHOOK_SECRET`을 바꾼다. Store ID·API Secret은 테스트와 같다(**확인 필요** — 실연동용 API Secret을 따로 발급해야 하는지 콘솔에서 확인).
+- 테스트 채널로 만든 빌링키는 실연동 채널로 청구할 수 없다. 전환 전 테스트 구독은 1번처럼 정리한다(허용을 끈 뒤 남은 테스트 구독의 갱신 승인은 `NEEDS_REVIEW`(`TEST_CHANNEL`)로 닫히고 빌링키가 지워진다).
 
 ### 9.9 운영 메모
 
@@ -364,26 +405,32 @@ VITE_TOSS_CLIENT_KEY=<test_ck_ 또는 live_ck_로 시작하는 API 개별 연동
 - 구독 행의 모든 쓰기는 `version` compare-and-set(`ridgeline_billing_write_subscription`)이다. 해지·재개·웹훅은 읽은 version이 바뀌었으면 다시 읽어 판단한다(최대 3번, 그래도 충돌이면 500 `UNKNOWN`). 그래서 "해지가 읽음 → 갱신이 반영 → 해지가 씀" 순서여도 갱신 결과(새 주기)를 덮어쓰지 않는다.
 - 갱신 스케줄러는 점유 토큰(`renewal_lease`)을 적은 행만 처리하고, 점유 중에는 해지·재개·웹훅 쓰기를 받지 않는다(500, 잠시 뒤 다시).
 - 첫 결제 `PENDING`이 있는 계정(기간이 끝난 해지 예약을 재구독 확정하는 중)은 갱신 점유 대상에서 빠지고, 만료 처리도 직전에 `PENDING`을 다시 확인해 있으면 건너뛴다. 만료 처리가 새 구독의 빌링키를 지우지 않게 하기 위함이다.
-- 첫 결제(`ridgeline_billing_claim_first_payment`)와 갱신 청구(`ridgeline_billing_claim_renewal_payment`)는 계정 단위 advisory 잠금 안에서 허용 조건·진행 중 결제 없음을 확인하고 `PENDING` 행을 넣는다. 탭 두 개에서 서로 다른 authKey로 확정해도 한 번만 청구된다.
-- 토스 호출은 제한 시간 60초, 빌링키 발급·청구에 주문번호 기반 `Idempotency-Key`(`issue-<orderId>`·`charge-<orderId>`)를 보낸다. 같은 키로 다시 보내면 토스가 첫 응답을 돌려주고(15일 유효), 첫 요청이 처리 중이면 409 `IDEMPOTENT_REQUEST_PROCESSING` → 결과 불명으로 다룬다.
+- 첫 결제(`ridgeline_billing_claim_first_payment`)와 갱신 청구(`ridgeline_billing_claim_renewal_payment`)는 계정 단위 advisory 잠금 안에서 허용 조건·진행 중 결제 없음을 확인하고 `PENDING` 행을 넣는다. 탭 두 개에서 서로 다른 빌링키로 확정해도 한 번만 청구된다.
+- 포트원 결제 호출(`POST /payments/{주문번호}/billing-key`)은 제한 시간 60초, 빌링키 조회·결제 조회·빌링키 삭제는 15초다. 멱등키 헤더는 없고, 주문번호를 포트원 `paymentId`로 쓰므로 같은 주문번호는 한 번만 결제된다. 이미 결제된 주문번호로 다시 청구하면 `ALREADY_PAID` → 결제 조회로 그 결과를 쓴다.
+- 결제 호출이 `PG_PROVIDER`(결제사 오류)로 끝나면 결제 조회로 확인한다: `FAILED`면 카드 거절(`CARD_REJECTED`), `PAID`면 성공, 그 밖·조회 실패면 결과 불명.
+- 결제 호출이 성공해도 결제 조회의 상태가 `PAID`이고, 채널 type이 `LIVE`(또는 `PORTONE_ALLOW_TEST_CHANNEL=true`)이고, 응답에 `billingKey`가 있으면 청구한 빌링키와 같고, 금액이 같을 때만 성공으로 본다(200·`ALREADY_PAID`·`PG_PROVIDER` 뒤 조회 모두). 채널·빌링키가 맞지 않는 승인은 다시 청구하지 않고 `NEEDS_REVIEW`로 닫는다 — 미리 결제된 주문번호(`ALREADY_PAID`)로 다른 빌링키의 결제를 성공으로 오인하지 않게. 조회가 실패하면 결과 불명(PENDING으로 두고 다음 실행이 정리).
+- 결제 호출이 오류 type을 알아볼 수 없는 4xx(JSON이 아님·type 없음)나 408로 끝나면 확정 실패가 아니라 결과 불명(`UNRECOGNIZED_ERROR`)으로 보고 PENDING으로 둔다. 알아볼 수 있는 포트원 오류 type은 원래 분류대로다.
+- **운영자 설정 오류**: 결제 호출이 `UNAUTHORIZED`·`FORBIDDEN`·`CHANNEL_NOT_FOUND`(API Secret·권한·채널 설정 문제)로 끝나면 고객 결제 실패로 세지 않는다. 갱신은 그 결제 행을 그 코드로 `FAILED`로 닫고(포트원에 결제가 만들어지지 않았다), 재시도 횟수·상태·빌링키는 그대로 둔 채 다음 청구 시각만 6시간 뒤로 미룬다(`PROVIDER_CONFIG_RETRY_DELAY_MS`). 함수 로그에 `renewal_provider_config_error`(code = 오류 type)가 남는다. 첫 결제(confirm)는 503 `NOT_CONFIGURED`를 돌려준다. 주기마다 시도 번호는 10개뿐이라, 설정 오류를 2–3일 넘게 두면 시도 번호가 소진돼(`ATTEMPTS_EXHAUSTED`) 실패로 세기 시작한다 — 로그를 보면 바로 고친다.
 
-**구독은 바뀌었는데 결제가 안 닫힌 경우**: 갱신에서 구독 쓰기(다음 주기로 넘김·실패 반영) 뒤 결제 닫기가 DB 오류로 실패하면 결제가 `PENDING`으로 남는다. 다음 갱신 실행(10분 이상 지난 PENDING)이 구독의 청구 시각이 그 결제 생성 시각보다 뒤인 것(= 이미 반영됨, `isRenewalPaymentApplied`)을 보고, 토스 조회 결과대로 결제만 닫는다(`DONE`·`FAILED`·`NEEDS_REVIEW`). 주기를 한 번 더 넘기거나 실패를 두 번 세지 않고, 다음 청구 시각까지 기다리지 않으므로 해지·웹훅도 곧 풀린다. 첫 결제는 `isFirstPaymentApplied`가 같은 일을 한다.
+**구독은 바뀌었는데 결제가 안 닫힌 경우**: 갱신에서 구독 쓰기(다음 주기로 넘김·실패 반영) 뒤 결제 닫기가 DB 오류로 실패하면 결제가 `PENDING`으로 남는다. 다음 갱신 실행(10분 이상 지난 PENDING)이 구독의 청구 시각이 그 결제 생성 시각보다 뒤인 것(= 이미 반영됨, `isRenewalPaymentApplied`)을 보고, 포트원 조회 결과대로 결제만 닫는다(`DONE`·`FAILED`·`NEEDS_REVIEW`). 주기를 한 번 더 넘기거나 실패를 두 번 세지 않고, 다음 청구 시각까지 기다리지 않으므로 해지·웹훅도 곧 풀린다. 첫 결제는 `isFirstPaymentApplied`가 같은 일을 한다.
 
-**결과 확인 중(UNKNOWN)**: 결제 승인 응답을 받지 못하면(타임아웃·토스 5xx) 결제 행이 `PENDING`으로 남고 사용자는 "알 수 없는 오류"를 본다. 다음 갱신 실행(10분 이상 지난 PENDING)이 주문번호로 토스에 조회해 승인됐으면 구독을 만들거나 다음 주기로 넘기고, 결제가 없거나 실패면 `FAILED`로 닫는다. 그동안 같은 계정의 새 결제·해지·웹훅 반영은 막힌다.
+**결과 확인 중(UNKNOWN)**: 결제 승인 응답을 받지 못하면(타임아웃·포트원 5xx·승인 뒤 조회 실패) 결제 행이 `PENDING`으로 남고 사용자는 "알 수 없는 오류"를 본다. 다음 갱신 실행(10분 이상 지난 PENDING)이 주문번호로 포트원에 조회해 `PAID`면 구독을 만들거나 다음 주기로 넘기고, 결제가 없거나 `FAILED`·`CANCELLED`면 `FAILED`로 닫는다(`failure_code`에 그 상태). `READY`·`PAY_PENDING`(아직 결과 없음)이면 그대로 두고 다시 청구하지 않는다. `PARTIAL_CANCELLED`(승인 뒤 일부 취소)는 `NEEDS_REVIEW`(`AMOUNT_MISMATCH`)로 닫는다. 그동안 같은 계정의 새 결제·해지·웹훅 반영은 막힌다.
 
-**하루 시도 횟수**: 주문번호는 `rl_<사용자>_<주기 시작 날짜(KST)>_<시도 번호 0–9>`다. 같은 날짜 접두사로 10번을 다 쓰면
+**하루 시도 횟수**: 주문번호는 `rl` + `<사용자 UUID의 base36 25자>` + `<주기 시작 날짜 yyyymmdd(KST)>` + `<시도 번호 0–9>`(36자, 소문자·숫자 — 결제사 공통 제한 40자·영숫자 안)다. 같은 날짜 접두사로 10번을 다 쓰면
 
-- `billing-confirm`은 토스를 부르지 않고 402 `PAYMENT_FAILED`(로그 `confirm_claim_rejected`, code `ATTEMPTS_EXHAUSTED`). 다음 날(KST) 다시 시도할 수 있다.
+- `billing-confirm`은 포트원 결제를 부르지 않고 402 `PAYMENT_FAILED`(로그 `confirm_claim_rejected`, code `ATTEMPTS_EXHAUSTED`). 다음 날(KST) 다시 시도할 수 있다.
 - `billing-renew`는 청구 없이 실패 1회로 센다(로그 `renewal_attempts_exhausted`) — `PAST_DUE`·24시간 뒤 재시도, 4번째면 `EXPIRED`.
 
 **운영자 확인 필요 결제 (`NEEDS_REVIEW`)**: 승인은 났지만 구독에 반영할 수 없는 결제다. 자동 환불하지 않는다. 함수 로그에 `payment_needs_review`(code = 사유, paymentId = `payments.id`)가 남는다.
 
 | 사유(`failure_code`) | 상황 | 자동 처리 |
 | --- | --- | --- |
-| `AMOUNT_MISMATCH` | 승인 금액이 그 결제의 요청 금액과 다름 | 빌링키 삭제(다음 청구는 토스 호출 없이 실패하므로 재청구 없음), 구독은 실패로 처리(갱신) 또는 만들지 않음(첫 결제) |
+| `AMOUNT_MISMATCH` | 승인 금액이 그 결제의 요청 금액과 다름, 또는 결과 확인 조회에서 일부 취소(`PARTIAL_CANCELLED`) | 빌링키 삭제(다음 청구는 포트원 호출 없이 실패하므로 재청구 없음), 구독은 실패로 처리(갱신) 또는 만들지 않음(첫 결제) |
 | `SUBSCRIPTION_NOT_ACTIVE` | 갱신 승인을 확인했을 때 구독이 이미 해지·만료됨 | 없음 |
 | `INTERVAL_MISMATCH` | 남은 갱신 결제의 주기가 현재 구독과 다름 | 다음 주기로 넘긴다(이미 낸 돈으로 이용, 같은 주기 재청구 없음). 주기 차이 금액은 운영자가 정산 |
 | `SUBSCRIPTION_NOT_STARTABLE` | 첫 결제 승인을 반영하려 했는데 이미 다른 구독이 있음 | 없음 |
+| `TEST_CHANNEL` | 승인된 결제가 테스트 채널(또는 채널 type 없음)에서 났는데 `PORTONE_ALLOW_TEST_CHANNEL`이 꺼져 있음 — 실결제가 아님 | `AMOUNT_MISMATCH`와 같음(빌링키 삭제, 성공으로 반영하지 않음, 새 주문번호로 재청구 없음) |
+| `PAYMENT_BILLING_KEY_MISMATCH` | 결제 조회 응답의 빌링키가 청구한 빌링키와 다름(미리 결제된 주문번호 등) | `AMOUNT_MISMATCH`와 같음 |
 
 SQL Editor에서 조회한다.
 
@@ -396,7 +443,7 @@ order by created_at desc;
 
 남은 갱신 결제의 금액은 그 결제를 만들 때의 금액과 승인 금액으로만 비교한다. 요금을 바꿔 배포한 뒤 남은 옛 금액 결제도 승인됐으면 정상 반영된다(재청구 없음).
 
-확인 뒤 토스페이먼츠 상점관리자에서 환불(결제 취소)하거나 구독을 수동으로 맞춘다. 처리한 행은 상태를 바꾸지 말고(감사 기록) 별도 메모로 관리한다.
+확인 뒤 포트원 콘솔 [결제 내역]에서 환불(결제 취소)하거나 구독을 수동으로 맞춘다. 처리한 행은 상태를 바꾸지 말고(감사 기록) 별도 메모로 관리한다.
 
 **계정 삭제 절차** (결제 기록은 남긴다)
 
@@ -404,11 +451,11 @@ order by created_at desc;
    ```sql
    select id, status from public.payments where user_id = '<사용자 uuid>' and status = 'PENDING';
    ```
-2. 저장된 빌링키를 토스에서 삭제한다(상점관리자, 또는 시크릿 키로 `DELETE https://api.tosspayments.com/v1/billing/<빌링키>`). 빌링키는 SQL Editor에서만 조회하고 어디에도 기록하지 않는다.
+2. 저장된 빌링키를 포트원에서 삭제한다(콘솔 [빌링키 내역], 또는 API Secret으로 `DELETE https://api.portone.io/billing-keys/<빌링키>?storeId=<Store ID>`). 빌링키는 SQL Editor에서만 조회하고 어디에도 기록하지 않는다.
    ```sql
    select billing_key from private.billing_customers where user_id = '<사용자 uuid>';
    ```
-3. 결제 고객 행을 지운다(뒤따르는 `BILLING_DELETED` 웹훅은 모르는 빌링키로 무시된다).
+3. 결제 고객 행을 지운다(뒤따르는 `BillingKey.Deleted` 웹훅은 모르는 빌링키로 무시된다).
    ```sql
    delete from private.billing_customers where user_id = '<사용자 uuid>';
    ```
@@ -416,21 +463,21 @@ order by created_at desc;
 
 **기타**
 
-- **환불**은 자동화하지 않는다. 토스페이먼츠 상점관리자에서 처리한다.
-- 함수 로그(대시보드 Edge Functions → Logs)에는 이벤트 이름, 오류 코드, 결제 행 id(`payments.id`)만 남는다. 키·빌링키·authKey·customerKey·사용자 ID·주문번호는 남기지 않는다.
-- Edge Function 실행 시간 제한: `billing-confirm`은 토스 호출 두 번(각 최대 60초)이라 최악의 경우 2분을 넘길 수 있다. 요금제별 실행 시간 제한을 확인한다(**확인 필요**). 중간에 끊겨도 `PENDING`이 남아 갱신 실행이 조회 후 정리한다.
+- **환불**은 자동화하지 않는다. 포트원 콘솔에서 처리한다.
+- 함수 로그(대시보드 Edge Functions → Logs)에는 이벤트 이름, 오류 코드, 결제 행 id(`payments.id`)만 남는다. 키·빌링키·customerKey·사용자 ID·주문번호·포트원/결제사 원문 메시지는 남기지 않는다.
+- Edge Function 실행 시간 제한: `billing-confirm`은 빌링키 조회(15초)·결제(60초)·결제 조회(15초)로 최악의 경우 90초(실패 시 빌링키 삭제 15초가 더해질 수 있다)다. 요금제별 실행 시간 제한(작성 시점 기본 150초)을 확인한다(**확인 필요**). 중간에 끊겨도 `PENDING`이 남아 갱신 실행이 조회 후 정리한다.
 
 ### 9.10 적용 후 확인 체크리스트
 
-로컬에 Postgres·Deno·토스 실호출 환경이 없어 코드 검사(정적 검사·단위 테스트)로만 확인한 항목이다(8번은 메모리 저장소 테스트로만 확인). 테스트 환경에 처음 적용한 뒤 하나씩 확인한다.
+로컬에 Postgres·Deno·포트원 실호출 환경이 없어 코드 검사(정적 검사·단위 테스트)로만 확인한 항목이다(8번은 메모리 저장소 테스트로만 확인). 테스트 환경에 처음 적용한 뒤 하나씩 확인한다.
 
 1. **마이그레이션**: `0002_Subscription.sql`을 새 DB와, 이미 한 번 적용한 DB에 다시 실행했을 때 둘 다 오류 없이 끝나고 같은 스키마가 되는지(`version` 열, `payments.user_id` nullable·`on delete set null`, 상태 check의 `NEEDS_REVIEW`).
 2. **선점 원자성**: SQL Editor 세션 두 개에서 같은 계정으로 `ridgeline_billing_claim_first_payment`를 동시에 호출(`begin;` 안에서 한쪽을 커밋 전까지 붙잡기)했을 때 `PENDING`이 한 건만 생기고 다른 쪽은 `PAYMENT_IN_PROGRESS`·`ALREADY_SUBSCRIBED`인지.
 3. **권한**: 로그인 사용자(authenticated) JWT로 `/rest/v1/rpc/ridgeline_billing_*`를 직접 호출하면 거부되는지, `ridgeline_is_subscriber(남의 uid)`가 `false`인지.
-4. **토스 연동(테스트 키)**: `Idempotency-Key` 헤더가 받아들여지는지(같은 키 재전송 시 첫 응답), 호출 제한 시간 60초, `GET /v1/payments/orders/{orderId}` 조회 응답 형식, 빌링키 삭제 뒤 `BILLING_DELETED` 웹훅이 오는지와 서명(`tosspayments-webhook-signature`)·전송 시각(`tosspayments-webhook-transmission-time`) 헤더 형식.
+4. **포트원 연동(테스트 채널)**: 빌링키 발급 뒤 복귀 주소에 `billingKey`가 붙는지, 실패·창 닫기 때 붙는 `code` 값(사용자 취소 코드 — 지금은 알려진 값이 없어 결제 실패로 안내한다. 확인되면 `src/shared/billing/BillingCallback.ts`의 `USER_CANCEL_CODES`에 더한다), 빌링키 조회 응답의 `customer.id`·`methods[].card.issuer`, 결제 조회의 상태 값(`PAY_PENDING` 등), 주문번호 36자가 고른 결제사에서 받아들여지는지, 빌링키 삭제 뒤 `BillingKey.Deleted` 웹훅과 Standard Webhooks 헤더 형식.
 5. **Deno 배포**: `npm:@supabase/supabase-js@2` 번들링, 서비스 키 환경 변수(`SUPABASE_SECRET_KEYS` JSON 형식·`SUPABASE_SERVICE_ROLE_KEY`) 읽기, 요금제의 함수 실행 시간 한도.
 6. **크론**: pg_net `timeout_milliseconds` 값이 허용되는지, `cron.job_run_details`·`net._http_response`에 매시 실행 기록과 200 응답이 남는지.
-7. **웹 CSP**: 실제 토스 결제창에서 CSP 위반이 없는지(`form-action 'none'`, 모바일 리디렉트 흐름, 카드사 이미지 등 `img-src`). 브라우저 개발자 도구 콘솔로 확인한다.
+7. **웹 CSP**: 고른 결제사의 실제 결제창에서 CSP 위반이 없는지(`form-action 'none'`, 결제사 도메인의 스크립트·iframe, 모바일 리디렉트 흐름, 카드사 이미지 등 `img-src`). 브라우저 개발자 도구 콘솔로 확인한다. SDK의 오류 수집(Sentry) 전송은 허용하지 않았으므로 콘솔에 그 위반이 보여도 결제에는 영향이 없다.
 8. **결제 닫기 실패 복구**: 갱신 청구 성공 직후 `ridgeline_billing_settle_payment`가 실패하도록 만든 뒤(예: 테스트 DB에서 그 함수의 execute 권한을 잠시 회수), 10분 뒤 다음 실행에서 결제만 `DONE`으로 닫히고 구독의 `cycle_index`·`version`이 다시 바뀌지 않는지, 그 뒤 해지가 되는지.
 9. **CORS**: supabase-js `functions.invoke`가 보내는 요청 헤더가 허용 헤더 목록(`authorization, x-client-info, apikey, content-type`)을 통과하는지(preflight가 204인지).
 

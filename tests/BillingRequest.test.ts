@@ -46,23 +46,24 @@ describe('parsePrepareRequest', () => {
 });
 
 describe('parseConfirmRequest', () => {
-  const body = { authKey: 'bln_auth', customerKey: CUSTOMER_KEY, interval: 'MONTH' };
+  const body = { billingKey: 'billing-key-fake', customerKey: CUSTOMER_KEY, interval: 'MONTH' };
 
-  it('authKey·customerKey·interval을 돌려준다', () => {
+  it('billingKey·customerKey·interval을 돌려준다', () => {
     expect(parseConfirmRequest(body)).toEqual({
       ok: true,
-      authKey: 'bln_auth',
+      billingKey: 'billing-key-fake',
       customerKey: CUSTOMER_KEY,
       interval: PlanInterval.MONTH,
     });
-    expect(parseConfirmRequest({ ...body, authKey: 'a'.repeat(300) }).ok).toBe(true);
+    expect(parseConfirmRequest({ ...body, billingKey: 'a'.repeat(200) }).ok).toBe(true);
   });
 
   it.each([
-    { authKey: '' },
-    { authKey: 'a'.repeat(301) },
-    { authKey: 'a\nb' },
-    { authKey: 12 },
+    { billingKey: '' },
+    { billingKey: 'a'.repeat(201) },
+    { billingKey: 'a\nb' },
+    { billingKey: 12 },
+    { billingKey: undefined, authKey: 'bln_auth' },
     { customerKey: 'short' },
     { customerKey: undefined },
     { interval: 'DAY' },
