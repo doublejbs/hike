@@ -1,4 +1,5 @@
 import { useAccountStore } from '@renderer/state/AccountStore';
+import { openAccountDeleteDialog } from '@renderer/cloud/AccountDeleteService';
 import { selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { useLoginPromptState } from '@renderer/ui/account/useLoginPromptState';
 import { describeBetaNotice } from '@renderer/ui/billing/SubscriptionDisplay';
@@ -30,6 +31,10 @@ export const useMobileSettingsTabState = () => {
   const termsUrl = window.hike.getTermsUrl();
 
   /** 로그아웃하면 이 기기의 오프라인 지도도 모두 지운다 (docs/MobileSpec.md 17.7) */
+  const handleDeleteAccount = () => {
+    openAccountDeleteDialog();
+  };
+
   const handleSignOut = () => {
     void signOutAndClearOfflinePacks();
   };
@@ -61,6 +66,7 @@ export const useMobileSettingsTabState = () => {
     appVersion: APP_VERSION,
     handleSignIn,
     handleSignOut,
+    handleDeleteAccount,
     handleOpenAttribution,
     handleOpenPrivacyPolicy,
     handleOpenTerms,

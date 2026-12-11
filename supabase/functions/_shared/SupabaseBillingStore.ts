@@ -304,6 +304,9 @@ export const createSupabaseBillingStore = (rpc: RpcFn): BillingStorePort => {
     await call('ridgeline_billing_release_renewal', { p_user_id: userId, p_lease: lease });
   };
 
+  const deleteAccount = async (userId: string): Promise<boolean> =>
+    (await call('ridgeline_delete_account', { p_user_id: userId })) === true;
+
   return {
     findSubscription,
     writeSubscription,
@@ -319,5 +322,6 @@ export const createSupabaseBillingStore = (rpc: RpcFn): BillingStorePort => {
     listStalePendingPayments,
     claimRenewals,
     releaseRenewal,
+    deleteAccount,
   };
 };

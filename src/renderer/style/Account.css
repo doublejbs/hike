@@ -420,3 +420,61 @@
 .star-btn[aria-busy='true'] {
   cursor: progress;
 }
+
+/* 계정 삭제 확인 창 (F35 — 웹·앱 공용) */
+.account-delete-dialog {
+  gap: 12px;
+  padding: 20px;
+}
+
+.account-delete-dialog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.account-delete-dialog__error {
+  margin: 0;
+  color: var(--danger-bright);
+  font-size: 13px;
+}
+
+.account-delete-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.account-delete-dialog__actions .btn {
+  min-height: 40px;
+}
+
+.account-menu__item--danger {
+  color: var(--danger-bright);
+}
+
+/* Apple 로그인 (Apple HIG): 흰 바탕·검은 글자와 Apple 로고 */
+.login-provider--apple {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+}
+
+.login-provider--apple:hover:not(:disabled) {
+  border-color: #e8e8ed;
+  background: #e8e8ed;
+  color: #000;
+}
+
+.login-provider__mark--logo {
+  border: 0;
+  background: transparent;
+  color: currentcolor;
+}

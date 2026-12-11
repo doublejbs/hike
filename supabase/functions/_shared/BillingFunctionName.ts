@@ -6,4 +6,6 @@ export enum BillingFunctionName {
   RESUME = 'billing-resume',
   RENEW = 'billing-renew',
   WEBHOOK = 'billing-webhook',
+  /** 계정 삭제 (F35 — 빌링키 정리 후 계정 삭제) */
+  ACCOUNT_DELETE = 'account-delete',
 }

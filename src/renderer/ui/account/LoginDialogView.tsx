@@ -1,8 +1,10 @@
+import { AuthProvider } from '@shared/cloud/AuthProvider';
 import { ToastLevel } from '@renderer/model/ToastLevel';
 import { CalloutView } from '@renderer/ui/common/CalloutView';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { BrandMarkView } from '@renderer/ui/shell/BrandMarkView';
+import { AppleLogoView } from './AppleLogoView';
 import { EmailLoginFormView } from './EmailLoginFormView';
 import { hasPrivacyPolicyUrl } from './PrivacyPolicyLink';
 import { PROVIDER_CONTINUE_LABELS, PROVIDER_LABELS, PROVIDER_MONOGRAMS } from './ProviderLabel';
@@ -73,9 +75,15 @@ export const LoginDialogView = () => {
               disabled={isSigningIn}
               onClick={() => handleSignIn(provider)}
             >
-              <span className="login-provider__mark" aria-hidden="true">
-                {PROVIDER_MONOGRAMS[provider]}
-              </span>
+              {provider === AuthProvider.APPLE ? (
+                <span className="login-provider__mark login-provider__mark--logo" aria-hidden="true">
+                  <AppleLogoView />
+                </span>
+              ) : (
+                <span className="login-provider__mark" aria-hidden="true">
+                  {PROVIDER_MONOGRAMS[provider]}
+                </span>
+              )}
               <span className="login-provider__label">
                 {pendingProvider === provider
                   ? `${PROVIDER_LABELS[provider]} 로그인 중…`

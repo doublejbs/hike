@@ -709,3 +709,30 @@ order by 1 desc;
 ```
 
 기록 함수는 anon도 부를 수 있어 누구나 행을 넣을 수 있다. 이상한 행이 많이 쌓이면 게이트웨이에서 요청 수를 제한한다(범위 밖).
+
+## 15. 계정 삭제 (F35)
+
+앱스토어 심사 지침 5.1.1(v)에 따라 앱 설정과 웹 계정 메뉴에서 계정을 지울 수 있다.
+
+1. `supabase/migrations/0007_AccountDeletion.sql` 적용 — service_role 전용 함수 `ridgeline_delete_account`.
+2. Edge Function 배포: `supabase functions deploy account-delete --project-ref <ref>` (설정은 `supabase/config.toml` — 함수 안에서 JWT 검증). 비밀 값은 결제 함수와 같은 것을 쓴다(포트원 빌링키 삭제).
+3. 함수 비밀 `ALLOWED_ORIGINS`에 모바일 앱 origin을 더한다: iOS `capacitor://localhost`, Android `https://localhost`. 앱의 WebView가 이 Origin으로 함수를 부른다(없으면 403).
+
+삭제 순서: 결과 확인 전 결제가 있으면 거절(잠시 뒤 다시) → 저장된 빌링키를 포트원에서 삭제(실패해도 계속) → `auth.users` 행 삭제. 계획·설정·즐겨찾기·최근 산·공유·현장 제보·구독·결제 고객 정보는 외래 키로 함께 지워지고, 결제 기록(payments)과 이용 기록(app_events)은 계정 연결만 끊고 남는다.
+
+## 16. Apple 로그인 (iOS 앱 심사 4.8)
+
+iOS 앱이 Google·카카오 로그인을 쓰므로 Apple 로그인도 있어야 한다. 앱 코드는 준비되어 있고(`AuthProvider.APPLE`, Apple 모양 버튼), 아래 설정만 하면 로그인 창에 나타난다. 비밀 값(키 파일·Client Secret)은 운영자가 직접 다룬다.
+
+1. Apple Developer → Certificates, Identifiers & Profiles
+   - App ID `app.trailstudio`에 **Sign in with Apple** 사용을 켠다.
+   - **Services ID**를 만든다(예: `app.trailstudio.signin`). Sign in with Apple을 켜고 Configure에서 Primary App ID는 `app.trailstudio`, Domain은 `<ref>.supabase.co`, Return URL은 `https://<ref>.supabase.co/auth/v1/callback`.
+   - **Key**를 만들어 Sign in with Apple을 켜고 `.p8` 파일을 받는다(한 번만 받을 수 있다). Key ID와 Team ID를 적어 둔다.
+2. Supabase 대시보드 → Authentication → Sign In / Providers → Apple
+   - 켜고 Client IDs에 Services ID(웹 OAuth용)를 넣는다.
+   - Secret Key: Supabase 문서의 생성 도구로 `.p8`·Key ID·Team ID·Services ID에서 Client Secret(JWT)을 만들어 넣는다. **6개월마다 만료**되므로 갱신 일정을 적어 둔다.
+3. 웹·앱 빌드 환경 `VITE_AUTH_PROVIDERS`에 `apple`을 더한다(예: `apple,google,kakao` — 버튼이 이 순서로 나온다). 웹은 `.env.local` 수정 후 다시 배포, 앱은 다시 빌드.
+4. 확인: 로그인 창에 "Apple로 계속하기"(흰 버튼·Apple 로고)가 보이고, 웹과 iOS 앱에서 로그인한 뒤 돌아오는지.
+
+참고: Apple로 로그인한 사용자가 계정을 지울 때 Apple 토큰 철회(revoke)는 하지 않는다(Supabase가 Apple refresh token을 넘겨주지 않는다). 사용자는 iPhone 설정 → Apple ID → Apple로 로그인에서 연결을 끊을 수 있다.
+

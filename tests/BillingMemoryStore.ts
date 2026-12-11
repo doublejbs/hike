@@ -43,6 +43,7 @@ export const createMemoryStore = (clock: () => number) => {
   const subscriptions = new Map<string, StoredSubscription>();
   const customers = new Map<string, CustomerRecord>();
   const payments: StoredPayment[] = [];
+  const deletedUsers = new Set<string>();
   const hooks: MemoryHooks = { beforeWrite: null };
   let leaseSequence = 0;
   let paymentSequence = 0;
@@ -306,7 +307,17 @@ export const createMemoryStore = (clock: () => number) => {
         row.leaseUntil = null;
       }
     },
+    deleteAccount: async (userId) => {
+      // DB와 같이: 구독·고객 정보는 함께 지우고 결제 기록은 계정 연결만 끊는다
+      const existed = !deletedUsers.has(userId);
+
+      deletedUsers.add(userId);
+      subscriptions.delete(userId);
+      customers.delete(userId);
+
+      return existed;
+    },
   };
 
-  return { store, subscriptions, customers, payments, hooks };
+  return { store, subscriptions, customers, payments, hooks, deletedUsers };
 };

@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { AccountDeleteDialogView } from '@renderer/ui/account/AccountDeleteDialogView';
 import { AccountSplashView } from '@renderer/ui/account/AccountSplashView';
 import { LoginDialogView } from '@renderer/ui/account/LoginDialogView';
 import { SetupGuideView } from '@renderer/ui/account/SetupGuideView';
@@ -32,6 +33,7 @@ export const MobileApp = () => {
         </Suspense>
       </div>
       <LoginDialogView />
+      <AccountDeleteDialogView />
     </>
   );
 };
