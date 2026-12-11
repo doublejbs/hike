@@ -1,7 +1,7 @@
 /* 좁은 화면(F33): 위쪽 줄 / 지도 / 아래 시트 / 출처 */
 .compact-app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   height: 100dvh;
   background: var(--bg);
 }
@@ -224,20 +224,29 @@
   font-size: var(--text-md);
 }
 
-.course-detail__note,
-.course-detail__hint {
+.compact-banner {
+  display: flex;
   margin: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: var(--hairline);
+  background: var(--accent-tint);
+  color: var(--text);
   font-size: var(--text-sm);
-  text-align: center;
+  line-height: 1.4;
 }
 
-.course-detail__note {
-  margin-top: -4px;
+.compact-banner .caps {
+  flex: none;
   color: var(--accent-bright);
 }
 
-.course-detail__hint {
-  color: var(--text-faint);
+.course-detail__note {
+  margin: -4px 0 0;
+  color: var(--accent-bright);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 /* 가상 등산: HUD는 줄바꿈해 폭에 맞추고, 컨트롤은 아래에 한 줄 */

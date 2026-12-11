@@ -4,7 +4,6 @@ import { DIFFICULTY_META } from '@renderer/data/ObjectCatalog';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
 import { formatDistance, formatDuration } from '@renderer/util/Format';
-import { WIDE_SCREEN_HINT } from './CompactDisplay';
 
 interface Props {
   title: string;
@@ -57,6 +56,5 @@ export const CourseDetailView = ({ title, summary, stats, difficulty, flyNote, o
       가상 등산 보기
     </button>
     {flyNote ? <p className="course-detail__note">{flyNote}</p> : null}
-    <p className="course-detail__hint">{WIDE_SCREEN_HINT}</p>
   </div>
 );
