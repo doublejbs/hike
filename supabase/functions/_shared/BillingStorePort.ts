@@ -132,4 +132,6 @@ export interface BillingStorePort {
   claimRenewals: (limit: number, leaseMs: number) => Promise<RenewalCandidate[]>;
   /** 점유를 푼다 (토큰이 같을 때만) */
   releaseRenewal: (userId: string, lease: string) => Promise<void>;
+  /** 계정을 지운다 (딸린 행은 외래 키로 함께 지워진다 — F35). 지웠으면 true, 이미 없으면 false */
+  deleteAccount: (userId: string) => Promise<boolean>;
 }

@@ -4,7 +4,7 @@ import { useAccountMenuState } from './useAccountMenuState';
 
 const MENU_ID = 'account-menu';
 
-/** 타이틀바 오른쪽 계정 메뉴 (표시 이름 또는 이메일, Plus 배지, 구독 관리, 로그아웃) */
+/** 타이틀바 오른쪽 계정 메뉴 (표시 이름 또는 이메일, Plus 배지, 구독 관리, 로그아웃, 계정 삭제 — F35) */
 export const AccountMenuView = () => {
   const {
     isOpen,
@@ -21,6 +21,7 @@ export const AccountMenuView = () => {
     handleMenuKeyDown,
     handleOpenSubscription,
     handleSignOut,
+    handleOpenAccountDelete,
   } = useAccountMenuState();
 
   return (
@@ -80,6 +81,16 @@ export const AccountMenuView = () => {
           >
             <IconView name={IconName.LOG_OUT} size={12} />
             로그아웃
+          </button>
+          <button
+            ref={setItemRef(2)}
+            type="button"
+            role="menuitem"
+            className="account-menu__item account-menu__item--danger"
+            onClick={handleOpenAccountDelete}
+          >
+            <IconView name={IconName.TRASH} size={12} />
+            계정 삭제
           </button>
         </div>
       ) : null}

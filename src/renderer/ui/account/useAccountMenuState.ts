@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { openAccountDeleteDialog } from '@renderer/cloud/AccountDeleteService';
 import { useEffect, useRef, useState } from 'react';
 import { signOutAccount } from '@renderer/cloud/AccountService';
 import { openSubscriptionDialog } from '@renderer/cloud/SubscriptionService';
@@ -7,7 +8,7 @@ import { selectEntitlement, useSubscriptionStore } from '@renderer/state/Subscri
 
 const DEFAULT_ACCOUNT_LABEL = '계정';
 /** 메뉴 항목 수 (구독 관리, 로그아웃) */
-const MENU_ITEM_COUNT = 2;
+const MENU_ITEM_COUNT = 3;
 
 /** 타이틀바 계정 메뉴: 열기·닫기(Esc·바깥 클릭)·키보드 이동(↑↓·Home·End)·구독 관리·로그아웃 */
 export const useAccountMenuState = () => {
@@ -104,6 +105,12 @@ export const useAccountMenuState = () => {
     void signOutAccount();
   };
 
+  /** 계정 삭제 확인 창 (F35) — 닫히면 포커스가 계정 메뉴 버튼으로 돌아오게 */
+  const handleOpenAccountDelete = () => {
+    closeMenu(true);
+    openAccountDeleteDialog();
+  };
+
   const setItemRef = (index: number) => (element: HTMLButtonElement | null) => {
     itemRefs.current[index] = element;
   };
@@ -123,5 +130,6 @@ export const useAccountMenuState = () => {
     handleMenuKeyDown,
     handleOpenSubscription,
     handleSignOut,
+    handleOpenAccountDelete,
   };
 };

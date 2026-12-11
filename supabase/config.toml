@@ -27,3 +27,7 @@ verify_jwt = false
 
 [functions.billing-webhook]
 verify_jwt = false
+
+# 계정 삭제 (F35): 사용자 함수와 같이 함수 안에서 JWT를 검증한다
+[functions.account-delete]
+verify_jwt = false

@@ -21,6 +21,7 @@ export const MobileSettingsTabView = () => {
     appVersion,
     handleSignIn,
     handleSignOut,
+    handleDeleteAccount,
     handleOpenAttribution,
     handleOpenPrivacyPolicy,
     handleOpenTerms,
@@ -41,6 +42,7 @@ export const MobileSettingsTabView = () => {
           email={email}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
+          onDeleteAccount={handleDeleteAccount}
         />
         <MobileSubscriptionGroupView subscriptionLabel={subscriptionLabel} betaNotice={betaNotice} />
         <MobileOfflinePacksGroupView

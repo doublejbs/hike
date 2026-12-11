@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { AccountSplashView } from './ui/account/AccountSplashView';
+import { AccountDeleteDialogView } from '@renderer/ui/account/AccountDeleteDialogView';
 import { LoginDialogView } from './ui/account/LoginDialogView';
 import { SetupGuideView } from './ui/account/SetupGuideView';
 import { useAccountGateState } from './ui/account/useAccountGateState';
@@ -36,6 +37,7 @@ export const App = () => {
         </Suspense>
       </div>
       <LoginDialogView />
+      <AccountDeleteDialogView />
     </>
   );
 };

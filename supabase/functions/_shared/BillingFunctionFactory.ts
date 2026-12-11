@@ -1,6 +1,7 @@
 import { BillingFunctionName } from './BillingFunctionName.ts';
 import type { BillingDeps, BillingLog, HandlerResult } from './BillingDeps.ts';
 import type { BillingEnv } from './BillingEnv.ts';
+import { deleteAccount } from './AccountDeletion.ts';
 import { confirmBilling } from './BillingConfirmSteps.ts';
 import { cancelBilling, handlePaymentWebhook, prepareBilling, resumeBilling } from './BillingHandlers.ts';
 import {
@@ -34,6 +35,7 @@ const USER_HANDLERS: Partial<Record<BillingFunctionName, UserHandler>> = {
   [BillingFunctionName.CONFIRM]: confirmBilling,
   [BillingFunctionName.CANCEL]: (deps, userId) => cancelBilling(deps, userId),
   [BillingFunctionName.RESUME]: (deps, userId) => resumeBilling(deps, userId),
+  [BillingFunctionName.ACCOUNT_DELETE]: (deps, userId) => deleteAccount(deps, userId),
 };
 
 /** 함수 이름에 맞는 요청 처리기를 조립한다 (런타임 중립 — Deno 진입점·vitest 공용) */
