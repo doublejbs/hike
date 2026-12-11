@@ -4,8 +4,12 @@ import { LayerId } from '@renderer/model/LayerId';
 import { useExploreStore } from '@renderer/state/ExploreStore';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useLayerStore } from '@renderer/state/LayerStore';
+import { IS_BETA_PROMOTED } from '@shared/billing/BetaPromotion';
+import { AccountStatus } from '@renderer/model/AccountStatus';
+import { useAccountStore } from '@renderer/state/AccountStore';
 import { useMapStatusStore } from '@renderer/state/MapStatusStore';
 import { useSubscriptionStore } from '@renderer/state/SubscriptionStore';
+import { describeStartBetaHint } from '@renderer/ui/billing/SubscriptionDisplay';
 import { FieldReportToolbarView } from '@renderer/ui/report/FieldReportToolbarView';
 import { FlythroughBarView } from './FlythroughBarView';
 import { FlythroughHudView } from './FlythroughHudView';
@@ -29,7 +33,9 @@ export const MapOverlaysView = ({ map }: Props) => {
   const isPhotoLayerOn = useLayerStore((state) => state.visibility[LayerId.PHOTOS]);
   const isWeatherEffectOn = useLayerStore((state) => state.visibility[LayerId.WEATHER_EFFECT]);
   const isBetaOpen = useSubscriptionStore((state) => state.isBetaOpen);
+  const isSignedOut = useAccountStore((state) => state.status === AccountStatus.SIGNED_OUT);
   const isStartHintVisible = isMapReady && !mountain;
+  const betaHint = describeStartBetaHint(isSignedOut, isBetaOpen, IS_BETA_PROMOTED);
 
   return (
     <div className="map-overlays">
@@ -54,10 +60,10 @@ export const MapOverlaysView = ({ map }: Props) => {
         </>
       )}
       {isFlying ? null : <ScaleBarView />}
-      {isStartHintVisible && isBetaOpen ? (
+      {isStartHintVisible && betaHint !== null ? (
         <div className="map-hint map-hint--beta">
           <span className="caps">베타</span>
-          <span>베타 기간에는 Plus 기능을 모두 무료로 쓸 수 있습니다.</span>
+          <span>{betaHint}</span>
         </div>
       ) : null}
       {isStartHintVisible ? (

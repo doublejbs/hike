@@ -1,8 +1,9 @@
+import { IS_BETA_PROMOTED } from '@shared/billing/BetaPromotion';
 import type { PaidFeature } from '@shared/billing/PaidFeature';
 import { PaidFeatureLockVariant } from '@renderer/model/PaidFeatureLockVariant';
 import { IconName } from '@renderer/ui/icon/IconName';
 import { IconView } from '@renderer/ui/icon/IconView';
-import { PAID_FEATURE_DESCRIPTIONS, PAID_FEATURE_LABELS } from './SubscriptionDisplay';
+import { PAID_FEATURE_DESCRIPTIONS, PAID_FEATURE_LABELS, SIGNED_OUT_BETA_NOTE, SIGNED_OUT_NOTE } from './SubscriptionDisplay';
 import { usePaidFeature } from './usePaidFeature';
 
 interface Props {
@@ -55,7 +56,7 @@ export const PaidFeatureLockView = ({
       </div>
       <p className="paid-lock__text">{PAID_FEATURE_DESCRIPTIONS[feature]}</p>
       {isSignedOut ? (
-        <p className="paid-lock__note">로그인하면 Plus 구독 상태를 확인하고 이용할 수 있습니다.</p>
+        <p className="paid-lock__note">{IS_BETA_PROMOTED ? SIGNED_OUT_BETA_NOTE : SIGNED_OUT_NOTE}</p>
       ) : null}
       {isLoadFailed ? (
         <p className="paid-lock__note" role="status">
