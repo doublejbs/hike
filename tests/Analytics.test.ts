@@ -1,0 +1,175 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import type { IdStorage } from '@renderer/analytics/AnalyticsIdentity';
+import { readOrCreateId } from '@renderer/analytics/AnalyticsIdentity';
+import { AnalyticsLayout } from '@renderer/analytics/AnalyticsLayout';
+import { AnalyticsPlatform } from '@renderer/analytics/AnalyticsPlatform';
+import { sanitizeAnalyticsProps } from '@renderer/analytics/AnalyticsProps';
+import type { AnalyticsTrackerDependencies } from '@renderer/analytics/AnalyticsTracker';
+import { createAnalyticsTracker } from '@renderer/analytics/AnalyticsTracker';
+import { buildAboutViewRequest } from '@web/landing/AboutAnalytics';
+
+const STORED_ID = '11111111-2222-4333-8444-555555555555';
+const NEW_ID = '99999999-8888-4777-8666-555555555555';
+
+const createStorage = (items: Record<string, string> = {}): IdStorage & { items: Record<string, string> } => ({
+  items,
+  getItem: (key) => items[key] ?? null,
+  setItem: (key, value) => {
+    items[key] = value;
+  },
+});
+
+describe('readOrCreateId', () => {
+  it('저장된 uuid를 다시 쓴다', () => {
+    expect(readOrCreateId(createStorage({ k: STORED_ID }), 'k', () => NEW_ID)).toBe(STORED_ID);
+  });
+
+  it('없거나 형식이 다르면 새로 만들어 남긴다', () => {
+    const storage = createStorage({ k: 'not-uuid' });
+
+    expect(readOrCreateId(storage, 'k', () => NEW_ID)).toBe(NEW_ID);
+    expect(storage.items.k).toBe(NEW_ID);
+  });
+
+  it('저장소가 없거나 실패해도 새 값을 돌려준다', () => {
+    const broken: IdStorage = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    };
+
+    expect(readOrCreateId(null, 'k', () => NEW_ID)).toBe(NEW_ID);
+    expect(readOrCreateId(broken, 'k', () => NEW_ID)).toBe(NEW_ID);
+  });
+});
+
+describe('sanitizeAnalyticsProps', () => {
+  it('문자열·숫자·불리언만 남기고 긴 문자열은 자른다', () => {
+    expect(
+      sanitizeAnalyticsProps({
+        ref: 'threads',
+        count: 3,
+        ok: true,
+        long: 'a'.repeat(150),
+        nan: Number.NaN,
+        obj: { a: 1 },
+        'bad key': 'x',
+        nil: null,
+      }),
+    ).toEqual({ ref: 'threads', count: 3, ok: true, long: 'a'.repeat(100) });
+  });
+
+  it('최대 10개', () => {
+    const props = Object.fromEntries(Array.from({ length: 15 }, (_, index) => [`k${index}`, index]));
+
+    expect(Object.keys(sanitizeAnalyticsProps(props))).toHaveLength(10);
+  });
+
+  it('없으면 빈 객체', () => {
+    expect(sanitizeAnalyticsProps(undefined)).toEqual({});
+  });
+});
+
+const createDeps = (overrides: Partial<AnalyticsTrackerDependencies> = {}): AnalyticsTrackerDependencies => ({
+  isEnabled: true,
+  platform: AnalyticsPlatform.WEB,
+  getVisitorId: () => STORED_ID,
+  getSessionId: () => NEW_ID,
+  getLayout: () => AnalyticsLayout.COMPACT,
+  send: vi.fn(async () => undefined),
+  ...overrides,
+});
+
+describe('createAnalyticsTracker', () => {
+  it('rpc 인자 모양으로 보낸다', () => {
+    const deps = createDeps();
+
+    createAnalyticsTracker(deps)(AnalyticsEvent.COURSE_OPEN, { courseId: 'bukhansan-baegundae' });
+
+    expect(deps.send).toHaveBeenCalledWith({
+      p_name: 'COURSE_OPEN',
+      p_visitor_id: STORED_ID,
+      p_session_id: NEW_ID,
+      p_platform: 'WEB',
+      p_layout: 'COMPACT',
+      p_props: { courseId: 'bukhansan-baegundae' },
+    });
+  });
+
+  it('꺼져 있으면 보내지 않는다', () => {
+    const deps = createDeps({ isEnabled: false });
+
+    createAnalyticsTracker(deps)(AnalyticsEvent.APP_OPEN);
+
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it('보내기 실패·식별 번호 실패는 던지지 않는다', () => {
+    const rejecting = createDeps({ send: vi.fn(async () => Promise.reject(new Error('offline'))) });
+    const throwing = createDeps({
+      getVisitorId: () => {
+        throw new Error('storage');
+      },
+    });
+
+    expect(() => createAnalyticsTracker(rejecting)(AnalyticsEvent.APP_OPEN)).not.toThrow();
+    expect(() => createAnalyticsTracker(throwing)(AnalyticsEvent.APP_OPEN)).not.toThrow();
+  });
+});
+
+describe('buildAboutViewRequest', () => {
+  it('anon 키로 REST rpc에 ABOUT_VIEW를 보낸다', () => {
+    const { url, init } = buildAboutViewRequest(
+      'https://demo.supabase.co',
+      'anon-key',
+      { visitorId: STORED_ID, sessionId: NEW_ID },
+      '?ref=Threads',
+    );
+
+    expect(url).toBe('https://demo.supabase.co/rest/v1/rpc/ridgeline_track_event');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({
+      p_name: 'ABOUT_VIEW',
+      p_visitor_id: STORED_ID,
+      p_session_id: NEW_ID,
+      p_platform: 'ABOUT',
+      p_layout: null,
+      p_props: { ref: 'threads' },
+    });
+  });
+});
+
+describe('0006_AppEvents.sql', () => {
+  const sql = readFileSync(resolve('supabase/migrations/0006_AppEvents.sql'), 'utf8');
+
+  it('표는 RLS를 켜고 정책 없이 anon·authenticated 권한을 거둔다', () => {
+    expect(sql).toContain('alter table public.app_events enable row level security');
+    expect(sql).not.toMatch(/create policy/i);
+    expect(sql).toContain('revoke all on table public.app_events from public, anon, authenticated');
+  });
+
+  it('기록 함수는 security definer·빈 search_path·auth.uid()로 user_id를 채운다', () => {
+    expect(sql).toMatch(/security definer\s+set search_path = ''/);
+    expect(sql).toContain('auth.uid()');
+    expect(sql).toContain(
+      'grant execute on function public.ridgeline_track_event(text, uuid, uuid, text, text, jsonb) to anon, authenticated, service_role',
+    );
+  });
+
+  it('보관 365일 작업을 등록한다', () => {
+    expect(sql).toContain("'ridgeline-app-events-retention'");
+    expect(sql).toContain("interval '365 days'");
+  });
+
+  it('이벤트 이름이 서버 형식에 맞는다', () => {
+    for (const name of Object.values(AnalyticsEvent)) {
+      expect(name).toMatch(/^[A-Z][A-Z_]{1,39}$/);
+    }
+  });
+});

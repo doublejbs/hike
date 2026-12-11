@@ -1,4 +1,6 @@
 import type { AuthProvider } from '@shared/cloud/AuthProvider';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { AccountStatus } from '@renderer/model/AccountStatus';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import type { AccountController } from './AccountController';
@@ -18,6 +20,9 @@ import { captureSignupRef, createSupabaseRefAccountPort, recordSignupRef } from 
 import { createSupabaseAuthPort } from './SupabaseAuthPort';
 import { createPlatformBillingGateway } from './SupabaseBillingGateway';
 import { createSupabaseGateway } from './SupabaseGateway';
+
+/** 웹 로그인 콜백 주소의 인가 코드 쿼리 */
+const OAUTH_CODE_QUERY_KEY = 'code';
 
 const CONNECT_FAILED_MESSAGE =
   '로그인 모듈을 불러오지 못했습니다. 네트워크를 확인한 뒤 앱을 다시 열어 주세요.';
@@ -70,6 +75,15 @@ const createController = async (): Promise<AccountController | null> => {
     useAccountStore.subscribe((state, previous) => {
       if (state.status === AccountStatus.SIGNED_IN && previous.status !== AccountStatus.SIGNED_IN) {
         void recordSignupRef(readRefStorage(), refAccount);
+      }
+
+      // 이용 지표 (F34): 로그인 창 열림, 로그인 진행 뒤 로그인됨(세션 복원은 세지 않는다)
+      if (state.isLoginDialogOpen && !previous.isLoginDialogOpen) {
+        trackEvent(AnalyticsEvent.LOGIN_DIALOG_OPEN);
+      }
+
+      if (state.status === AccountStatus.SIGNED_IN && previous.status === AccountStatus.SIGNING_IN) {
+        trackEvent(AnalyticsEvent.SIGN_IN);
       }
     });
 
@@ -149,9 +163,14 @@ export const captureBillingReturnFromLocation = (): void => {
 
 /** 앱 시작 시 한 번: 설정이 없으면 설정 안내, 있으면 세션 확인 (여러 번 불러도 한 번만 시작한다) */
 export const startAccount = async (): Promise<void> => {
+  let isOAuthReturn = false;
+
   try {
     // href 대신 search만 읽는다 (주소 읽기는 로그인 콜백 처리가 맡는다)
-    captureSignupRef(window.location.search ?? '', readRefStorage());
+    const search = window.location.search ?? '';
+
+    captureSignupRef(search, readRefStorage());
+    isOAuthReturn = new URLSearchParams(search).has(OAUTH_CODE_QUERY_KEY);
   } catch {
     // 주소를 읽지 못하면 출처를 남기지 않는다
   }
@@ -163,6 +182,11 @@ export const startAccount = async (): Promise<void> => {
   }
 
   await getController();
+
+  // 이용 지표 (F34): 웹 로그인은 페이지를 떠났다 돌아오므로, 콜백 주소로 시작해 로그인됐으면 로그인으로 센다
+  if (isOAuthReturn && useAccountStore.getState().status === AccountStatus.SIGNED_IN) {
+    trackEvent(AnalyticsEvent.SIGN_IN);
+  }
 };
 
 export const signInWithProvider = async (provider: AuthProvider): Promise<void> => {

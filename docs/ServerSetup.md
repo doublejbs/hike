@@ -649,3 +649,63 @@ from public.plan_shares as s
 order by s.updated_at desc
 limit 50;
 ```
+
+## 14. 이용 지표 (F34)
+
+`supabase/migrations/0006_AppEvents.sql`을 적용하면 `public.app_events` 표와 기록 함수 `ridgeline_track_event`, 365일 보관 작업(`ridgeline-app-events-retention`, pg_cron)이 생긴다. 읽기는 SQL Editor(또는 `supabase db query --remote=<ref> --read-only`)에서만 한다.
+
+홍보 링크에는 `?ref=<채널>`(영문 소문자·숫자·`_`·`-`, 32자 이하)을 붙인다. 예: `https://trail-studio.vercel.app/?ref=threads`, `https://trail-studio.vercel.app/about/?ref=cafe`.
+
+**최근 7일 이벤트 수**
+
+```sql
+select name, count(*) as events, count(distinct visitor_id) as visitors
+from public.app_events
+where created_at > now() - interval '7 days'
+group by name
+order by events desc;
+```
+
+**채널별 방문자 → 가상 등산 → 로그인 (최근 30일)**
+
+```sql
+with first_touch as (
+  select distinct on (visitor_id) visitor_id, nullif(props->>'ref', '') as ref
+  from public.app_events
+  where name in ('APP_OPEN', 'ABOUT_VIEW') and created_at > now() - interval '30 days'
+  order by visitor_id, created_at
+)
+select coalesce(f.ref, '(없음)') as ref,
+       count(distinct f.visitor_id) as visitors,
+       count(distinct e.visitor_id) filter (where e.name = 'FLYTHROUGH_START') as flythrough,
+       count(distinct e.visitor_id) filter (where e.name = 'SIGN_IN') as signed_in,
+       count(distinct e.visitor_id) filter (where e.name = 'SUBSCRIBE_DONE') as subscribed
+from first_touch f
+left join public.app_events e on e.visitor_id = f.visitor_id
+group by 1
+order by visitors desc;
+```
+
+**일별 방문자 (화면 구분)**
+
+```sql
+select date_trunc('day', created_at at time zone 'Asia/Seoul') as day, platform, layout,
+       count(distinct visitor_id) as visitors
+from public.app_events
+where name in ('APP_OPEN', 'ABOUT_VIEW') and created_at > now() - interval '30 days'
+group by 1, 2, 3
+order by 1 desc, 2, 3;
+```
+
+**가입(새 계정)과 그 계정의 첫 유입 출처**: 가입은 `auth.users.created_at`으로 센다. 가입 출처는 `raw_user_meta_data->>'signup_ref'`(F33)로도 볼 수 있다.
+
+```sql
+select date_trunc('day', created_at at time zone 'Asia/Seoul') as day,
+       coalesce(raw_user_meta_data->>'signup_ref', '(없음)') as ref,
+       count(*) as signups
+from auth.users
+group by 1, 2
+order by 1 desc;
+```
+
+기록 함수는 anon도 부를 수 있어 누구나 행을 넣을 수 있다. 이상한 행이 많이 쌓이면 게이트웨이에서 요청 수를 제한한다(범위 밖).

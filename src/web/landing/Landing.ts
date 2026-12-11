@@ -1,4 +1,5 @@
 import './Landing.css';
+import { trackAboutView } from './AboutAnalytics';
 import { computeHeroEffect, computeScrollProgress, isNavSolid } from './HeroMotion';
 
 /** 움직임 줄이기 설정 */
@@ -107,6 +108,7 @@ const startLanding = (): void => {
   watchMissingImages();
   setupReveal(motionQuery.matches);
   setupScrollEffects(motionQuery);
+  trackAboutView();
 };
 
 startLanding();

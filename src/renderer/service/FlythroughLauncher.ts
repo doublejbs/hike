@@ -1,4 +1,6 @@
 import { PaidFeature } from '@shared/billing/PaidFeature';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { ensureFeatureAvailable } from '@renderer/cloud/SubscriptionService';
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { setEditing } from './RouteService';
@@ -12,6 +14,7 @@ export const startFlythrough = (): void => {
     return;
   }
 
+  trackEvent(AnalyticsEvent.FLYTHROUGH_START);
   setEditing(false);
   useFlythroughStore.getState().enter(0);
   useFlythroughStore.getState().setPlaying(true);

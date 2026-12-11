@@ -1,4 +1,6 @@
 import type { FeaturedCourse } from '@shared/model/FeaturedCourse';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { loadFeaturedCourses } from '@renderer/data/FeaturedCourseCatalog';
 import { LoadState } from '@renderer/model/LoadState';
 import { useFeaturedCourseStore } from '@renderer/state/FeaturedCourseStore';
@@ -23,6 +25,7 @@ export const ensureFeaturedCourses = async (): Promise<void> => {
 };
 
 export const openFeaturedCourse = async (course: FeaturedCourse): Promise<void> => {
+  trackEvent(AnalyticsEvent.COURSE_OPEN, { courseId: course.id });
   await loadFeaturedCourse(course);
 };
 

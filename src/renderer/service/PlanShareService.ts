@@ -3,6 +3,8 @@ import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import type { PlanShareStatus, SharedPlanEntry } from '@shared/share/PlanShareCodec';
 import { isPlanShareToken, parsePlanShareHash, stripPlanShareHash } from '@shared/share/PlanShareLink';
 import { PlanShareRole } from '@shared/share/PlanShareRole';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
 import type { CloudSession } from '@renderer/cloud/CloudSession';
@@ -126,7 +128,9 @@ export const openPlanShareLink = async (token: string | null): Promise<void> => 
       return;
     }
 
-    await loadSharedPlan(opened, token);
+    if (await loadSharedPlan(opened, token)) {
+      trackEvent(AnalyticsEvent.PLAN_SHARE_OPEN);
+    }
   } catch (error) {
     if (!isLatest()) {
       return;
