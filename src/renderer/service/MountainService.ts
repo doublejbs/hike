@@ -3,6 +3,8 @@ import type { GeocodeResult } from '@shared/model/GeocodeResult';
 import type { GeoPoint } from '@shared/model/GeoPoint';
 import type { Mountain } from '@shared/model/Mountain';
 import { isSupersededRequestError } from '@shared/service/SupersededRequestError';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { recordRecentMountain } from '@renderer/cloud/RecentService';
 import { isFeatureAvailable } from '@renderer/cloud/SubscriptionService';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
@@ -145,6 +147,11 @@ export const selectMountain = async (mountain: Mountain, options: SelectOptions 
   selectionToken += 1;
 
   const token = selectionToken;
+
+  // 이용 지표 (F34): 직접 고른 산만 센다 (계획·코스를 열며 고른 산은 keepRoute)
+  if (!keepRoute) {
+    trackEvent(AnalyticsEvent.MOUNTAIN_SELECT, { mountainId: mountain.id });
+  }
 
   useFlythroughStore.getState().exit();
   useExploreStore.getState().setMountain(mountain);

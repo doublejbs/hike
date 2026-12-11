@@ -1338,6 +1338,50 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 
 **범위 밖**: 좁은 화면에서 경로 작성·편집, 분석 탭(기상·시간표·탈출로·경사), 계획 저장·불러오기 목록, 레이어 설정, 현장 제보, 가상 등산 시점 전환, 코스 관리 화면(코스는 데이터 파일로만 바꾼다).
 
+### F34. 이용 지표 (자체 집계, 2026-12-11)
+
+홍보 채널별로 방문에서 가입·구독까지 얼마나 이어지는지 보려고, 외부 분석 도구 없이 **이미 쓰는 Supabase에 이벤트를 직접 남긴다.** 웹(넓은·좁은 화면), 모바일 앱, 소개 페이지 모두 같은 표에 남긴다. 새 수탁자·국외 이전은 없다(Supabase는 이미 처리방침에 있다).
+
+**A. 서버 (`supabase/migrations/0006_AppEvents.sql`, 멱등)**
+
+- `public.app_events`: `id`(identity), `created_at`(기본 now), `name`(`^[A-Z][A-Z_]{1,39}$`), `visitor_id`·`session_id`(uuid), `user_id`(uuid, null 가능, `auth.users` on delete set null), `platform`(`WEB`·`APP`·`ABOUT`), `layout`(`WIDE`·`COMPACT`·null), `props`(jsonb 객체, 2 KB 이하). 인덱스 `(created_at)`, `(name, created_at)`, `(visitor_id)`.
+- RLS를 켜고 정책 없음, anon·authenticated 테이블 권한 없음. 기록은 `ridgeline_track_event(p_name, p_visitor_id, p_session_id, p_platform, p_layout, p_props)`(security definer, `search_path = ''`, anon·authenticated execute)로만 한다. `user_id`는 클라이언트가 보내지 않고 함수가 `auth.uid()`로 채운다. 형식이 틀리면 SQLSTATE 22023. 읽기는 운영자(SQL Editor·service_role)만.
+- 보관: 365일. pg_cron이 있으면 매일 04:00(UTC)에 365일 지난 행을 지우는 작업 `ridgeline-app-events-retention`을 등록한다(비밀 값 없음).
+
+**B. 클라이언트 (`src/renderer/analytics`)**
+
+- `visitor_id`: 브라우저·앱 저장소(localStorage `trailstudio.visitorId`)에 처음 만든 무작위 uuid. `session_id`: 탭(sessionStorage `trailstudio.sessionId`)마다 무작위 uuid. 저장소를 쓸 수 없으면 메모리에서만 만든다.
+- `trackEvent(name, props?)`: 서버 설정이 없거나 개발 빌드(`import.meta.env.DEV`)면 보내지 않는다. 실패해도 조용히 버린다(다시 보내지 않는다). props 값은 문자열(100자 이하)·숫자·불리언만 남긴다.
+- 플랫폼은 진입점이 정한다(웹 렌더러 `WEB`, 모바일 앱 `APP`). 웹 레이아웃은 보낼 때의 화면 너비(F33)로 `WIDE`/`COMPACT`.
+- 소개 페이지는 supabase-js 없이 REST rpc(`/rest/v1/rpc/ridgeline_track_event`, anon 키)로 `ABOUT_VIEW` 하나만 보낸다.
+
+**C. 이벤트** (`AnalyticsEvent`)
+
+| 이름 | 언제 | props |
+| --- | --- | --- |
+| `APP_OPEN` | 앱 화면을 처음 띄울 때 | `ref`(주소의 ref, F33 규칙), `hasShareLink` |
+| `ABOUT_VIEW` | 소개 페이지를 열 때 | `ref` |
+| `MOUNTAIN_SELECT` | 산을 고를 때 | `mountainId` |
+| `COURSE_OPEN` | 인기 코스를 열 때(F33) | `courseId` |
+| `ROUTE_EDIT_START` | 경로 작성을 켤 때 | — |
+| `FLYTHROUGH_START` | 가상 등산 재생을 시작할 때 | — |
+| `PAID_FEATURE_BLOCKED` | 잠긴 Plus 기능을 시작하려 할 때 | `feature` |
+| `LOGIN_DIALOG_OPEN` | 로그인 창이 열릴 때 | — |
+| `SIGN_IN` | 로그인 진행(SIGNING_IN) 뒤 로그인됐을 때 | — |
+| `PLAN_SAVE` | 계획을 저장했을 때 | — |
+| `GPX_EXPORT` | GPX를 내보냈을 때 | — |
+| `PLAN_SHARE_OPEN` | 공유 링크로 계획을 열었을 때 | — |
+| `SUBSCRIPTION_DIALOG_OPEN` | 구독 화면이 열릴 때 | — |
+| `SUBSCRIBE_DONE` | 결제창에서 돌아와 구독이 확정됐을 때 | — |
+
+가입 수는 `auth.users.created_at`으로 세고, 이벤트의 `user_id`와 이어 본다. 집계 SQL은 `docs/ServerSetup.md` 14절.
+
+**D. 개인정보처리방침**: 1조에 "서비스 이용 기록(화면 방문·기능 사용 기록, 기기에 저장한 임의 식별 번호, 로그인했으면 계정)" 행을 넣고, "분석 도구를 사용하지 않는다" 문구를 "외부 광고·분석 도구는 사용하지 않고 서비스 개선을 위한 이용 통계를 직접 집계한다"로 바꾼다. 2조 목적에 "이용 통계와 서비스 개선", 4조에 "이용 기록은 1년 뒤 자동 삭제"를 더한다.
+
+**E. 테스트**: 식별 번호 만들기·재사용(저장소 없음 포함), props 정리, 보내지 않는 조건(설정 없음·개발), rpc 인자 형태, 마이그레이션 정적 검사(search_path·revoke·grant·auth.uid·정책 없음·보관 작업).
+
+**범위 밖**: 대시보드 화면(SQL로 본다), 요청 수 제한, 오류 수집, 화면 녹화, IP·브라우저 정보 저장.
+
 ## 5. 디자인
 
 - Palantir Blueprint 다크 팔레트: 배경 `#111418` / 패널 `#1C2127` / 상승면 `#252A31` / 보더 `#2F343C`·`#404854`, 텍스트 `#F6F7F9`·`#ABB3BF`·`#738091`, 액센트 `#2D72D2`·`#4C90F0`, 성공 `#238551`, 경고 `#C87619`, 위험 `#CD4246`.

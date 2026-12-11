@@ -33,6 +33,11 @@ const startWebApp = async (): Promise<void> => {
 
   try {
     window.hike = await createWebHikeApi();
+
+    const { startAnalytics } = await import('@renderer/analytics/AnalyticsService');
+    const { AnalyticsPlatform } = await import('@renderer/analytics/AnalyticsPlatform');
+
+    startAnalytics(AnalyticsPlatform.WEB);
     await import('@renderer/Renderer');
   } catch (error) {
     console.error('[RIDGELINE] 웹 앱을 시작하지 못했습니다.', error);

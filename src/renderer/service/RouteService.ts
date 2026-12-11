@@ -15,6 +15,8 @@ import {
   resizeWaypointSlots,
   reverseWaypointSlots,
 } from '@shared/domain/route/TimetableSettingsRules';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { onUserDataReset } from '@renderer/cloud/UserDataReset';
 import { LoadState } from '@renderer/model/LoadState';
 import type { SnappedWaypoint } from '@renderer/model/SnappedWaypoint';
@@ -303,6 +305,10 @@ const startEditing = (target = readSelectedRouteTarget()): boolean => {
 
 export const setEditing = (isEditing: boolean): void => {
   if (isEditing) {
+    if (!useRouteStore.getState().isEditing) {
+      trackEvent(AnalyticsEvent.ROUTE_EDIT_START);
+    }
+
     startEditing();
 
     return;

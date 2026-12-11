@@ -11,6 +11,11 @@ const STARTUP_FAILED_MESSAGE = '앱을 시작하지 못했습니다. 앱을 완�
 const startMobileApp = async (): Promise<void> => {
   try {
     window.hike = await createMobileHikeApi();
+
+    const { startAnalytics } = await import('@renderer/analytics/AnalyticsService');
+    const { AnalyticsPlatform } = await import('@renderer/analytics/AnalyticsPlatform');
+
+    startAnalytics(AnalyticsPlatform.APP);
     await import('./MobileAppRoot');
   } catch (error) {
     console.error('[RIDGELINE] 모바일 앱을 시작하지 못했습니다.', error);

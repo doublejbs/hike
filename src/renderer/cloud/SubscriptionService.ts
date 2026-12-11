@@ -9,6 +9,8 @@ import type { PlanInterval } from '@shared/billing/PlanInterval';
 import { SubscriptionStatus } from '@shared/billing/SubscriptionStatus';
 import { CloudErrorKind } from '@shared/cloud/CloudErrorKind';
 import type { HikeApi } from '@shared/ipc/HikeApi';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { LoadState } from '@renderer/model/LoadState';
 import { SubscriptionAction } from '@renderer/model/SubscriptionAction';
 import { SubscriptionNotice } from '@renderer/model/SubscriptionNotice';
@@ -460,6 +462,7 @@ const confirmBilling = async (
       });
 
       if (isActiveCloudSession(session)) {
+        trackEvent(AnalyticsEvent.SUBSCRIBE_DONE, { interval: callback.interval });
         getStore().setNotice(SubscriptionNotice.CONFIRMED);
       }
     } catch (error) {
@@ -530,6 +533,7 @@ export const openSubscriptionDialog = (notice: SubscriptionNotice | null = null)
     return;
   }
 
+  trackEvent(AnalyticsEvent.SUBSCRIPTION_DIALOG_OPEN);
   getStore().openDialog(notice);
 };
 
@@ -552,6 +556,7 @@ export const ensureFeatureAvailable = (feature: PaidFeature): boolean => {
     return true;
   }
 
+  trackEvent(AnalyticsEvent.PAID_FEATURE_BLOCKED, { feature });
   openSubscriptionDialog();
 
   return false;

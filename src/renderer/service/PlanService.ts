@@ -18,6 +18,8 @@ import type { OpenedSharedPlan } from '@shared/share/PlanShareCodec';
 import { PlanShareRole } from '@shared/share/PlanShareRole';
 import { createUuid } from '@shared/util/Uuid';
 import { validateRoutePlan } from '@shared/validation/InputValidator';
+import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
+import { trackEvent } from '@renderer/analytics/AnalyticsService';
 import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
 import type { CloudSession } from '@renderer/cloud/CloudSession';
@@ -256,6 +258,7 @@ const saveSharedCurrentPlan = async (share: CurrentPlanShare): Promise<void> => 
     }
 
     usePlanShareStore.getState().updateCurrent(share.token, { updatedAt });
+    trackEvent(AnalyticsEvent.PLAN_SAVE, { target: 'shared' });
     showToast(`'${plan.name}' 공유 계획을 저장했습니다. 모두에게 반영됩니다.`, ToastLevel.SUCCESS);
   } catch (error) {
     // 편집 권한이 없어졌으면(링크 끔·새로 만듦) 읽기 전용으로 바꿔 다음 저장은 내 계획으로 복사한다
@@ -308,6 +311,7 @@ export const saveCurrentPlan = async (): Promise<void> => {
     }
 
     useRouteStore.getState().setPlanMeta({ planId: saved.id, createdAt: saved.createdAt, name: saved.name });
+    trackEvent(AnalyticsEvent.PLAN_SAVE, { target: target === PlanSaveTarget.COPY ? 'copy' : 'own' });
     showToast(
       target === PlanSaveTarget.COPY
         ? `'${saved.name}' 계획을 내 계획으로 복사했습니다.`
@@ -538,6 +542,7 @@ export const exportCurrentGpx = async (): Promise<void> => {
     const savedPath = await window.hike.exportGpx(plan);
 
     if (savedPath) {
+      trackEvent(AnalyticsEvent.GPX_EXPORT);
       showToast(`GPX를 저장했습니다: ${savedPath}`, ToastLevel.SUCCESS);
     }
   } catch (error) {
