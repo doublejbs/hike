@@ -10,6 +10,7 @@ import { selectOpenedCourse, useFeaturedCourseStore } from '@renderer/state/Feat
 import { useFlythroughStore } from '@renderer/state/FlythroughStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
 import {
+  COMPACT_FLYTHROUGH_MODE,
   COURSES_BETA_NOTE,
   describeSignedOutBetaNote,
   FLY_BUTTON_SIGNED_OUT_NOTE,
@@ -42,7 +43,9 @@ export const useCourseSheetState = () => {
     void openFeaturedCourse(course);
   };
 
+  // 좁은 화면은 시점 전환이 없으므로 경로와 지형이 함께 보이는 조감 시점으로 연다
   const handleFly = () => {
+    useFlythroughStore.getState().setMode(COMPACT_FLYTHROUGH_MODE);
     startFlythrough();
   };
 
