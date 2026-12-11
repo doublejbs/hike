@@ -54,7 +54,7 @@ const ALWAYS_KEYS = [
 
 describe('공유 미리보기 태그 (F20)', () => {
   it('문구는 스펙의 제목·설명이다', () => {
-    expect(SITE_TITLE).toBe('Trail Studio — 3D 등산 계획');
+    expect(SITE_TITLE).toBe('Trail Studio | 3D 등산 계획');
     expect(SITE_DESCRIPTION).toBe(
       '실제 위성영상과 지형 위에서 산을 미리 올라 보고 경로, 고도, 날씨, 일몰 시각까지 한 번에 계획하세요.',
     );
