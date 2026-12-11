@@ -61,8 +61,35 @@ Apple, Google, 카카오 계정으로 로그인할 수 있으며, 설정에서 �
 - 앱 안에서는 결제·구독 판매를 하지 않습니다.
 - 계정 삭제: 설정 → 계정 → 계정 삭제.
 - 데모 계정: (사용자가 비밀번호를 정한 뒤 기입)
+- 심사 메모는 영문으로 App Store Connect에 저장했습니다.
 
 ## 진행 상황 (2026-12-11)
 
-- 완료: 앱 생성, 개인정보 라벨 게시, 설명·프로모션 텍스트·키워드·지원/마케팅 URL·저작권, 부제·카테고리, 스크린샷 4장 업로드.
-- 남음: 콘텐츠 권한 확인(타사 지도·위성영상 표시 — "예"), 연령 등급 설문, 가격(무료)·판매 국가, 빌드 업로드(새 팀 서명), 심사 정보(연락처·데모 계정).
+- 완료
+  - 앱 생성, 개인정보 라벨 게시
+  - 설명·프로모션 텍스트·키워드·지원/마케팅 URL·저작권, 부제·카테고리, 스크린샷 4장
+  - 가격 무료(USD 0 기준), 판매 국가 대한민국만(한국 산·한국어 전용이라 EU 판매자 신고 등 해외 요건을 피함)
+  - 새 팀(SUZ336H4W3)으로 서명한 빌드 1.0(1) 업로드, 버전에 연결
+  - 심사 연락처(장하림, +82 31-490-6586, hello@magmacorp.kr)와 심사 메모(영문) 저장
+  - 출시 방식: 승인 후 수동 출시
+- 남음(사용자 몫)
+  - 콘텐츠 권한 확인: 앱 정보 → 콘텐츠 권한에서 "예"(타사 지도·위성영상 표시)
+  - 연령 등급 설문: 모든 항목 "없음" → 4+
+  - 데모 계정: 이메일 로그인 계정의 비밀번호를 정해 심사 정보의 사용자 이름·암호에 입력
+  - 위 세 가지 뒤 "심사에 추가" → 제출
+
+## 빌드·업로드 방법
+
+App Store Connect API 키(팀 키 "Trail Studio 업로드", 키 ID F39TS4LFKS, 관리자 역할)는 `~/.appstoreconnect/private_keys/`에 있습니다. Issuer ID는 13c59c8b-aeb6-49f7-813c-1aa762bfa3eb입니다. 빌드 번호(`CURRENT_PROJECT_VERSION`)를 올린 뒤 아래 순서로 실행합니다.
+
+```bash
+npm run mobile:sync
+xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath build/TrailStudio.xcarchive \
+  -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_F39TS4LFKS.p8 \
+  -authenticationKeyID F39TS4LFKS -authenticationKeyIssuerID 13c59c8b-aeb6-49f7-813c-1aa762bfa3eb archive
+xcodebuild -exportArchive -archivePath build/TrailStudio.xcarchive -exportPath build/export \
+  -exportOptionsPlist docs/store/ios/ExportOptions.plist -allowProvisioningUpdates \
+  -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_F39TS4LFKS.p8 \
+  -authenticationKeyID F39TS4LFKS -authenticationKeyIssuerID 13c59c8b-aeb6-49f7-813c-1aa762bfa3eb
+```
