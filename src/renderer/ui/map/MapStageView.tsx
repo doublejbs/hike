@@ -21,12 +21,19 @@ import { useSummitMarker } from '@renderer/map/useSummitMarker';
 import { useTreeLayerSync } from '@renderer/map/useTreeLayerSync';
 import { useViewportTrailSync } from '@renderer/map/useViewportTrailSync';
 import { LayerId } from '@renderer/model/LayerId';
+import { MapOverlayVariant } from '@renderer/model/MapOverlayVariant';
 import { useLayerStore } from '@renderer/state/LayerStore';
 import { useRouteStore } from '@renderer/state/RouteStore';
+import { CompactMapOverlaysView } from '@renderer/ui/compact/CompactMapOverlaysView';
 import { MapOverlaysView } from './MapOverlaysView';
 
+interface Props {
+  /** 오버레이 배치 (기본 넓은 화면 — 좁은 화면은 F33) */
+  variant?: MapOverlayVariant;
+}
+
 /** 3D 지도 스테이지: MapLibre 인스턴스와 데이터 동기화 훅, 오버레이 UI */
-export const MapStageView = () => {
+export const MapStageView = ({ variant = MapOverlayVariant.FULL }: Props) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const map = useMapInstance(containerRef);
   const isFieldReportLayerOn = useLayerStore((state) => state.visibility[LayerId.FIELD_REPORTS]);
@@ -56,7 +63,7 @@ export const MapStageView = () => {
   return (
     <section className={`map-stage${isEditingRoute ? ' map-stage--editing' : ''}`} aria-label="3D 지도">
       <div ref={containerRef} className="map-stage__canvas" />
-      <MapOverlaysView map={map} />
+      {variant === MapOverlayVariant.COMPACT ? <CompactMapOverlaysView /> : <MapOverlaysView map={map} />}
     </section>
   );
 };

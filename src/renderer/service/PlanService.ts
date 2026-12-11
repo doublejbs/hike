@@ -1,4 +1,5 @@
 import type { ElevatedPoint, GeoPoint } from '@shared/model/GeoPoint';
+import type { FeaturedCourse } from '@shared/model/FeaturedCourse';
 import type { Mountain } from '@shared/model/Mountain';
 import { PLAN_NAME_MAX_LENGTH } from '@shared/model/PlanLimits';
 import type { RoutePlan } from '@shared/model/RoutePlan';
@@ -33,6 +34,8 @@ import { ToastLevel } from '@renderer/model/ToastLevel';
 import { fitToPath } from '@renderer/map/CameraMoves';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { useExploreStore } from '@renderer/state/ExploreStore';
+import { useFeaturedCourseStore } from '@renderer/state/FeaturedCourseStore';
+import { buildCourseDeparture } from '@renderer/ui/compact/CompactDisplay';
 import type { CurrentPlanShare } from '@renderer/state/PlanShareStore';
 import { usePlanShareStore } from '@renderer/state/PlanShareStore';
 import { usePlanStore } from '@renderer/state/PlanStore';
@@ -376,6 +379,8 @@ const loadFixedRoute = async (input: FixedRouteInput, session: CloudSession | nu
   // 다른 계획을 열면 아직 도착하지 않은 공유 링크 응답과 로그인 뒤 다시 열 표지는 버린다 (F31)
   beginRouteLoad();
   discardPlanSharePending(readPlanSharePendingStorage());
+  // 다른 계획을 열면 인기 코스 표시를 지운다 (인기 코스는 loadFeaturedCourse가 열고 나서 다시 표시한다 — F33)
+  useFeaturedCourseStore.getState().setOpenedCourseId(null);
 
   const route = useRouteStore.getState();
   const { waypoints, legs } = splitPathAtWaypoints(input.path, input.waypoints);
@@ -416,6 +421,34 @@ const loadFixedRoute = async (input: FixedRouteInput, session: CloudSession | nu
   await analyzeRoute();
 
   return isSameSession(session);
+};
+
+/**
+ * 인기 코스를 지도에 연다 (F33). 내 계획이 아니므로 planId·공유 상태 없이, 최근 본 산에 기록하지 않고 연다.
+ * 여는 즉시 openedCourseId를 표시하고, 다 열지 못했으면(계정 전환 등) false
+ */
+export const loadFeaturedCourse = async (course: FeaturedCourse): Promise<boolean> => {
+  const { plan } = course;
+  const loading = loadFixedRoute(
+    {
+      mountain: plan.mountain,
+      name: course.title,
+      memo: '',
+      departure: buildCourseDeparture(new Date()),
+      path: plan.path,
+      waypoints: plan.waypoints,
+      hasElevation: hasPathElevation(plan.path),
+      planId: null,
+      createdAt: null,
+      timetable: plan.timetable,
+      shouldRecordRecent: false,
+    },
+    getActiveCloudSession(),
+  );
+
+  useFeaturedCourseStore.getState().setOpenedCourseId(course.id);
+
+  return loading;
 };
 
 export const loadPlan = async (plan: RoutePlan): Promise<void> => {

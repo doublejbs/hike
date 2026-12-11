@@ -11,6 +11,7 @@ import './style/Shell.css';
 import './style/Toast.css';
 import './style/Panels.css';
 import './style/Map.css';
+import './style/Compact.css';
 import './style/Inspector.css';
 import './style/Profile.css';
 import './style/Account.css';
