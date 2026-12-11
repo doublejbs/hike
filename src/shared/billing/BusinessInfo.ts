@@ -8,7 +8,7 @@ export const BUSINESS_REGISTRATION_NUMBER = '167-58-00828';
 export const MAIL_ORDER_REGISTRATION_NUMBER = '제2026-성남분당B-0915호';
 export const BUSINESS_ADDRESS = '경기도 성남시 분당구 백현로 206, 410동 704호(정자동, 한솔마을)';
 /** 유선 대표번호 (결제대행사 심사는 휴대폰 번호를 받지 않는다). 비어 있으면 표시하지 않는다 */
-export const BUSINESS_PHONE = '';
+export const BUSINESS_PHONE = '031-490-6586';
 export const BUSINESS_EMAIL = 'hello@magmacorp.kr';
 
 /** 한 줄 표시용: 비어 있는 값은 뺀다 */
