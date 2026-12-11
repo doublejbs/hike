@@ -224,7 +224,7 @@ describe('소개 페이지 HTML (src/web/about/index.html)', () => {
   it('기상·일조는 캡처 대신 글자·수치 패널이다 (Plus 전용 화면 — Weather.webp 없음)', () => {
     expect(html).not.toContain('Weather.webp');
     expect(html).toContain('class="daylight"');
-    expect(html).toContain('기온·체감·풍속·강수확률·운량');
+    expect(html).toContain('기온, 체감 온도, 풍속, 강수확률, 운량');
     expect(html).toMatch(/30<span class="unit">분<\/span>/);
   });
 
