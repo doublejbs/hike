@@ -724,6 +724,10 @@ order by 1 desc;
 
 iOS 앱이 Google·카카오 로그인을 쓰므로 Apple 로그인도 있어야 한다. 앱 코드는 준비되어 있고(`AuthProvider.APPLE`, Apple 모양 버튼), 아래 설정만 하면 로그인 창에 나타난다. 비밀 값(키 파일·Client Secret)은 운영자가 직접 다룬다.
 
+**현재 운영 설정 (2026-12-11)**: Apple 팀 `SUZ336H4W3`(앱 서명 팀도 같음), App ID `app.trailstudio`, Services ID `app.trailstudio.signin`, 키 ID `KR992LJC83`. Supabase Client IDs는 `app.trailstudio.signin,app.trailstudio`. Client Secret은 2026-12-11에 만들었고 **약 6개월 뒤(2027-06 초) 만료**된다.
+
+Client Secret 갱신: `node scripts/apple/GenerateAppleClientSecret.mjs <AuthKey_KR992LJC83.p8 경로>` → 클립보드에 복사된 값을 Supabase Apple 공급자의 Secret Key에 붙여 넣고 저장. 키 파일은 저장소 밖에 보관한다.
+
 1. Apple Developer → Certificates, Identifiers & Profiles
    - App ID `app.trailstudio`에 **Sign in with Apple** 사용을 켠다.
    - **Services ID**를 만든다(예: `app.trailstudio.signin`). Sign in with Apple을 켜고 Configure에서 Primary App ID는 `app.trailstudio`, Domain은 `<ref>.supabase.co`, Return URL은 `https://<ref>.supabase.co/auth/v1/callback`.
