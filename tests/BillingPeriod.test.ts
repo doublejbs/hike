@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildChargeIdempotencyKey,
-  buildIssueIdempotencyKey,
-  buildOrderId,
-  isValidOrderId,
-} from '../supabase/functions/_shared/BillingOrderId.ts';
+import { buildOrderId, buildOrderIdPrefix, isValidOrderId } from '../supabase/functions/_shared/BillingOrderId.ts';
 import { computePeriodEnd, computePeriodStart } from '../supabase/functions/_shared/BillingPeriod.ts';
 import { PlanInterval } from '../supabase/functions/_shared/PlanInterval.ts';
 
@@ -79,11 +74,34 @@ describe('computePeriodStart', () => {
 describe('buildOrderId', () => {
   const userId = '7D1F6C1E-0D1F-4A35-9A51-6A3A3C2B9F10';
 
-  it('rl_<하이픈 없는 소문자 uuid>_<KST yyyymmdd>_<시도>', () => {
+  it('rl<uuid base36 25자><KST yyyymmdd><시도> (36자, 소문자·숫자만 — 결제사 공통 40자·영숫자 제한 안)', () => {
     const orderId = buildOrderId(userId, new Date('2026-01-31T15:30:00Z'), 2);
 
-    expect(orderId).toBe('rl_7d1f6c1e0d1f4a359a516a3a3c2b9f10_20260201_2');
+    expect(orderId).toBe('rl7eo7jtdvi8m053ppqo9ht5iq8202602012');
+    expect(orderId).toHaveLength(36);
+    expect(orderId).toMatch(/^[a-z0-9]{1,40}$/);
     expect(isValidOrderId(orderId)).toBe(true);
+  });
+
+  it('대소문자가 다른 같은 uuid는 같은 주문번호, 가장 큰 uuid도 25자 안', () => {
+    const date = new Date('2026-12-03T01:00:00Z');
+
+    expect(buildOrderId(userId.toLowerCase(), date, 0)).toBe(buildOrderId(userId, date, 0));
+    expect(buildOrderId('ffffffff-ffff-ffff-ffff-ffffffffffff', date, 9)).toBe('rlf5lxx1zz5pnorynqglhzmsp33202612039');
+    expect(buildOrderId('00000000-0000-0000-0000-000000000001', date, 0)).toBe(`rl${'0'.repeat(24)}1202612030`);
+  });
+
+  it('앞부분은 길이가 늘 같아 다른 사용자·다른 날의 앞부분으로 시작하지 않는다 (선점 RPC의 starts_with 세기)', () => {
+    const date = new Date('2026-12-03T01:00:00Z');
+    const prefix = buildOrderIdPrefix(userId, date);
+    const others = [
+      buildOrderId('00000000-0000-0000-0000-000000000001', date, 0),
+      buildOrderId(userId, new Date('2026-12-04T01:00:00Z'), 0),
+    ];
+
+    expect(prefix).toHaveLength(35);
+    expect(buildOrderId(userId, date, 3).startsWith(prefix)).toBe(true);
+    expect(others.some((orderId) => orderId.startsWith(prefix))).toBe(false);
   });
 
   it.each(['', 'not-a-uuid', '7d1f6c1e0d1f4a359a516a3a3c2b9f10', '7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f1g'])(
@@ -99,16 +117,6 @@ describe('buildOrderId', () => {
 
   it('잘못된 날짜는 던진다', () => {
     expect(() => buildOrderId(userId, new Date(Number.NaN), 0)).toThrow();
-  });
-});
-
-describe('멱등키', () => {
-  it('주문번호 기반의 결정적 값이고 발급·청구가 다르다 (토스 상한 300자 안)', () => {
-    const orderId = buildOrderId('7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f10', new Date('2026-12-03T01:00:00Z'), 0);
-
-    expect(buildIssueIdempotencyKey(orderId)).toBe(`issue-${orderId}`);
-    expect(buildChargeIdempotencyKey(orderId)).toBe(`charge-${orderId}`);
-    expect(buildChargeIdempotencyKey(orderId).length).toBeLessThanOrEqual(300);
   });
 });
 

@@ -8,6 +8,11 @@ export const MAX_RETRY = 3;
 /** 실패 뒤 다음 청구까지 */
 export const RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
 /**
+ * 운영자 설정 오류(포트원 UNAUTHORIZED·FORBIDDEN·CHANNEL_NOT_FOUND)로 청구하지 못했을 때 다음 청구까지.
+ * 매시간 다시 시도하면 주기마다 10개뿐인 주문번호 시도 번호를 금방 다 써 버리므로(소진되면 고객 실패로 센다) 간격을 둔다.
+ */
+export const PROVIDER_CONFIG_RETRY_DELAY_MS = 6 * 60 * 60 * 1000;
+/**
  * ACTIVE 유예: 기간 끝 + 3시간. 크론이 매시간 돌아 갱신 청구가 반영될 여유를 둔다(기간 끝 직후 정상 구독자가 잠기지 않게).
  * 클라이언트 src/shared/billing/Entitlement.ts·SQL ridgeline_is_subscriber와 같아야 한다 (BillingParity 테스트).
  */
@@ -40,7 +45,7 @@ export interface RenewalState {
 /** 상태 변경 결과 */
 export interface RenewalOutcome {
   state: RenewalState;
-  /** 저장된 빌링키를 토스에서 지우고(DELETE /v1/billing/{billingKey}) DB에서도 지워야 하는지 */
+  /** 저장된 빌링키를 포트원에서 지우고(DELETE /billing-keys/{billingKey}) DB에서도 지워야 하는지 */
   shouldDeleteBillingKey: boolean;
 }
 
@@ -134,6 +139,15 @@ export const applyChargeFailure = (state: RenewalState, nowMs: number): RenewalO
     shouldDeleteBillingKey: false,
   };
 };
+
+/**
+ * 운영자 설정 오류로 청구하지 못함: 상태·재시도 횟수·주기는 그대로 두고 다음 청구 시각만 PROVIDER_CONFIG_RETRY_DELAY_MS 뒤로 미룬다
+ * (고객 결제 실패로 세지 않는다).
+ */
+export const applyChargeDeferral = (state: RenewalState, nowMs: number): RenewalState => ({
+  ...state,
+  nextChargeAt: nowMs + PROVIDER_CONFIG_RETRY_DELAY_MS,
+});
 
 /** 해지 예약 구독의 기간 종료(RenewalAction.EXPIRE): EXPIRED·청구 없음·빌링키 삭제 */
 export const applyExpiration = (state: RenewalState): RenewalOutcome => ({

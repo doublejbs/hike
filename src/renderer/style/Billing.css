@@ -223,6 +223,27 @@
   word-break: keep-all;
 }
 
+.subscription-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.subscription-phone__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.subscription-phone__input {
+  max-width: 220px;
+}
+
+.subscription-phone__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 .subscription-plans__unavailable {
   margin: 0;
   padding: 8px 10px;

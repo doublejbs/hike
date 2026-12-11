@@ -24,7 +24,7 @@ const WON_FORMAT = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
 /** 주기별 금액(원) */
 export const resolvePrice = (interval: PlanInterval): number => PRICES[interval];
 
-/** 주기별 주문명 (화면에서는 쓰지 않는다 — 서버 주문명과의 패리티 테스트가 참조) */
+/** 주기별 주문명 (웹 결제창의 빌링키 발급 이름 issueName — 서버 주문명과의 패리티 테스트가 참조) */
 export const resolveOrderName = (interval: PlanInterval): string => ORDER_NAMES[interval];
 
 /** 정수 원화를 세 자리 쉼표로 표시한다 (예: 4900 → "4,900원"). 소수는 반올림한다 */

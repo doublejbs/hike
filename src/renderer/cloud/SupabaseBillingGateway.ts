@@ -110,8 +110,8 @@ export const createSupabaseBillingGateway = (client: BillingFunctionsClient): Bi
 
     return { customerKey: data.customerKey };
   },
-  confirm: async ({ authKey, customerKey, interval }) => {
-    assertOk(await invokeBilling(client, BillingFunction.CONFIRM, { authKey, customerKey, interval }));
+  confirm: async ({ billingKey, customerKey, interval }) => {
+    assertOk(await invokeBilling(client, BillingFunction.CONFIRM, { billingKey, customerKey, interval }));
   },
   cancel: async () => {
     assertOk(await invokeBilling(client, BillingFunction.CANCEL, {}));

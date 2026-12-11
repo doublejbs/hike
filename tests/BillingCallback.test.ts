@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BILLING_CALLBACK_UNKNOWN_CODE,
+  appendBillingKey,
   buildBillingReturnUrl,
   parseBillingCallback,
   resolveCallbackErrorCode,
@@ -12,50 +13,25 @@ import { PlanInterval } from '@shared/billing/PlanInterval';
 
 const BASE = 'https://ridgeline.example.com/app/';
 const CUSTOMER_KEY = '7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f10';
-const AUTH_KEY = 'bln_AbCdEf123456';
+const BILLING_KEY = 'billing-key-0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const RETURN_QUERY = `billing=return&interval=MONTH&customerKey=${CUSTOMER_KEY}`;
 
 describe('buildBillingReturnUrl', () => {
-  it('origin + pathname에 billing·interval 쿼리를 붙인다', () => {
-    expect(
-      buildBillingReturnUrl(
-        'https://ridgeline.example.com',
-        '/app/',
-        BillingCallbackKind.SUCCESS,
-        PlanInterval.MONTH,
-      ),
-    ).toBe('https://ridgeline.example.com/app/?billing=success&interval=MONTH');
-    expect(
-      buildBillingReturnUrl(
-        'https://ridgeline.example.com',
-        '/',
-        BillingCallbackKind.FAIL,
-        PlanInterval.YEAR,
-      ),
-    ).toBe('https://ridgeline.example.com/?billing=fail&interval=YEAR');
-  });
-
-  it('NONE이면 던진다', () => {
-    expect(() =>
-      buildBillingReturnUrl(
-        'https://ridgeline.example.com',
-        '/',
-        BillingCallbackKind.NONE,
-        PlanInterval.MONTH,
-      ),
-    ).toThrow();
-  });
-
-  it('만든 성공 주소에 토스 쿼리가 붙으면 SUCCESS로 해석된다', () => {
-    const returnUrl = buildBillingReturnUrl(
-      'https://ridgeline.example.com',
-      '/app/',
-      BillingCallbackKind.SUCCESS,
-      PlanInterval.YEAR,
+  it('origin + pathname에 billing=return·interval·customerKey 쿼리를 붙인다 (기존 쿼리·해시는 버린다)', () => {
+    expect(buildBillingReturnUrl('https://ridgeline.example.com', '/app/', PlanInterval.MONTH, CUSTOMER_KEY)).toBe(
+      `https://ridgeline.example.com/app/?billing=return&interval=MONTH&customerKey=${CUSTOMER_KEY}`,
     );
+    expect(buildBillingReturnUrl('https://ridgeline.example.com', '/', PlanInterval.YEAR, CUSTOMER_KEY)).toBe(
+      `https://ridgeline.example.com/?billing=return&interval=YEAR&customerKey=${CUSTOMER_KEY}`,
+    );
+  });
 
-    expect(parseBillingCallback(`${returnUrl}&customerKey=${CUSTOMER_KEY}&authKey=${AUTH_KEY}`)).toEqual({
+  it('만든 복귀 주소에 포트원이 billingKey를 붙이면 SUCCESS로 해석된다', () => {
+    const returnUrl = buildBillingReturnUrl('https://ridgeline.example.com', '/app/', PlanInterval.YEAR, CUSTOMER_KEY);
+
+    expect(parseBillingCallback(appendBillingKey(returnUrl, BILLING_KEY))).toEqual({
       kind: BillingCallbackKind.SUCCESS,
-      authKey: AUTH_KEY,
+      billingKey: BILLING_KEY,
       customerKey: CUSTOMER_KEY,
       interval: PlanInterval.YEAR,
     });
@@ -63,36 +39,38 @@ describe('buildBillingReturnUrl', () => {
 });
 
 describe('parseBillingCallback', () => {
-  it.each([BASE, `${BASE}?subscribe=1`, `${BASE}?billing=other&authKey=x`, 'not a url', ''])(
-    '결제 마커가 없으면 NONE: %s',
-    (url) => {
-      expect(parseBillingCallback(url)).toEqual({ kind: BillingCallbackKind.NONE });
-    },
-  );
+  it.each([
+    BASE,
+    `${BASE}?subscribe=1`,
+    `${BASE}?billing=other&billingKey=x`,
+    // 이전 결제사의 복귀 표지는 더 이상 해석하지 않는다
+    `${BASE}?billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=x`,
+    `${BASE}?billing=fail&code=X`,
+    'not a url',
+    '',
+  ])('결제 표지(billing=return)가 없으면 NONE: %s', (url) => {
+    expect(parseBillingCallback(url)).toEqual({ kind: BillingCallbackKind.NONE });
+  });
 
-  it('성공 마커와 올바른 값이면 SUCCESS', () => {
-    expect(
-      parseBillingCallback(
-        `${BASE}?billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=${AUTH_KEY}#map`,
-      ),
-    ).toEqual({
+  it('billing=return과 올바른 billingKey·customerKey·interval이면 SUCCESS', () => {
+    expect(parseBillingCallback(`${BASE}?${RETURN_QUERY}&billingKey=${BILLING_KEY}#map`)).toEqual({
       kind: BillingCallbackKind.SUCCESS,
-      authKey: AUTH_KEY,
+      billingKey: BILLING_KEY,
       customerKey: CUSTOMER_KEY,
       interval: PlanInterval.MONTH,
     });
   });
 
   it.each([
-    `${BASE}?billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}`,
-    `${BASE}?billing=success&interval=MONTH&authKey=${AUTH_KEY}`,
-    `${BASE}?billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=`,
-    `${BASE}?billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=${'a'.repeat(301)}`,
-    `${BASE}?billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=a%0Ab`,
-    `${BASE}?billing=success&interval=MONTH&customerKey=short&authKey=${AUTH_KEY}`,
-    `${BASE}?billing=success&interval=WEEK&customerKey=${CUSTOMER_KEY}&authKey=${AUTH_KEY}`,
-    `${BASE}?billing=success&customerKey=${CUSTOMER_KEY}&authKey=${AUTH_KEY}`,
-  ])('성공 마커지만 값이 잘못되면 FAIL INVALID_CALLBACK: %#', (url) => {
+    `${BASE}?${RETURN_QUERY}`,
+    `${BASE}?billing=return&interval=MONTH&billingKey=${BILLING_KEY}`,
+    `${BASE}?${RETURN_QUERY}&billingKey=`,
+    `${BASE}?${RETURN_QUERY}&billingKey=${'a'.repeat(201)}`,
+    `${BASE}?${RETURN_QUERY}&billingKey=a%0Ab`,
+    `${BASE}?billing=return&interval=MONTH&customerKey=short&billingKey=${BILLING_KEY}`,
+    `${BASE}?billing=return&interval=WEEK&customerKey=${CUSTOMER_KEY}&billingKey=${BILLING_KEY}`,
+    `${BASE}?billing=return&customerKey=${CUSTOMER_KEY}&billingKey=${BILLING_KEY}`,
+  ])('billing=return인데 code가 없고 값이 잘못되면 FAIL INVALID_CALLBACK: %#', (url) => {
     expect(parseBillingCallback(url)).toEqual({
       kind: BillingCallbackKind.FAIL,
       code: BillingErrorCode.INVALID_CALLBACK,
@@ -100,34 +78,37 @@ describe('parseBillingCallback', () => {
     });
   });
 
-  it('authKey 300자는 허용한다', () => {
-    const authKey = 'a'.repeat(300);
-    const result = parseBillingCallback(
-      `${BASE}?billing=success&interval=YEAR&customerKey=${CUSTOMER_KEY}&authKey=${authKey}`,
-    );
+  it('billingKey 200자는 허용한다', () => {
+    const result = parseBillingCallback(`${BASE}?${RETURN_QUERY}&billingKey=${'a'.repeat(200)}`);
 
     expect(result.kind).toBe(BillingCallbackKind.SUCCESS);
   });
 
-  it('실패 마커면 토스 code·message를 꺼낸다', () => {
+  it('code가 있으면 포트원 code·message를 꺼낸 FAIL', () => {
     expect(
       parseBillingCallback(
-        `${BASE}?billing=fail&interval=MONTH&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent('사용자가 결제를 취소하였습니다')}`,
+        `${BASE}?${RETURN_QUERY}&code=FAILURE_TYPE_PG&message=${encodeURIComponent('[PG] 카드 정보가 올바르지 않습니다')}&pgCode=8326&pgMessage=x`,
       ),
     ).toEqual({
       kind: BillingCallbackKind.FAIL,
-      code: 'PAY_PROCESS_CANCELED',
-      message: '사용자가 결제를 취소하였습니다',
+      code: 'FAILURE_TYPE_PG',
+      message: '[PG] 카드 정보가 올바르지 않습니다',
     });
   });
 
-  it('실패 마커에 code가 없거나 형식이 어긋나면 기본 코드, 제어 문자가 든 message는 버린다', () => {
-    expect(parseBillingCallback(`${BASE}?billing=fail`)).toEqual({
+  it('SDK가 실패에도 billingKey를 붙이므로 code가 있으면 billingKey가 있어도 FAIL', () => {
+    const result = parseBillingCallback(`${BASE}?${RETURN_QUERY}&billingKey=${BILLING_KEY}&code=PG_PROVIDER_ERROR`);
+
+    expect(result).toEqual({ kind: BillingCallbackKind.FAIL, code: 'PG_PROVIDER_ERROR', message: null });
+  });
+
+  it('code 형식이 어긋나면 기본 코드, 제어 문자가 든 message는 버린다', () => {
+    expect(parseBillingCallback(`${BASE}?billing=return&code=`)).toEqual({
       kind: BillingCallbackKind.FAIL,
       code: BILLING_CALLBACK_UNKNOWN_CODE,
       message: null,
     });
-    expect(parseBillingCallback(`${BASE}?billing=fail&code=%3Cscript%3E&message=a%0Ab`)).toEqual({
+    expect(parseBillingCallback(`${BASE}?billing=return&code=%3Cscript%3E&message=a%0Ab`)).toEqual({
       kind: BillingCallbackKind.FAIL,
       code: BILLING_CALLBACK_UNKNOWN_CODE,
       message: null,
@@ -135,43 +116,34 @@ describe('parseBillingCallback', () => {
   });
 
   it('실패 message는 200자로 자른다', () => {
-    const result = parseBillingCallback(`${BASE}?billing=fail&code=X&message=${'가'.repeat(500)}`);
+    const result = parseBillingCallback(`${BASE}?billing=return&code=X&message=${'가'.repeat(500)}`);
 
     expect(result.kind === BillingCallbackKind.FAIL && result.message?.length).toBe(200);
-  });
-
-  it('실패 마커는 authKey가 함께 와도 FAIL', () => {
-    const result = parseBillingCallback(
-      `${BASE}?billing=fail&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=${AUTH_KEY}&code=REJECT_CARD_COMPANY`,
-    );
-
-    expect(result.kind).toBe(BillingCallbackKind.FAIL);
   });
 });
 
 describe('resolveCallbackErrorCode', () => {
-  it('사용자 취소는 USER_CANCELED, 우리 코드는 그대로, 그 밖은 PAYMENT_FAILED', () => {
-    expect(resolveCallbackErrorCode('PAY_PROCESS_CANCELED')).toBe(BillingErrorCode.USER_CANCELED);
-    expect(resolveCallbackErrorCode('USER_CANCEL')).toBe(BillingErrorCode.USER_CANCELED);
-    expect(resolveCallbackErrorCode(BillingErrorCode.INVALID_CALLBACK)).toBe(
-      BillingErrorCode.INVALID_CALLBACK,
-    );
-    expect(resolveCallbackErrorCode('PAY_PROCESS_ABORTED')).toBe(BillingErrorCode.PAYMENT_FAILED);
+  it('알려진 사용자 취소 코드가 없으므로 결제사 코드는 PAYMENT_FAILED, 우리 코드는 그대로', () => {
+    expect(resolveCallbackErrorCode('FAILURE_TYPE_PG')).toBe(BillingErrorCode.PAYMENT_FAILED);
+    expect(resolveCallbackErrorCode('PG_PROVIDER_ERROR')).toBe(BillingErrorCode.PAYMENT_FAILED);
+    // 이전 결제사의 취소 코드는 더 이상 취소로 보지 않는다
+    expect(resolveCallbackErrorCode('PAY_PROCESS_CANCELED')).toBe(BillingErrorCode.PAYMENT_FAILED);
+    expect(resolveCallbackErrorCode(BillingErrorCode.INVALID_CALLBACK)).toBe(BillingErrorCode.INVALID_CALLBACK);
     expect(resolveCallbackErrorCode(BILLING_CALLBACK_UNKNOWN_CODE)).toBe(BillingErrorCode.PAYMENT_FAILED);
   });
 });
 
 describe('stripBillingParams', () => {
-  it('결제 쿼리만 지우고 나머지 쿼리·해시는 남긴다', () => {
+  it('결제 쿼리(포트원 pgCode·pgMessage·billingIssueToken·paymentId 포함)만 지우고 나머지 쿼리·해시는 남긴다', () => {
     expect(
       stripBillingParams(
-        `${BASE}?subscribe=1&billing=success&interval=MONTH&customerKey=${CUSTOMER_KEY}&authKey=${AUTH_KEY}&code=X&message=y&mountain=bukhan#route`,
+        `${BASE}?subscribe=1&${RETURN_QUERY}&billingKey=${BILLING_KEY}&code=X&message=y&pgCode=1&pgMessage=z&billingIssueToken=t&paymentId=p&mountain=bukhan#route`,
       ),
     ).toBe(`${BASE}?subscribe=1&mountain=bukhan#route`);
   });
 
   it('모두 지우면 물음표도 남기지 않는다', () => {
-    expect(stripBillingParams(`${BASE}?billing=fail&code=X`)).toBe(BASE);
+    expect(stripBillingParams(`${BASE}?billing=return&code=X`)).toBe(BASE);
   });
 
   it('지울 쿼리가 없거나 URL이 아니면 입력 그대로', () => {

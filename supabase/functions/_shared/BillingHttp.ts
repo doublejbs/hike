@@ -13,9 +13,11 @@ const CORS_MAX_AGE_SECONDS = '600';
 
 /** 크론 비밀 헤더 */
 const CRON_SECRET_HEADER = 'x-cron-secret';
-const WEBHOOK_SIGNATURE_HEADER = 'tosspayments-webhook-signature';
-const WEBHOOK_TRANSMISSION_TIME_HEADER = 'tosspayments-webhook-transmission-time';
-/** 웹훅 본문 크기 상한 (토스 이벤트 본문은 수 KB) */
+/** Standard Webhooks 헤더 (포트원 V2 웹훅) */
+const WEBHOOK_ID_HEADER = 'webhook-id';
+const WEBHOOK_TIMESTAMP_HEADER = 'webhook-timestamp';
+const WEBHOOK_SIGNATURE_HEADER = 'webhook-signature';
+/** 웹훅 본문 크기 상한 (포트원 이벤트 본문은 수백 바이트) */
 const MAX_WEBHOOK_BODY_BYTES = 65536;
 const BEARER_PATTERN = /^Bearer[ ]+([^\s]+)$/i;
 const MAX_TOKEN_LENGTH = 8192;
@@ -233,12 +235,13 @@ export const createCronFunctionHandler = (options: CronFunctionOptions): Request
 /** 웹훅 원문과 헤더 (서명 검증은 원문 문자열로 한다) */
 export interface WebhookRequest {
   payload: string;
-  signatureHeader: string | null;
-  transmissionTime: string | null;
+  webhookId: string | null;
+  webhookTimestamp: string | null;
+  webhookSignature: string | null;
 }
 
 export interface WebhookFunctionOptions {
-  /** null이면 서버 설정이 없다 → 503 (토스가 다시 보낸다) */
+  /** null이면 서버 설정이 없다 → 503 (포트원이 다시 보낸다) */
   handle: ((input: WebhookRequest) => Promise<HandlerResult>) | null;
   log: BillingLog;
 }
@@ -263,8 +266,9 @@ export const createWebhookFunctionHandler = (options: WebhookFunctionOptions): R
     return buildJsonResponse(
       await options.handle({
         payload,
-        signatureHeader: request.headers.get(WEBHOOK_SIGNATURE_HEADER),
-        transmissionTime: request.headers.get(WEBHOOK_TRANSMISSION_TIME_HEADER),
+        webhookId: request.headers.get(WEBHOOK_ID_HEADER),
+        webhookTimestamp: request.headers.get(WEBHOOK_TIMESTAMP_HEADER),
+        webhookSignature: request.headers.get(WEBHOOK_SIGNATURE_HEADER),
       }),
     );
   } catch (error) {

@@ -19,17 +19,21 @@ import {
   takePendingBillingCallback,
   takeSubscribeIntent,
 } from '@renderer/cloud/BillingReturn';
-import type { TossBillingAuthParams, TossPaymentsFactory } from '@web/TossBillingAdapter';
+import type { PortOneIssueBillingKeyRequest, PortOneSdk } from '@web/PortOneBillingAdapter';
 import {
-  TOSS_BILLING_METHOD,
-  TOSS_SDK_URL,
-  createScriptTossSdkLoader,
-  createTossBillingAdapter,
-} from '@web/TossBillingAdapter';
-import { AUTH_KEY, CUSTOMER_KEY } from './SubscriptionFakes';
+  PORTONE_BILLING_KEY_METHOD,
+  PORTONE_SDK_URL,
+  createPortOneBillingAdapter,
+  createScriptPortOneSdkLoader,
+} from '@web/PortOneBillingAdapter';
+import { BILLING_KEY, CUSTOMER_KEY } from './SubscriptionFakes';
 
-const CLIENT_KEY = 'test_ck_ABCDEFGH1234567890';
-const LOCATION = { origin: 'https://ridgeline.example', pathname: '/app/' };
+const STORE_ID = 'store-11111111-2222-3333-4444-555555555555';
+const CHANNEL_KEY = 'channel-key-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const ISSUE_UUID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const RETURN_BASE = `billing=return&interval=MONTH&customerKey=${CUSTOMER_KEY}`;
+
+const createLocation = () => ({ origin: 'https://ridgeline.example', pathname: '/app/', assign: vi.fn() });
 
 const readRejection = async (promise: Promise<unknown>): Promise<BillingRequestError> => {
   try {
@@ -57,12 +61,12 @@ describe('BillingReturn — 앱 시작 시 결제 쿼리 정리', () => {
       captureBillingReturn({ getCurrentUrl: () => url, replaceUrl: vi.fn(), intentStorage: null });
     };
 
-    capture(`https://ridgeline.example/?billing=success&interval=MONTH&authKey=${AUTH_KEY}&customerKey=${CUSTOMER_KEY}`);
+    capture(`https://ridgeline.example/?${RETURN_BASE}&billingKey=${BILLING_KEY}`);
 
     expect(discardPendingBillingCallback()).toBe(true);
     expect(takePendingBillingCallback()).toBeNull();
 
-    capture('https://ridgeline.example/?billing=fail&interval=MONTH&code=REJECT_CARD_COMPANY');
+    capture(`https://ridgeline.example/?${RETURN_BASE}&billingKey=${BILLING_KEY}&code=FAILURE_TYPE_PG`);
 
     expect(discardPendingBillingCallback()).toBe(false);
     expect(takePendingBillingCallback()).toBeNull();
@@ -95,26 +99,26 @@ describe('BillingReturn — 앱 시작 시 결제 쿼리 정리', () => {
     expect(fresh.takeSubscribeIntent()).toBe(false);
   });
 
-  it('성공 주소의 authKey 등을 주소에서 지우고(다른 쿼리·해시 유지) 결과는 한 번만 꺼낸다', () => {
+  it('성공 주소의 billingKey 등을 주소에서 지우고(다른 쿼리·해시 유지) 결과는 한 번만 꺼낸다', () => {
     const replaceUrl = vi.fn();
 
     captureBillingReturn({
       getCurrentUrl: () =>
-        `https://ridgeline.example/app/?keep=1&billing=success&interval=MONTH&authKey=${AUTH_KEY}&customerKey=${CUSTOMER_KEY}#top`,
+        `https://ridgeline.example/app/?keep=1&${RETURN_BASE}&billingKey=${BILLING_KEY}#top`,
       replaceUrl,
       intentStorage: null,
     });
 
     expect(replaceUrl).toHaveBeenCalledWith('https://ridgeline.example/app/?keep=1#top');
-    expect(takePendingBillingCallback()).toMatchObject({ authKey: AUTH_KEY, interval: PlanInterval.MONTH });
+    expect(takePendingBillingCallback()).toMatchObject({ billingKey: BILLING_KEY, interval: PlanInterval.MONTH });
     expect(takePendingBillingCallback()).toBeNull();
   });
 
-  it('실패 주소의 토스 code를 지워 OAuth 콜백으로 오인되지 않게 한다', () => {
-    const failUrl = 'https://ridgeline.example/?billing=fail&interval=YEAR&code=PAY_PROCESS_CANCELED&message=x';
+  it('실패 주소의 포트원 code를 지워 OAuth 콜백으로 오인되지 않게 한다', () => {
+    const failUrl = `https://ridgeline.example/?${RETURN_BASE}&billingKey=${BILLING_KEY}&code=FAILURE_TYPE_PG&message=x&pgCode=1&pgMessage=y`;
     let currentUrl = failUrl;
 
-    // 정리하지 않으면 OAuth 해석이 토스 code를 로그인 code로 본다
+    // 정리하지 않으면 OAuth 해석이 포트원 code를 로그인 code로 본다
     expect(parseOAuthCallback(failUrl).kind).toBe(OAuthCallbackKind.CODE);
 
     captureBillingReturn({
@@ -130,7 +134,7 @@ describe('BillingReturn — 앱 시작 시 결제 쿼리 정리', () => {
   });
 
   it('두 번 불러도(StrictMode) 앞서 읽은 결과를 덮지 않고 주소도 다시 바꾸지 않는다', () => {
-    let currentUrl = `https://ridgeline.example/?billing=success&interval=YEAR&authKey=${AUTH_KEY}&customerKey=${CUSTOMER_KEY}`;
+    let currentUrl = `https://ridgeline.example/?billing=return&interval=YEAR&customerKey=${CUSTOMER_KEY}&billingKey=${BILLING_KEY}`;
     const replaceUrl = vi.fn((url: string) => {
       currentUrl = url;
     });
@@ -140,7 +144,7 @@ describe('BillingReturn — 앱 시작 시 결제 쿼리 정리', () => {
     captureBillingReturn(dependencies);
 
     expect(replaceUrl).toHaveBeenCalledTimes(1);
-    expect(takePendingBillingCallback()).toMatchObject({ authKey: AUTH_KEY });
+    expect(takePendingBillingCallback()).toMatchObject({ billingKey: BILLING_KEY });
   });
 
   it('결제 쿼리가 없으면 주소를 건드리지 않는다. OAuth code는 남긴다', () => {
@@ -230,7 +234,7 @@ describe('PublicSiteUrl — 약관·구독 화면 주소', () => {
   });
 
   it('웹 약관 주소는 현재 페이지 기준 ./Terms.html', () => {
-    expect(resolvePageTermsUrl('https://ridgeline.example.app/?billing=success')).toBe(
+    expect(resolvePageTermsUrl('https://ridgeline.example.app/?billing=return')).toBe(
       'https://ridgeline.example.app/Terms.html',
     );
     expect(resolvePageTermsUrl('nope')).toBeNull();
@@ -246,35 +250,62 @@ describe('PublicSiteUrl — 약관·구독 화면 주소', () => {
   });
 });
 
-/** requestBillingAuth를 기록하는 가짜 SDK */
-const createFakeSdk = (onRequest: (params: TossBillingAuthParams) => Promise<unknown> = async () => undefined) => {
-  const requests: Array<{ clientKey: string; customerKey: string; params: TossBillingAuthParams }> = [];
-  const factory: TossPaymentsFactory = (clientKey) => ({
-    payment: ({ customerKey }) => ({
-      requestBillingAuth: async (params) => {
-        requests.push({ clientKey, customerKey, params });
+/** requestIssueBillingKey를 기록하는 가짜 SDK */
+const createFakeSdk = (onRequest: (request: PortOneIssueBillingKeyRequest) => Promise<unknown> = async () => undefined) => {
+  const requests: PortOneIssueBillingKeyRequest[] = [];
+  const sdk: PortOneSdk = {
+    requestIssueBillingKey: async (request) => {
+      requests.push(request);
 
-        return onRequest(params);
-      },
-    }),
-  });
+      return onRequest(request);
+    },
+  };
 
-  return { factory, requests };
+  return { sdk, requests };
 };
 
-describe('TossBillingAdapter (웹 결제창)', () => {
-  it('클라이언트 키가 맞으면 IN_APP·준비됨, 아니면 준비 안 됨 (시크릿·결제위젯 키 포함)', () => {
+const MONTH_REQUEST = {
+  customerKey: CUSTOMER_KEY,
+  interval: PlanInterval.MONTH,
+  customerEmail: null,
+  customerName: null,
+  customerPhone: null,
+};
+
+const createAdapter = (
+  sdk: PortOneSdk,
+  location = createLocation(),
+  storeId: string | undefined = STORE_ID,
+  channelKey: string | undefined = CHANNEL_KEY,
+) =>
+  createPortOneBillingAdapter({
+    storeId,
+    channelKey,
+    getLocation: () => location,
+    loadSdk: async () => sdk,
+    createUuid: () => ISSUE_UUID,
+  });
+
+describe('PortOneBillingAdapter (웹 결제창)', () => {
+  it('Store ID·채널 키가 모두 맞으면 IN_APP·준비됨, 아니면 준비 안 됨 (API Secret을 잘못 넣은 경우 포함)', () => {
     const loadSdk = vi.fn();
 
-    for (const [clientKey, isReady] of [
-      [CLIENT_KEY, true],
-      ['live_ck_ABCDEFGH1234567890', true],
-      [undefined, false],
-      ['', false],
-      ['test_gck_ABCDEFGH1234567890', false],
-      ['test_sk_ABCDEFGH1234567890', false],
+    for (const [storeId, channelKey, isReady] of [
+      [STORE_ID, CHANNEL_KEY, true],
+      [` ${STORE_ID} `, ` ${CHANNEL_KEY}\n`, true],
+      [undefined, CHANNEL_KEY, false],
+      [STORE_ID, undefined, false],
+      ['', '', false],
+      ['fake-portone-v2-api-secret-0123456789', CHANNEL_KEY, false],
+      [STORE_ID, 'channel-key-xyz', false],
     ] as const) {
-      const adapter = createTossBillingAdapter({ clientKey, getLocation: () => LOCATION, loadSdk });
+      const adapter = createPortOneBillingAdapter({
+        storeId,
+        channelKey,
+        getLocation: createLocation,
+        loadSdk,
+        createUuid: () => ISSUE_UUID,
+      });
 
       expect(adapter.getBillingCheckout()).toEqual({
         mode: BillingCheckoutMode.IN_APP,
@@ -289,122 +320,142 @@ describe('TossBillingAdapter (웹 결제창)', () => {
 
   it('준비되지 않았으면 SDK를 불러오지 않고 NOT_CONFIGURED', async () => {
     const loadSdk = vi.fn();
-    const adapter = createTossBillingAdapter({ clientKey: undefined, getLocation: () => LOCATION, loadSdk });
-    const error = await readRejection(
-      adapter.requestBillingAuth({
-        customerKey: CUSTOMER_KEY,
-        interval: PlanInterval.MONTH,
-        customerEmail: null,
-        customerName: null,
-      }),
-    );
+    const adapter = createPortOneBillingAdapter({
+      storeId: undefined,
+      channelKey: undefined,
+      getLocation: createLocation,
+      loadSdk,
+      createUuid: () => ISSUE_UUID,
+    });
+    const error = await readRejection(adapter.requestBillingAuth(MONTH_REQUEST));
 
     expect(error.code).toBe(BillingErrorCode.NOT_CONFIGURED);
     expect(loadSdk).not.toHaveBeenCalled();
   });
 
-  it("method 'CARD'와 현재 origin + pathname 기반 성공·실패 주소로 결제창을 연다", async () => {
-    const sdk = createFakeSdk();
-    const adapter = createTossBillingAdapter({
-      clientKey: ` ${CLIENT_KEY} `,
-      getLocation: () => LOCATION,
-      loadSdk: async () => sdk.factory,
+  it("billingKeyMethod 'CARD', 새 issueId, 현재 origin + pathname 기반 복귀 주소, forceRedirect로 발급창을 연다", async () => {
+    const fake = createFakeSdk();
+    const location = createLocation();
+    const adapter = createPortOneBillingAdapter({
+      storeId: ` ${STORE_ID} `,
+      channelKey: CHANNEL_KEY,
+      getLocation: () => location,
+      loadSdk: async () => fake.sdk,
+      createUuid: () => ISSUE_UUID,
     });
 
-    await adapter.requestBillingAuth({
-      customerKey: CUSTOMER_KEY,
-      interval: PlanInterval.YEAR,
-      customerEmail: 'a@example.com',
-      customerName: '김등산',
-    });
-
-    expect(TOSS_BILLING_METHOD).toBe('CARD');
-    expect(sdk.requests).toEqual([
-      {
-        clientKey: CLIENT_KEY,
-        customerKey: CUSTOMER_KEY,
-        params: {
-          method: 'CARD',
-          successUrl: 'https://ridgeline.example/app/?billing=success&interval=YEAR',
-          failUrl: 'https://ridgeline.example/app/?billing=fail&interval=YEAR',
-          customerEmail: 'a@example.com',
-          customerName: '김등산',
-        },
-      },
-    ]);
-  });
-
-  it('이메일·이름이 없으면 넘기지 않고, 이름은 100자로 자른다', async () => {
-    const sdk = createFakeSdk();
-    const adapter = createTossBillingAdapter({
-      clientKey: CLIENT_KEY,
-      getLocation: () => LOCATION,
-      loadSdk: async () => sdk.factory,
-    });
-
-    await adapter.requestBillingAuth({
-      customerKey: CUSTOMER_KEY,
-      interval: PlanInterval.MONTH,
-      customerEmail: null,
-      customerName: '가'.repeat(150),
-    });
-
-    expect(sdk.requests[0]?.params.customerEmail).toBeUndefined();
-    expect(sdk.requests[0]?.params.customerName).toHaveLength(100);
-  });
-
-  it('customerKey 형식이 틀리면 결제창을 열지 않는다', async () => {
-    const sdk = createFakeSdk();
-    const adapter = createTossBillingAdapter({
-      clientKey: CLIENT_KEY,
-      getLocation: () => LOCATION,
-      loadSdk: async () => sdk.factory,
-    });
+    // 가짜 SDK는 응답 없이(undefined) 끝난다 — 결과를 알 수 없으므로 PAYMENT_FAILED로 reject 한다
     const error = await readRejection(
       adapter.requestBillingAuth({
-        customerKey: 'bad key',
-        interval: PlanInterval.MONTH,
-        customerEmail: null,
-        customerName: null,
+        customerKey: CUSTOMER_KEY,
+        interval: PlanInterval.YEAR,
+        customerEmail: ' a@example.com ',
+        customerName: '김등산',
+        customerPhone: '01012345678',
       }),
     );
 
-    expect(error.code).toBe(BillingErrorCode.INVALID_REQUEST);
-    expect(sdk.requests).toHaveLength(0);
+    expect(error.code).toBe(BillingErrorCode.PAYMENT_FAILED);
+
+    expect(PORTONE_BILLING_KEY_METHOD).toBe('CARD');
+    expect(fake.requests).toEqual([
+      {
+        storeId: STORE_ID,
+        channelKey: CHANNEL_KEY,
+        billingKeyMethod: 'CARD',
+        issueId: '0190a1b2c3d47e5f8a9b0c1d2e3f4a5b',
+        issueName: 'Trail Studio Plus 연 구독',
+        displayAmount: 49000,
+        currency: 'KRW',
+        customer: { customerId: CUSTOMER_KEY, email: 'a@example.com', fullName: '김등산', phoneNumber: '01012345678' },
+        redirectUrl: `https://ridgeline.example/app/?billing=return&interval=YEAR&customerKey=${CUSTOMER_KEY}`,
+        forceRedirect: true,
+      },
+    ]);
+    expect(location.assign).not.toHaveBeenCalled();
   });
 
-  it('SDK 오류: 사용자 취소는 USER_CANCELED, 그 밖은 PAYMENT_FAILED, SDK를 못 불러오면 NETWORK (원문·키 미포함)', async () => {
-    const request = {
-      customerKey: CUSTOMER_KEY,
-      interval: PlanInterval.MONTH,
-      customerEmail: null,
-      customerName: null,
-    };
-    const create = (onRequest: () => Promise<unknown>) =>
-      createTossBillingAdapter({
-        clientKey: CLIENT_KEY,
-        getLocation: () => LOCATION,
-        loadSdk: async () => createFakeSdk(onRequest).factory,
-      });
+  it('이름이 없으면 이메일 앞부분을 구매자 이름으로 넘긴다', async () => {
+    const fake = createFakeSdk();
 
-    const canceled = await readRejection(
-      create(async () => Promise.reject(Object.assign(new Error('취소되었습니다.'), { code: 'USER_CANCEL' }))).requestBillingAuth(request),
-    );
+    await readRejection(createAdapter(fake.sdk).requestBillingAuth({ ...MONTH_REQUEST, customerEmail: 'hiker@example.com' }));
+
+    expect(fake.requests[0]?.customer.fullName).toBe('hiker');
+  });
+
+  it('이메일·휴대폰이 없으면 넘기지 않고, 이름은 100자로 자른다', async () => {
+    const fake = createFakeSdk();
+
+    await readRejection(createAdapter(fake.sdk).requestBillingAuth({ ...MONTH_REQUEST, customerName: '가'.repeat(150) }));
+
+    expect(fake.requests[0]?.customer.email).toBeUndefined();
+    expect(fake.requests[0]?.customer.phoneNumber).toBeUndefined();
+    expect(fake.requests[0]?.customer.fullName).toHaveLength(100);
+  });
+
+  it('customerKey 형식이 틀리면 발급창을 열지 않는다', async () => {
+    const fake = createFakeSdk();
+    const error = await readRejection(createAdapter(fake.sdk).requestBillingAuth({ ...MONTH_REQUEST, customerKey: 'bad key' }));
+
+    expect(error.code).toBe(BillingErrorCode.INVALID_REQUEST);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it('이동 없이 billingKey로 끝나면 같은 복귀 주소에 billingKey를 붙여 이동한다', async () => {
+    const location = createLocation();
+    const fake = createFakeSdk(async () => ({ billingKey: BILLING_KEY }));
+
+    await createAdapter(fake.sdk, location).requestBillingAuth(MONTH_REQUEST);
+
+    expect(location.assign).toHaveBeenCalledWith(`https://ridgeline.example/app/?${RETURN_BASE}&billingKey=${BILLING_KEY}`);
+  });
+
+  it('이동 없이 code로 끝나면 billingKey가 함께 와도 PAYMENT_FAILED로 reject 하고 이동하지 않는다 (원문·키 미포함)', async () => {
+    const location = createLocation();
+    const fake = createFakeSdk(async () => ({
+      code: 'FAILURE_TYPE_PG',
+      message: `raw ${CUSTOMER_KEY}`,
+      billingKey: BILLING_KEY,
+    }));
+    const error = await readRejection(createAdapter(fake.sdk, location).requestBillingAuth(MONTH_REQUEST));
+
+    expect(error.code).toBe(BillingErrorCode.PAYMENT_FAILED);
+    expect(error.message).not.toContain(CUSTOMER_KEY);
+    expect(error.message).not.toContain(BILLING_KEY);
+    expect(location.assign).not.toHaveBeenCalled();
+  });
+
+  it('응답이 없거나(undefined) code·billingKey가 모두 없으면 PAYMENT_FAILED로 reject 하고 이동하지 않는다', async () => {
+    for (const response of [undefined, null, 'x', {}, { code: null }, { billingKey: '' }, { billingKey: 'a'.repeat(201) }]) {
+      const location = createLocation();
+      const error = await readRejection(
+        createAdapter(createFakeSdk(async () => response).sdk, location).requestBillingAuth(MONTH_REQUEST),
+      );
+
+      expect(error.code).toBe(BillingErrorCode.PAYMENT_FAILED);
+      expect(location.assign).not.toHaveBeenCalled();
+    }
+  });
+
+  it('SDK가 던지면 PAYMENT_FAILED, SDK를 못 불러오면 NETWORK (원문·키 미포함)', async () => {
     const failed = await readRejection(
-      create(async () => Promise.reject(Object.assign(new Error(`raw ${CUSTOMER_KEY}`), { code: 'INVALID_CARD' }))).requestBillingAuth(request),
+      createAdapter(
+        createFakeSdk(async () => Promise.reject(Object.assign(new Error(`raw ${CUSTOMER_KEY}`), { code: 'INVALID_CARD' }))).sdk,
+      ).requestBillingAuth(MONTH_REQUEST),
     );
     const notLoaded = await readRejection(
-      createTossBillingAdapter({
-        clientKey: CLIENT_KEY,
-        getLocation: () => LOCATION,
+      createPortOneBillingAdapter({
+        storeId: STORE_ID,
+        channelKey: CHANNEL_KEY,
+        getLocation: createLocation,
         loadSdk: async () => Promise.reject(new Error('load failed')),
-      }).requestBillingAuth(request),
+        createUuid: () => ISSUE_UUID,
+      }).requestBillingAuth(MONTH_REQUEST),
     );
 
-    expect(canceled.code).toBe(BillingErrorCode.USER_CANCELED);
     expect(failed.code).toBe(BillingErrorCode.PAYMENT_FAILED);
     expect(failed.message).not.toContain(CUSTOMER_KEY);
-    expect(failed.message).not.toContain(CLIENT_KEY);
+    expect(failed.message).not.toContain(STORE_ID);
     expect(notLoaded.code).toBe(BillingErrorCode.NETWORK);
   });
 });
@@ -445,10 +496,10 @@ const createScriptHost = () => {
   return { scripts, scope, document: document as unknown as Pick<Document, 'createElement' | 'head'> };
 };
 
-describe('createScriptTossSdkLoader (SDK는 필요할 때만)', () => {
-  it('처음 부를 때 공식 SDK 주소의 스크립트를 한 번만 붙이고 TossPayments를 돌려준다', async () => {
+describe('createScriptPortOneSdkLoader (SDK는 필요할 때만)', () => {
+  it('처음 부를 때 공식 SDK 주소의 스크립트를 한 번만 붙이고 PortOne을 돌려준다', async () => {
     const host = createScriptHost();
-    const loader = createScriptTossSdkLoader({ document: host.document, scope: host.scope });
+    const loader = createScriptPortOneSdkLoader({ document: host.document, scope: host.scope });
 
     expect(host.scripts).toHaveLength(0);
 
@@ -456,21 +507,31 @@ describe('createScriptTossSdkLoader (SDK는 필요할 때만)', () => {
     const second = loader();
 
     expect(host.scripts).toHaveLength(1);
-    expect(host.scripts[0]).toMatchObject({ src: TOSS_SDK_URL, async: true });
-    expect(TOSS_SDK_URL).toBe('https://js.tosspayments.com/v2/standard');
+    expect(host.scripts[0]).toMatchObject({ src: PORTONE_SDK_URL, async: true });
+    expect(PORTONE_SDK_URL).toBe('https://cdn.portone.io/v2/browser-sdk.js');
 
-    const factory = createFakeSdk().factory;
+    const { sdk } = createFakeSdk();
 
-    host.scope.TossPayments = factory;
+    host.scope.PortOne = sdk;
     host.scripts[0]?.listeners.get('load')?.();
 
-    await expect(first).resolves.toBe(factory);
-    await expect(second).resolves.toBe(factory);
+    await expect(first).resolves.toBe(sdk);
+    await expect(second).resolves.toBe(sdk);
+  });
+
+  it('이미 PortOne이 있으면 스크립트를 붙이지 않는다', async () => {
+    const host = createScriptHost();
+    const { sdk } = createFakeSdk();
+
+    host.scope.PortOne = sdk;
+
+    await expect(createScriptPortOneSdkLoader({ document: host.document, scope: host.scope })()).resolves.toBe(sdk);
+    expect(host.scripts).toHaveLength(0);
   });
 
   it('불러오기에 실패하면 다음 호출에서 다시 붙인다', async () => {
     const host = createScriptHost();
-    const loader = createScriptTossSdkLoader({ document: host.document, scope: host.scope });
+    const loader = createScriptPortOneSdkLoader({ document: host.document, scope: host.scope });
     const first = loader();
 
     host.scripts[0]?.listeners.get('error')?.();
@@ -479,14 +540,14 @@ describe('createScriptTossSdkLoader (SDK는 필요할 때만)', () => {
     const second = loader();
 
     expect(host.scripts).toHaveLength(2);
-    host.scope.TossPayments = createFakeSdk().factory;
+    host.scope.PortOne = createFakeSdk().sdk;
     host.scripts[1]?.listeners.get('load')?.();
-    await expect(second).resolves.toBeTypeOf('function');
+    await expect(second).resolves.toHaveProperty('requestIssueBillingKey');
   });
 
-  it('스크립트가 열렸지만 TossPayments가 없으면 실패로 보고 스크립트를 뗀다', async () => {
+  it('스크립트가 열렸지만 PortOne이 없으면 실패로 보고 스크립트를 뗀다', async () => {
     const host = createScriptHost();
-    const loader = createScriptTossSdkLoader({ document: host.document, scope: host.scope });
+    const loader = createScriptPortOneSdkLoader({ document: host.document, scope: host.scope });
     const pending = loader();
 
     host.scripts[0]?.listeners.get('load')?.();

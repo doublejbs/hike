@@ -300,9 +300,9 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 - 클릭하면 기존 외부 링크 통로(`HikeApi.openExternal` — 데스크탑: 기본 브라우저, 웹: 새 탭)로 연다.
 - `buildPrivacyPolicyUrl(siteUrl)`(`src/shared/validation/PublicSiteUrl.ts`, 순수 함수): 앞뒤 공백을 무시하고, `https:`만, 사용자 정보·쿼리·해시가 있으면 null. 경로가 있으면 그 아래(`https://a.app/sub` → `https://a.app/sub/Privacy.html`), 비었거나 문자열이 아니면 null. 결과는 `validateHttpsUrl`(2048자 이하)을 통과해야 한다.
 
-### F14. 구독 결제 (토스페이먼츠 자동결제)
+### F14. 구독 결제 (포트원 V2 자동결제)
 
-무료로 쓰되 일부 기능은 구독자(Trail Studio Plus)에게만 연다. 결제는 토스페이먼츠 자동결제(빌링, API 개별 연동 키)를 직접 연동한다. 토스페이먼츠는 정기 청구를 대신 돌려 주지 않으므로 갱신 청구는 서버(Supabase Edge Function + pg_cron)가 한다.
+무료로 쓰되 일부 기능은 구독자(Trail Studio Plus)에게만 연다. 결제는 포트원(PortOne) V2의 카드 자동결제(빌링키)로 연동한다(전환 설계: `docs/PortOneBillingSpec.md`). 결제사(PG)는 포트원 콘솔의 채널로 정하므로 코드는 특정 결제사에 묶이지 않는다. 포트원은 정기 청구를 대신 돌려 주지 않으므로 갱신 청구는 서버(Supabase Edge Function + pg_cron)가 한다.
 
 **요금제**
 
@@ -339,10 +339,10 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 **결제 흐름 (웹)**
 
 1. 구독 화면에서 주기를 고르고 "구독하기" → `billing-prepare`(주기) 호출 → 서버가 계정의 `customerKey`(없으면 무작위 UUID 생성, 계정당 하나)를 돌려준다.
-2. 토스페이먼츠 JS SDK v2로 `payment({ customerKey }).requestBillingAuth({ method: 'CARD', successUrl, failUrl, customerEmail, customerName })`. `successUrl`/`failUrl`은 현재 origin + pathname에 `?billing=success|fail&interval=…`를 붙인 주소.
-3. 돌아오면(`parseBillingCallback`) 주소에서 결제 파라미터를 지우고(`authKey`가 기록·리퍼러에 남지 않게) `billing-confirm`(authKey, customerKey, interval) 호출.
-4. 서버: `customerKey`가 이 계정 것인지 확인 → 빌링키 발급(`POST /v1/billing/authorizations/issue`) → 첫 결제(`POST /v1/billing/{billingKey}`) → 성공하면 구독을 `ACTIVE`로, 기간을 anchor 기준 1주기로 기록. 결제가 실패하면 방금 발급한 빌링키를 지우고(`DELETE /v1/billing/{billingKey}`) 구독을 만들지 않는다.
-5. 클라이언트는 구독 상태를 다시 읽어 잠금을 푼다. 실패는 사유를 안내한다(사용자 취소 `PAY_PROCESS_CANCELED`는 오류로 보이지 않게 조용히 닫는다).
+2. 포트원 브라우저 SDK(`https://cdn.portone.io/v2/browser-sdk.js`)로 `PortOne.requestIssueBillingKey({ storeId, channelKey, billingKeyMethod: 'CARD', issueId, issueName, customer: { customerId: customerKey, email?, fullName? }, redirectUrl, forceRedirect: true })`. `redirectUrl`은 현재 origin + pathname에 `?billing=return&interval=…&customerKey=…`를 붙인 주소이고, 포트원이 결과를 쿼리(`billingKey` 또는 `code`·`message`)로 붙인다. 이동 없이 약속이 resolve 되면 `code`가 있으면 실패, `billingKey`가 있으면 같은 복귀 주소로 직접 이동한다.
+3. 돌아오면(`parseBillingCallback`) 주소에서 결제 파라미터(`billing`·`interval`·`billingKey`·`customerKey`·`code`·`message`·`pgCode`·`pgMessage`·`billingIssueToken`·`paymentId`)를 지우고(빌링키가 기록·리퍼러에 남지 않게) `billing-confirm`(billingKey, customerKey, interval) 호출. SDK는 실패에도 `billingKey`를 붙일 수 있으므로 `code`가 있으면 실패로 본다.
+4. 서버: `customerKey`가 이 계정 것인지 확인 → 빌링키 조회(`GET /billing-keys/{billingKey}`)로 `ISSUED`·Store ID·`customer.id === customerKey`를 확인(어긋나거나 404면 `CUSTOMER_KEY_MISMATCH`) → 첫 결제(`POST /payments/{orderId}/billing-key`, 상세는 `GET /payments/{orderId}`로 확인) → 성공하면 구독을 `ACTIVE`로, 기간을 anchor 기준 1주기로 기록. 결제가 실패하면 방금 받은 빌링키를 지우고(`DELETE /billing-keys/{billingKey}`) 구독을 만들지 않는다(저장된 이전 빌링키와 같은 값이면 지우지 않는다).
+5. 클라이언트는 구독 상태를 다시 읽어 잠금을 푼다. 실패는 사유를 안내한다. 사용자 취소(`USER_CANCELED`)는 오류로 보이지 않게 조용히 닫지만, 포트원은 결제사마다 취소 코드가 달라 아직 알려진 값이 없다 — 지금은 결제 실패로 안내하고, 테스트 채널에서 값을 확인하면 `BillingCallback`의 `USER_CANCEL_CODES`에 더한다.
 
 구독 행이 `ACTIVE`·`PAST_DUE`이거나 기간이 남은 `CANCELED`인 계정의 `billing-prepare`·`billing-confirm`은 `ALREADY_SUBSCRIBED`로 거부한다(이중 결제 방지 — 유예가 지났어도 청구 대상인 동안은 먼저 해지). 구독 없음·`EXPIRED`·기간이 끝난 `CANCELED`만 새로 구독할 수 있고(`canStartSubscription`), 화면의 "구독하기"도 같은 조건일 때만 보인다.
 
@@ -350,13 +350,13 @@ F9의 도형 나무(fill-extrusion)를 실사 스캔 모델에서 미리 렌더�
 
 데스크탑은 구독 상태를 **읽기만** 하고 `billing-*` 함수를 하나도 부르지 않는다(패키지 앱은 `file://`이라 Origin이 `null`이어서 함수 CORS를 통과할 수 없다 — 결제 게이트웨이를 아예 주입하지 않는다). "구독 관리"는 현재 상태·다음 결제일/종료일을 보여 주고, 구독·해지·재개 버튼 대신 "웹에서 관리"(웹 버전의 구독 화면 `VITE_PUBLIC_SITE_URL` + `?subscribe=1`을 시스템 브라우저로 연다 — 웹에서 같은 계정으로 로그인해 구독·해지·재개)와 "구독 상태 새로 고침"만 둔다. 공개 주소가 없으면 버튼 대신 안내 문구를 보여 준다. 앱은 창이 다시 포커스를 받을 때(직전 읽기에서 30초 이상 지났을 때만)와 "구독 상태 새로 고침" 버튼으로 구독 상태를 다시 읽는다.
 
-웹은 시작 시(세션 확인 전) 주소의 결제 결과와 `subscribe=1`을 읽어 곧바로 지운다. `subscribe=1`은 로그인 리디렉션을 거쳐도 남도록 탭 단위 sessionStorage 표지로 옮기고, 로그인한 뒤 구독 화면을 연다. 결제 결과(authKey 포함)는 메모리에만 두고 복귀 시점에 로그인된 세션에서 `billing-confirm`을 한 번만 보낸다. 돌아왔을 때 로그인이 풀려 있으면 결과를 즉시 버리고(나중에 다른 계정으로 로그인해 확정되지 않게) 로그인 창에 "로그인한 뒤 구독을 다시 진행해 주세요"를 안내한다. 결제 실패 주소의 `code`는 OAuth `code`보다 먼저 지워 교환을 시도하지 않는다.
+웹은 시작 시(세션 확인 전) 주소의 결제 결과와 `subscribe=1`을 읽어 곧바로 지운다. `subscribe=1`은 로그인 리디렉션을 거쳐도 남도록 탭 단위 sessionStorage 표지로 옮기고, 로그인한 뒤 구독 화면을 연다. 결제 결과(빌링키 포함)는 메모리에만 두고 복귀 시점에 로그인된 세션에서 `billing-confirm`을 한 번만 보낸다. 돌아왔을 때 로그인이 풀려 있으면 결과를 즉시 버리고(나중에 다른 계정으로 로그인해 확정되지 않게) 로그인 창에 "로그인한 뒤 구독을 다시 진행해 주세요"를 안내한다. 결제 실패 주소의 `code`는 OAuth `code`보다 먼저 지워 교환을 시도하지 않는다.
 
 **해지·재개**
 
 - `billing-cancel`: `ACTIVE` → `CANCELED`. 기간 끝까지 쓰고 다음 청구를 하지 않는다. `PAST_DUE`에서 해지하면(유예와 관계없이 가능) 바로 `EXPIRED`로 끝내고 빌링키를 지운다 — 화면은 확인 문구("지금 해지하면 바로 구독이 끝나고 Plus 기능이 잠깁니다")와 완료 안내를 따로 둔다.
 - `billing-resume`: 기간이 남은 `CANCELED` → `ACTIVE`.
-- 환불은 이번 범위 밖이다(운영자가 토스페이먼츠 상점관리자에서 처리).
+- 환불은 이번 범위 밖이다(운영자가 포트원 콘솔에서 처리).
 
 **갱신 (서버 스케줄러)**
 
@@ -368,12 +368,13 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
   - 실패 → `PAST_DUE`, 재시도 횟수 +1, 다음 청구는 24시간 뒤. 재시도 3회까지 실패하면(총 4번 시도) `EXPIRED`, 빌링키 삭제.
 - 중복 청구 방지: 청구 전에 선점 RPC `ridgeline_billing_claim_renewal_payment`가 계정 단위 잠금(`pg_advisory_xact_lock('ridgeline.billing:<user_id>')`, 첫 결제 선점 `ridgeline_billing_claim_first_payment`와 같은 잠금) 안에서 ① 이 실행의 점유 토큰이 그대로인지 ② 그 계정에 `PENDING` 결제가 없는지 ③ 다음 시도 번호(0–9)를 확인하고 `PENDING` 행(`kind = RENEWAL`)을 넣는다. 결과는 `CLAIMED`·`LEASE_LOST`·`PAYMENT_IN_PROGRESS`·`ATTEMPTS_EXHAUSTED`이며 `CLAIMED`일 때만 청구한다. 계정당 `PENDING`은 부분 유일 인덱스(`payments_one_pending_per_user`)로도 하나로 묶인다.
 - `PENDING`이 남은 계정은 새 청구·만료 처리를 하지 않는다: 승인 응답을 못 받은 `PENDING`은 다음 실행에서 `orderId`로 결제를 조회해 결과를 반영(`ridgeline_billing_settle_payment`)한 뒤에만 다시 판단한다. 갱신(`RENEWAL`) `PENDING`이 있는 계정은 그 결과 반영에 점유 토큰이 필요해 점유는 하되 새 청구는 선점 단계에서 `PAYMENT_IN_PROGRESS`로 막힌다.
-- `orderId`: `rl_<userId 하이픈 제거 32자>_<주기 시작 yyyymmdd(KST)>_<시도 번호>` (6–64자, 영숫자·`-`·`_`·`=`).
-- 토스 호출 제한 시간은 호출당 60초(`DEFAULT_TOSS_TIMEOUT_MS`). 빌링키 발급·청구에는 주문번호 기반의 결정적 `Idempotency-Key`(`issue-<orderId>`·`charge-<orderId>`)를 붙여, 같은 주문을 다시 보내도 토스가 첫 응답을 돌려준다.
+- `orderId`(= 포트원 `paymentId`): `rl` + `<userId UUID의 base36, 25자로 0 채움>` + `<주기 시작 yyyymmdd(KST)>` + `<시도 번호 0–9>` = 36자, 소문자·숫자만(결제사 공통 제한 40자·영숫자 안, DB 제약 6–64자·영숫자·`-`·`_`·`=` 안). 앞 35자가 사용자·날짜마다 같은 길이라 선점 RPC의 `starts_with` 세기가 다른 사용자·날짜와 섞이지 않는다.
+- 포트원 결제 호출 제한 시간은 60초(`DEFAULT_PORTONE_TIMEOUT_MS`), 빌링키 조회·결제 조회·빌링키 삭제는 15초(`DEFAULT_PORTONE_LOOKUP_TIMEOUT_MS`). 포트원은 멱등키 헤더가 없고, 같은 `paymentId`(주문번호)는 한 번만 결제되며 다시 보내면 `ALREADY_PAID` → 결제 조회 결과를 쓴다.
+- 청구 결과 분류: 결제 조회가 `PAID`이고 금액이 같을 때만 성공. `PG_PROVIDER`(결제사 오류)는 조회해서 `FAILED`면 카드 거절(`CARD_REJECTED`), `PAID`면 성공, 그 밖은 결과 불명. `BILLING_KEY_NOT_FOUND`·`BILLING_KEY_ALREADY_DELETED`와 그 밖의 4xx는 실패 확정. 타임아웃·네트워크·5xx·본문 해석 불가·조회 실패는 결과 불명(`PENDING` 유지). 남은 `PENDING` 조회에서 `READY`·`PAY_PENDING`은 아직 결과 없음(다시 청구하지 않음), `FAILED`·`CANCELLED`는 실패, `PARTIAL_CANCELLED`는 `NEEDS_REVIEW`(`AMOUNT_MISMATCH`).
 
 **웹훅**
 
-`billing-webhook`은 `BILLING_DELETED`만 처리한다(자동결제 승인은 요청 안에서 끝나 `PAYMENT_STATUS_CHANGED`가 오지 않는다). `tosspayments-webhook-signature` 헤더의 `v1:` 값 중 하나가 `HMAC-SHA256("{본문}:{tosspayments-webhook-transmission-time}", 보안 키)`의 base64와 같고(상수 시간 비교) 전송 시각이 5분 안일 때만 받는다. 해당 빌링키의 구독이 `ACTIVE`·`PAST_DUE`면 다음 청구를 하지 않도록 기간이 남았을 때 `CANCELED`, 기간이 지났으면 `EXPIRED`로 바꾸고(`next_charge_at` 없음) 저장된 빌링키를 지운다. 그 계정에 `PENDING` 결제가 있거나 갱신 점유 중·쓰기 충돌(version 불일치)이면 500을 돌려 토스의 재전송을 기다린다. 모르는 이벤트·모르는 빌링키는 200으로 무시한다.
+`billing-webhook`은 `BillingKey.Deleted`만 처리한다(결제 승인은 요청 안에서 확인하므로 `Transaction.*`는 무시한다). Standard Webhooks 규격으로, `webhook-signature` 헤더의 `v1,` 값 중 하나가 `HMAC-SHA256(웹훅 시크릿(whsec_ 접두사가 있으면 뗀) base64 디코드, "{webhook-id}.{webhook-timestamp}.{본문}")`의 base64와 같고(상수 시간 비교) `webhook-timestamp`(초)가 5분 안일 때만 받는다. 시크릿 형식이 틀리면 401. 해당 빌링키의 구독이 `ACTIVE`·`PAST_DUE`면 다음 청구를 하지 않도록 기간이 남았을 때 `CANCELED`, 기간이 지났으면 `EXPIRED`로 바꾸고(`next_charge_at` 없음) 저장된 빌링키를 지운다. 그 계정에 `PENDING` 결제가 있거나 갱신 점유 중·쓰기 충돌(version 불일치)이면 500을 돌려 포트원의 재전송(최대 5번)을 기다린다. 모르는 이벤트·모르는 빌링키·JSON이 아닌 본문은 200으로 무시한다.
 
 **데이터 (마이그레이션 `0002_Subscription.sql`)**
 
@@ -391,46 +392,46 @@ pg_cron이 한 시간마다 `billing-renew`를 부른다(pg_net, Vault에 둔 �
 
 **Edge Function (`supabase/functions/`)**
 
-`billing-prepare`·`billing-confirm`·`billing-cancel`·`billing-resume`(로그인 JWT 필수, 사용자 식별은 검증된 JWT의 `sub`만), `billing-renew`(크론 비밀), `billing-webhook`(서명). 공용 코드는 `supabase/functions/_shared/`에 두고 런타임 중립(Web API만)으로 써서 vitest로 테스트한다: 토스 API 클라이언트(fetch 주입), 요금·기간·주문번호·갱신 판정, 웹훅 서명 검증, 입력 검증.
+`billing-prepare`·`billing-confirm`·`billing-cancel`·`billing-resume`(로그인 JWT 필수, 사용자 식별은 검증된 JWT의 `sub`만), `billing-renew`(크론 비밀), `billing-webhook`(서명). 공용 코드는 `supabase/functions/_shared/`에 두고 런타임 중립(Web API만)으로 써서 vitest로 테스트한다: 포트원 REST 클라이언트(`PortOneApiClient`, fetch 주입), 요금·기간·주문번호·갱신 판정, 웹훅 서명 검증, 입력 검증.
 
-- 서버 비밀: `TOSS_SECRET_KEY`(`test_sk_`/`live_sk_`), `TOSS_WEBHOOK_SECURITY_KEY`, `BILLING_CRON_SECRET`, `ALLOWED_ORIGINS`(CORS 허용 origin 쉼표 목록). Supabase 함수 비밀로만 두며 저장소·클라이언트·로그에 넣지 않는다. 토스 오류는 `code`만 기록한다.
+- 서버 비밀: `PORTONE_API_SECRET`(V2 API Secret), `PORTONE_STORE_ID`, `PORTONE_WEBHOOK_SECRET`(`whsec_…`), `PORTONE_ALLOW_TEST_CHANNEL`(테스트 단계에서만 `true` — 없으면 테스트 채널 빌링키·결제를 거부, 실결제 전에 지운다), `BILLING_CRON_SECRET`, `ALLOWED_ORIGINS`(CORS 허용 origin 쉼표 목록). Supabase 함수 비밀로만 두며 저장소·클라이언트·로그에 넣지 않는다. 포트원 오류는 정해진 분류 코드만 기록하고 원문 메시지는 쓰지 않는다.
 - CORS는 `ALLOWED_ORIGINS`에 있는 origin만 허용한다(웹 origin만 — 데스크탑은 함수를 부르지 않는다). 요청 본문은 4 KB 이하 JSON만 받는다.
 - 응답 오류는 `{ code }` 형태의 정해진 코드(`BillingErrorCode` enum)로만 내려보내고 클라이언트가 한글 문구로 바꾼다.
 
 **클라이언트 설정**
 
-- `VITE_TOSS_CLIENT_KEY`(`test_ck_`/`live_ck_` — API 개별 연동 클라이언트 키). 없거나 형식이 다르면 구독 화면에 "결제가 아직 준비되지 않았습니다"를 보여 주고 결제를 시작하지 않는다(앱의 다른 기능은 그대로). 시크릿 키(`_sk_`·`_gsk_`)가 들어 있으면 `CloudBuildGuard`와 같은 방식으로 build·dev를 실패시킨다.
-- CSP(웹): 토스 SDK 스크립트와 결제창에 필요한 origin만 추가한다 — `script-src`에 `https://js.tosspayments.com`, `frame-src`·`connect-src`에 `https://*.tosspayments.com`(토스 문서에 CSP 도메인 목록이 없어 와일드카드로 둔다 — 실제 결제창으로 확인 필요). 데스크탑 CSP에는 추가하지 않는다. Supabase Functions는 기존 Supabase origin에 포함된다.
+- `VITE_PORTONE_STORE_ID`(`store-<uuid>`)·`VITE_PORTONE_CHANNEL_KEY`(`channel-key-<uuid>`). 둘 중 하나라도 없거나 형식이 다르면 구독 화면에 "결제가 아직 준비되지 않았습니다"를 보여 주고 결제를 시작하지 않는다(앱의 다른 기능은 그대로). 비어 있지 않은데 형식이 다르면(예: API Secret을 잘못 넣음) `CloudBuildGuard`가 값 없는 메시지로 build·dev를 실패시킨다.
+- CSP(웹): 포트원 SDK가 쓰는 origin만 추가한다 — `script-src`에 `https://cdn.portone.io`, `connect-src`·`frame-src`에 `https://checkout-service.prod.iamport.co`(SDK 스크립트가 준비·상태 요청과 PC iframe 결제창에 쓰는 주소). SDK의 오류 수집(Sentry) 주소는 넣지 않는다. 창 형태(iframe·팝업·이동)는 결제사가 정하므로, 결제사를 정한 뒤 그 결제창이 쓰는 도메인은 실제 결제창으로 확인해 더한다. `form-action 'none'`은 유지한다. 데스크탑 CSP에는 추가하지 않는다. Supabase Functions는 기존 Supabase origin에 포함된다.
 
 **구조**
 
-- `src/shared/billing/`: `PlanInterval`·`SubscriptionStatus`·`PaidFeature`·`BillingErrorCode`(enum, 파일별), `Subscription`(타입), `PlanIntervalGuard`, `BillingPricing`, `Entitlement`(구독자 판정·`canStartSubscription`·해지/재개 가능 여부), `BillingCallback`, `TossClientKey`(형식 검증), `BillingErrorMessage`.
+- `src/shared/billing/`: `PlanInterval`·`SubscriptionStatus`·`PaidFeature`·`BillingErrorCode`(enum, 파일별), `Subscription`(타입), `PlanIntervalGuard`, `BillingPricing`, `Entitlement`(구독자 판정·`canStartSubscription`·해지/재개 가능 여부), `BillingCallback`, `PortOneClientConfig`(Store ID·채널 키 형식 검증), `PortOneCardIssuer`(카드사 enum), `BillingErrorMessage`.
 - `src/renderer/cloud/`: `SubscriptionRepository`(구독 행 읽기), `BillingGateway`(Edge Function 호출 포트)와 Supabase 구현(웹만 주입), `SubscriptionService`. `src/renderer/state/SubscriptionStore.ts`.
 - `src/renderer/ui/billing/`: `SubscriptionView.tsx`(대화상자 조립)·`SubscriptionManageView.tsx`(해지/재개, 데스크탑은 웹에서 관리)·`SubscriptionFooterView.tsx`(약관 링크), `PaidFeatureLockView.tsx`, `useSubscriptionState.ts`, `usePaidFeature.ts`.
-- `src/web/TossBillingAdapter.ts`(SDK 로드·`requestBillingAuth`), 데스크탑은 웹 구독 화면을 외부 링크로 연다(읽기 전용).
-- 공개 페이지 `src/web/public/Terms.html`(이용약관·환불 규정·사업자 정보 — 사업자 정보는 운영자가 채운다), `Privacy.html`에 결제 처리 위탁(토스페이먼츠) 추가. 구독 화면에 약관·처리방침 링크와 "매 주기 자동으로 결제됩니다" 고지를 둔다.
+- `src/web/PortOneBillingAdapter.ts`(SDK 지연 로드·`requestIssueBillingKey`), 데스크탑은 웹 구독 화면을 외부 링크로 연다(읽기 전용).
+- 공개 페이지 `src/web/public/Terms.html`(이용약관·환불 규정·사업자 정보 — 사업자 정보는 운영자가 채운다), `Privacy.html`에 결제 처리 위탁 추가(지금은 이전 결제대행사 토스페이먼츠 표기 — 결제사가 정해진 뒤 따로 고친다). 구독 화면의 카드 표시는 포트원 카드사 값을 한글 이름으로 바꿔 "결제 신한카드 끝자리 123*"처럼 보이고, 모르는 값은 "카드"로 보인다. 구독 화면에 약관·처리방침 링크와 "매 주기 자동으로 결제됩니다" 고지를 둔다.
 
 **보완 규칙 (리뷰 반영 — 위 본문과 다르면 이 항목이 우선한다)**
 
 - 구독자 판정 유예: `ACTIVE`는 `now < currentPeriodEnd + 3시간`(갱신 청구가 처리될 여유 — 크론이 매시간 돌기 때문에 기간 끝 직후 정상 구독자가 잠기지 않게), `CANCELED`는 유예 없음, `PAST_DUE`는 `now < currentPeriodEnd + 4일`(하루 간격 재시도 3회가 모두 유예 안에서 끝나게). 클라이언트 `Entitlement`·서버 `isSubscriberState`·SQL `ridgeline_is_subscriber`가 같은 값을 쓴다.
 - 새 구독 허용 조건은 구독자 판정이 아니라 **행 상태**로 정한다: 구독 행이 `ACTIVE`·`PAST_DUE`이거나 기간이 남은 `CANCELED`이면 `billing-prepare`·`billing-confirm`을 `ALREADY_SUBSCRIBED`로 거부한다(유예가 지났어도 청구 대상인 동안은 재구독 불가 — 먼저 해지). 구독 없음·`EXPIRED`·기간이 끝난 `CANCELED`만 허용한다. 화면의 "구독하기" 노출도 같은 조건이다.
 - 해지는 `ACTIVE`·`PAST_DUE`면 유예와 관계없이 할 수 있다. `PAST_DUE` 해지는 바로 끝나므로 화면 문구를 따로 둔다("지금 바로 구독이 끝납니다").
-- confirm의 선점은 원자적이어야 한다: `PENDING` 선점과 "새 구독 허용 조건" 확인을 한 트랜잭션(계정 단위 잠금)에서 한다. 탭 두 개에서 서로 다른 authKey로 확정해도 한 번만 결제된다.
+- confirm의 선점은 원자적이어야 한다: `PENDING` 선점과 "새 구독 허용 조건" 확인을 한 트랜잭션(계정 단위 잠금)에서 한다. 탭 두 개에서 서로 다른 빌링키로 확정해도 한 번만 결제된다.
 - 구독 행의 모든 쓰기는 읽은 시점의 버전(`version` 열, 쓰기마다 +1)이 그대로일 때만 반영한다(compare-and-set). 버전이 다르면 다시 읽어 판단한다 — 해지·재개·웹훅이 방금 반영된 갱신 결과를 덮어쓰지 않는다. 기존의 강제 덮어쓰기 방식은 없앤다.
 - 갱신에서 남은 `PENDING`을 반영할 때는 그 결제의 주기가 현재 구독과 같은지, 승인 금액이 그 결제에 기록한 금액과 같은지 확인한다(현재 요금표와 비교하지 않는다 — 요금을 바꿔 배포해도 처리 중이던 결제는 결제 당시 금액으로 정상 반영한다). 주기가 다르면 같은 주기를 다시 청구하지 않도록 구독을 다음 주기로 넘기고 결제는 `NEEDS_REVIEW`로 둔다. 승인 금액이 다르면 실패로 반영하고 빌링키를 지운 뒤 결제는 `NEEDS_REVIEW`로 둔다.
 - 구독에는 이미 반영됐는데 닫히지 않은 `PENDING`(구독 쓰기 뒤 결제 닫기가 실패한 경우)은 다시 반영하지 않고 결제만 닫는다. 다음 청구 시각까지 기다리지 않고 다음 갱신 실행에서 정리한다.
 - 첫 결제 `PENDING`이 있는 계정은 갱신·만료 처리 대상으로 점유하지 않는다(재구독 중 새 빌링키가 만료 처리로 지워지지 않게). 만료 처리 직전에도 `PENDING`을 다시 확인한다.
 - 결제 상태에 `NEEDS_REVIEW`를 둔다: 승인은 났는데 구독에 반영할 수 없는 결제(금액 불일치, 구독이 이미 끝남·해지됨, 주기 불일치). 자동 환불은 하지 않고 운영자가 확인한다(로그 이벤트 `payment_needs_review`, `docs/ServerSetup.md`에 조회 SQL). 금액이 다른 승인은 실패로 닫지 않는다.
-- 웹훅 `BILLING_DELETED`: 그 계정에 `PENDING` 결제가 있으면 500을 돌려 토스의 재전송을 기다린다.
+- 웹훅 `BillingKey.Deleted`: 그 계정에 `PENDING` 결제가 있으면 500을 돌려 포트원의 재전송을 기다린다.
 - 결제 기록 보존: `payments.user_id`는 계정 삭제 시 지우지 않고 null로 둔다(`on delete set null`) — 전자상거래법상 대금결제 기록 보관. 계정 삭제 절차(빌링키 삭제 포함)는 `docs/ServerSetup.md`에 적는다.
 - 데스크탑은 구독 상태를 **읽기만** 한다. 구독·해지·재개는 모두 웹 구독 화면에서 한다(데스크탑의 "구독 관리"는 현재 상태를 보여 주고 "웹에서 관리" 버튼으로 `?subscribe=1` 주소를 연다). 패키지 앱은 `file://`이라 Origin이 `null`이어서 Edge Function을 부를 수 없기 때문이다. 따라서 CORS 허용 목록에는 웹 origin만 넣고, 데스크탑 클라이언트는 `billing-*` 함수를 호출하지 않는다.
-- 토스 호출 제한 시간은 confirm이 Edge Function 실행 한도(150초) 안에 끝나도록 호출당 60초로 한다. 토스가 멱등키 헤더를 문서로 지원하면 청구·발급에 쓴다.
+- 포트원 호출 제한 시간은 confirm이 Edge Function 실행 한도(150초) 안에 끝나도록 결제 60초, 조회·삭제 15초로 한다(최악 빌링키 조회 15 + 결제 60 + 결제 조회 15 = 90초).
 - 기기 계획 가져오기와 계획 한도 안내는 고정 200이 아니라 현재 권한의 한도(무료 3)를 쓴다.
 - 결제 확정(`billing-confirm`) 중에는 구독 대화상자를 닫을 수 없다(Esc·배경 클릭·닫기 버튼). 대화상자를 다시 열 때 지난 안내·오류는 지운다.
 
 **범위 밖**: 환불·부분 환불 자동화, 요금제 변경(월↔연)·일할 계산, 쿠폰·무료 체험, 계좌이체 자동결제, 영수증 메일, 결제 수단 변경(해지 후 재구독으로 대신), 앱 내 결제 내역 화면.
 
-**운영 전제(코드 밖)**: 실제 결제를 받으려면 사업자등록·통신판매업 신고, 토스페이먼츠 가입과 자동결제 계약 심사, 사이트의 사업자 정보·약관·환불 규정 게시가 필요하다. 계약 전에는 테스트 키로만 동작한다.
+**운영 전제(코드 밖)**: 실제 결제를 받으려면 사업자등록·통신판매업 신고, 포트원 가입과 결제사 정기결제 계약 심사, 사이트의 사업자 정보·약관·환불 규정 게시가 필요하다. 계약 전에는 포트원 테스트 채널로만 동작한다.
 
 #### F14-B. 베타 기간 전체 개방 (2026-12-08)
 
@@ -772,7 +773,7 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
 - 정적 페이지: React·지도 번들을 싣지 않는다. Vite 멀티 페이지 빌드 — `src/web/index.html`(앱, 사이트 루트)과 `src/web/about/index.html`(소개, 작은 TS 하나 + CSS — 스크립트·스타일은 `src/web/landing/`). 소개 페이지 JS·CSS는 합쳐 50 KB(gzip 전) 이하를 목표로 한다.
 - 소개 페이지 스크립트(`src/web/landing/` 아래 PascalCase 파일)는 스크롤 표시·내비 배경·히어로 효과만 하고, 순수 로직(예: 스크롤 진행률 → scale/opacity 계산)은 테스트 가능한 함수로 분리한다.
 - **이전 주소 호환**: 잠깐 앱을 두었던 `/app`·`/app/`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로 넘긴다 — `vercel.json` `redirects`의 규칙 하나 `{ "source": "/app/:path(.*)", "destination": "/:path", "permanent": true }`(308). Vercel은 `trailingSlash`를 `redirects`보다 먼저 적용하고 source를 path-to-regexp strict·대소문자 구분으로 해석한다. 그래서 `/app`은 `trailingSlash`가 `/app/`으로 넘긴 뒤 이 규칙이 `/`로 넘기고(308 두 번), `/app/x/y`는 `/app/x/y/` → `/x/y/`, `/app/index.html`은 `/index.html`로 간다. `/apple/`·`/application/x/` 같은 경로는 맞지 않고, 목적지가 다시 규칙에 맞지 않아 반복되지 않는다(`/app/:path*`는 strict에서 `/app/`에 맞지 않아 쓰지 않는다). 해시는 브라우저가 유지한다. 루트로 오는 앱용 쿼리는 앱이 그대로 읽으므로 따로 넘기지 않는다. 옛 기본 주소 host로 온 요청은 이 규칙보다 앞선 host 조건 규칙이 새 주소로 넘긴다(F23).
-- 앱 쪽 주소: 데스크탑이 여는 웹 구독 화면 주소(`<사이트>/?subscribe=1`), 결제(토스) 성공·실패 복귀 주소(현재 페이지 = `<사이트>/`), 개인정보처리방침·이용약관·트레일 타일 상대 경로(`./Privacy.html` 등 — 앱과 같은 디렉터리), OG `canonical`/`og:url`(`<사이트>/`)은 루트 기준이다. CSP·OG 주입은 두 HTML 모두. 웹 OAuth redirect는 현재 페이지(origin + pathname)를 쓰므로 `<사이트>/`이다 — Supabase Redirect URLs에 `<사이트>/`가 있어야 한다(`docs/ServerSetup.md` 4절·배포 절). 잠깐 등록했던 `<사이트>/app/` 항목은 남겨 두어도 무해하다.
+- 앱 쪽 주소: 데스크탑이 여는 웹 구독 화면 주소(`<사이트>/?subscribe=1`), 결제(포트원 빌링키 발급) 복귀 주소(현재 페이지 = `<사이트>/`), 개인정보처리방침·이용약관·트레일 타일 상대 경로(`./Privacy.html` 등 — 앱과 같은 디렉터리), OG `canonical`/`og:url`(`<사이트>/`)은 루트 기준이다. CSP·OG 주입은 두 HTML 모두. 웹 OAuth redirect는 현재 페이지(origin + pathname)를 쓰므로 `<사이트>/`이다 — Supabase Redirect URLs에 `<사이트>/`가 있어야 한다(`docs/ServerSetup.md` 4절·배포 절). 잠깐 등록했던 `<사이트>/app/` 항목은 남겨 두어도 무해하다.
 - `vercel.json`: `/`·`/index.html`·`/about/`·`/about/index.html`은 `no-cache`.
 - dev·preview 서버: `npm run dev:web`에서 `/`는 앱, `/about/`은 소개. `/app`·`/app/…`은 쿼리를 유지한 채 `/`·`/…`로, `/about`은 `/about/`으로 한 번에 302 넘긴다(`src/shared/web/DevRedirectPath.ts` — 배포의 `trailingSlash`·`redirects`를 거친 최종 목적지와 같다. 테스트가 같은 사례 목록으로 둘을 함께 검사한다).
 
@@ -1355,7 +1356,7 @@ src/
                               #   BuildingService, WeatherService, GeocodeService, PhotoService, PlanLibraryService,
                               #   DataEndpoints(API·미러 주소), FetchJsonRequest(fetch + 타임아웃), SupersededRequestError(+ isSupersededRequestError — IPC를 건넌 메시지도 판정)
     cloud/                    # 서버 연동 순수 로직 (F12): CloudConfig, OAuthCallback, OAuthUrlRule, AuthorizeUrlValidator, CloudEnvOrigin, CloudBuildGuard ...
-    security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 토스 결제 허용 없음)
+    security/ContentSecurityPolicy.ts  # 데스크탑·웹·모바일 CSP (모바일은 포트원 결제 허용 없음)
     validation/InputValidator.ts       # API 경계 입력 검증 (영역·좌표·경로·계획·URL)
     validation/PublicSiteUrl.ts        # 개인정보처리방침·이용약관·구독 페이지(`<사이트>/?subscribe=1`) 주소 조립·검증 (F13·F14), 기준 주소 검증(resolvePublicSiteBase)
     web/DevRedirectPath.ts             # dev·preview 서버의 `/app`·`/app/…` → `/`·`/…`, `/about` → `/about/` 넘기기 판정 (배포와 같은 최종 목적지 — F21)
@@ -1367,7 +1368,7 @@ src/
                               #   FieldReportBounds(조회 경계 상자), FieldReportMessage(문구), FieldReportDraftError(enum)
     billing/                  # 구독 결제 공용 로직 (F14): PlanInterval·SubscriptionStatus·PaidFeature·BillingErrorCode 등 enum,
                               #   Subscription, PlanIntervalGuard, BillingPricing, Entitlement(판정·새 구독/해지/재개 조건),
-                              #   BillingCallback, CustomerKeyRule, TossClientKey,
+                              #   BillingCallback, CustomerKeyRule, PortOneClientConfig(·ValueStatus), PortOneCardIssuer,
                               #   BillingErrorMessage, BillingCheckout(Mode)(결제 방식), BillingRequestError, SubscribeIntent
     util/                     # HedgedRequest, InFlightRegistry, KeyedSerialQueue, CacheFreshness, Sha256, Uuid,
                               #   TypeGuard, MathUtil, Color, TimeUtil(Date 범위 판정)
@@ -1453,7 +1454,7 @@ src/
     WebHikeApi.ts             # 공용 게이트웨이 + 브라우저 어댑터 주입
     BrowserHttpAdapter.ts, ExternalLinkAdapter.ts, GpxFileAdapter.ts
     OAuthRedirectAdapter.ts   # 웹 로그인 리디렉션 (redirect URL = origin + pathname)
-    TossBillingAdapter.ts     # 토스페이먼츠 SDK v2 지연 로드·카드 자동결제 등록창 (F14)
+    PortOneBillingAdapter.ts  # 포트원 V2 브라우저 SDK 지연 로드·카드 빌링키 발급창 (F14)
     public/                   # 빌드 루트로 복사: Privacy.html, Terms.html(이용약관 초안 — 사업자 정보·환불 규정은 운영자가 채움), vercel.json,
                               #   OgImage.png(공유 미리보기 1200×630)·Icon-180.png·Icon-32.png (`npm run og-image`로 생성 — 커밋, F20)
                               #   landing/*.webp(소개 페이지 앱 화면 캡처 — F21)
@@ -1512,7 +1513,7 @@ tests/                        # vitest (node 환경 단위 테스트)
 - `npm run dev`로 앱 실행 후 산 선택 → 경로 작성 → 프로파일 → 가상 등산까지 수동 확인.
 - 서버(F12): 환경 변수 없이 실행하면 설정 안내 화면만 보이는지 확인. `.env.local`을 채운 뒤 로그인 없이 본 화면이 뜨는지 → 타이틀바 "로그인"으로 로그인 창 → 공급자 로그인(데스크탑: 브라우저 대기 안내·취소, 웹: 페이지 이동 후 돌아와 주소에서 `code`가 지워짐) → 계획 저장·새로 고침 후 목록 유지 → 별 토글·최근 본 산 → 레이어 변경 후 다시 로그인해도 유지 → 기기 계획 가져오기 배너(가져오기·닫기) → 계정 메뉴 로그아웃 시 비로그인 상태로(본 화면 새로 마운트, 로그인 창 안 열림) 돌아가고 다른 계정으로 로그인해도 이전 데이터가 보이지 않는지 확인.
 - 웹: `npm run dev:web`(또는 `npm run build:web` 후 `npm run preview:web`)를 https로 열어 산 선택 → 경로 작성 → 계획 저장 후 새로 고침해도 목록 유지 → GPX 내보내기·가져오기(취소 포함) → 외부 링크 새 탭까지 수동 확인.
-- 구독(F14, 토스 테스트 키 `test_ck_`·`test_sk_`와 `docs/ServerSetup.md`의 서버 설정으로): 무료 계정에서 가상 등산·GPX 내보내기·기상·일조가 "Plus 전용"으로 잠기고 계획 4개째 저장이 막혀 구독 화면이 열리는지 → 웹에서 월/연 구독(결제창 열림·취소 시 조용히 닫힘·실패 시 안내) → 성공 후 주소에서 `billing`·`authKey`가 지워지고 잠금이 풀리는지 → 결제 확정 중에는 Esc·배경 클릭·닫기 버튼으로 닫히지 않는지 → 해지(ACTIVE: 기간 끝까지 사용 안내, PAST_DUE: 바로 끝남 안내)·재개, 해지 확인 단계에서 포커스가 "계속 구독"으로 갔다가 돌아오는지 → 로그아웃 상태로 결제 복귀 시 로그인 창 안내 → 데스크탑 "구독 관리"가 상태만 보여 주고(구독·해지·재개 버튼 없음) "웹에서 관리"가 웹 `?subscribe=1`을 브라우저로 열며(로그인 전이면 로그인 후 구독 화면) 앱으로 돌아와 포커스·새로 고침으로 상태가 바뀌는지, 데스크탑에서 `billing-*` 요청이 나가지 않는지 → 무료 계정에서 기상 예보 요청이 나가지 않고 구독하면 불러오는지 → `VITE_TOSS_CLIENT_KEY`가 없으면 "결제가 아직 준비되지 않았습니다", 시크릿 키면 build·dev가 실패하는지 → 웹 콘솔에 CSP 위반이 없는지 → `Terms.html`·`Privacy.html` 링크 확인.
+- 구독(F14, 포트원 테스트 채널의 Store ID·채널 키와 `docs/ServerSetup.md`의 서버 설정으로): 무료 계정에서 가상 등산·GPX 내보내기·기상·일조가 "Plus 전용"으로 잠기고 계획 4개째 저장이 막혀 구독 화면이 열리는지 → 웹에서 월/연 구독(결제창 열림·창을 닫았을 때 복귀 주소의 `code` 확인·실패 시 안내) → 성공 후 주소에서 `billing`·`billingKey`가 지워지고 잠금이 풀리는지 → 결제 확정 중에는 Esc·배경 클릭·닫기 버튼으로 닫히지 않는지 → 해지(ACTIVE: 기간 끝까지 사용 안내, PAST_DUE: 바로 끝남 안내)·재개, 해지 확인 단계에서 포커스가 "계속 구독"으로 갔다가 돌아오는지 → 로그아웃 상태로 결제 복귀 시 로그인 창 안내 → 데스크탑 "구독 관리"가 상태만 보여 주고(구독·해지·재개 버튼 없음) "웹에서 관리"가 웹 `?subscribe=1`을 브라우저로 열며(로그인 전이면 로그인 후 구독 화면) 앱으로 돌아와 포커스·새로 고침으로 상태가 바뀌는지, 데스크탑에서 `billing-*` 요청이 나가지 않는지 → 무료 계정에서 기상 예보 요청이 나가지 않고 구독하면 불러오는지 → `VITE_PORTONE_STORE_ID`·`VITE_PORTONE_CHANNEL_KEY`가 없으면 "결제가 아직 준비되지 않았습니다", 형식이 다른 값(API Secret 등)이면 build·dev가 실패하는지 → 웹 콘솔에 CSP 위반이 없는지 → `Terms.html`·`Privacy.html` 링크 확인.
 - 서버 적용 후 확인은 `docs/ServerSetup.md` 9절의 체크리스트(9.10 적용 후 확인 체크리스트)를 따른다.
 
 ## 9. 범위 밖 (이번 버전)

@@ -6,7 +6,7 @@ import { MAX_SUBSCRIPTION_WRITE_ATTEMPTS } from './SubscriptionUpdate.ts';
 import { SubscriptionWriteMode } from './SubscriptionWriteMode.ts';
 import { SubscriptionWriteResult } from './SubscriptionWriteResult.ts';
 
-/** 토스 승인 시각(anchor)과 DB 결제 생성 시각의 시계 차 허용 */
+/** 포트원 승인 시각(anchor)과 DB 결제 생성 시각의 시계 차 허용 */
 const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**

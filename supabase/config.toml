@@ -3,7 +3,7 @@
 project_id = "ridgeline"
 
 # verify_jwt: 플랫폼(게이트웨이)이 Authorization의 JWT를 함수 실행 전에 검사할지.
-# - billing-renew(크론 비밀 헤더)·billing-webhook(토스 서명)은 사용자 JWT가 없으므로 반드시 false.
+# - billing-renew(크론 비밀 헤더)·billing-webhook(포트원 웹훅 서명)은 사용자 JWT가 없으므로 반드시 false.
 # - 사용자 함수 4개도 false로 두고 함수 안에서 auth.getUser(jwt)로 검증한다(BillingHttp·BillingDenoRuntime).
 #   근거(Supabase 문서 "API keys"·"Edge Functions Auth"): 새 API 키 체계에서는 verify_jwt 검사만으로 호출자가
 #   인증되지 않으며 함수 코드에서 인증해야 한다. 또 브라우저의 CORS preflight(OPTIONS)는 Authorization을 보내지

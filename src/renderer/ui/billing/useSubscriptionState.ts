@@ -1,6 +1,8 @@
 import type { ChangeEvent } from 'react';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { BillingCheckoutMode } from '@shared/billing/BillingCheckoutMode';
 import { formatWon, resolvePrice } from '@shared/billing/BillingPricing';
+import { normalizeCustomerPhone } from '@shared/billing/CustomerPhone';
 import { PlanInterval } from '@shared/billing/PlanInterval';
 import { isPlanInterval } from '@shared/billing/PlanIntervalGuard';
 import {
@@ -20,6 +22,7 @@ import {
   LINK_ERROR_MESSAGE,
   describeBetaNotice,
   describeBillingError,
+  describeCardIssuer,
   describeCancelConfirmation,
   describeCheckoutUnavailable,
   describePlanInterval,
@@ -31,6 +34,7 @@ import {
 import { useCancelStepFocus } from './useCancelStepFocus';
 
 const PLAN_INTERVALS = [PlanInterval.MONTH, PlanInterval.YEAR];
+const PHONE_INVALID_MESSAGE = '휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)';
 
 /** 요금제 선택지 (금액은 BillingPricing — 서버와 같은 값을 테스트로 묶는다) */
 const PLAN_OPTIONS = PLAN_INTERVALS.map((interval) => ({
@@ -57,6 +61,8 @@ export const useSubscriptionState = () => {
   const notice = useSubscriptionStore((state) => state.notice);
   const [selectedInterval, setSelectedInterval] = useState(PlanInterval.MONTH);
   const [isConfirmingCancel, setConfirmingCancel] = useState(false);
+  const [phoneInput, setPhoneInput] = useState('');
+  const [isPhoneTouched, setPhoneTouched] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -82,6 +88,9 @@ export const useSubscriptionState = () => {
   const canClose = canCloseSubscriptionDialog(pendingAction);
   const isBusy = pendingAction !== null;
   const cancelConfirmation = describeCancelConfirmation(subscription?.status ?? null);
+  // 결제창을 앱 안에서 여는 웹만 휴대폰 번호를 받는다 (데스크탑은 웹 구독 화면으로 보낸다)
+  const isPhoneRequired = checkout.mode === BillingCheckoutMode.IN_APP;
+  const customerPhone = normalizeCustomerPhone(phoneInput);
 
   useCancelStepFocus(isConfirmingCancel, isBusy, focusRefs);
 
@@ -100,8 +109,22 @@ export const useSubscriptionState = () => {
     }
   };
 
+  const handleChangePhone = (event: ChangeEvent<HTMLInputElement>) => {
+    setPhoneInput(event.target.value);
+  };
+
+  const handleBlurPhone = () => {
+    setPhoneTouched(true);
+  };
+
   const handleSubscribe = () => {
-    void startSubscription(selectedInterval, window.hike);
+    if (isPhoneRequired && customerPhone === null) {
+      setPhoneTouched(true);
+
+      return;
+    }
+
+    void startSubscription(selectedInterval, window.hike, isPhoneRequired ? customerPhone : null);
   };
 
   const handleOpenWeb = () => {
@@ -155,12 +178,16 @@ export const useSubscriptionState = () => {
     planLabel: subscription ? describePlanInterval(subscription.planInterval) : null,
     periodText: subscription ? describeSubscriptionPeriod(subscription, entitlement) : null,
     cardSuffix: readCardSuffix(subscription?.cardNumberMasked ?? null),
+    cardLabel: describeCardIssuer(subscription?.cardIssuerCode ?? null),
     ...controls,
     isConfirmingCancel,
     cancelConfirmMessage: cancelConfirmation.message,
     cancelConfirmLabel: cancelConfirmation.confirmLabel,
     planOptions: PLAN_OPTIONS,
     selectedInterval,
+    isPhoneRequired,
+    phoneInput,
+    phoneErrorMessage: isPhoneTouched && customerPhone === null ? PHONE_INVALID_MESSAGE : null,
     checkoutUnavailableMessage: describeCheckoutUnavailable(checkout),
     errorMessage: describeBillingError(errorCode),
     linkErrorMessage: hasLinkError ? LINK_ERROR_MESSAGE : null,
@@ -169,6 +196,8 @@ export const useSubscriptionState = () => {
     hasPrivacyLink: privacyUrl !== null,
     handleClose,
     handleSelectInterval,
+    handleChangePhone,
+    handleBlurPhone,
     handleSubscribe,
     handleOpenWeb,
     handleCancelRequest,

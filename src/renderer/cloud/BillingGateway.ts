@@ -2,7 +2,8 @@ import type { PlanInterval } from '@shared/billing/PlanInterval';
 
 /** billing-confirm 요청 (결제창에서 돌아온 값). 로그·스토어에 남기지 않는다 */
 interface BillingConfirmRequest {
-  authKey: string;
+  /** 결제창에서 받은 포트원 빌링키 */
+  billingKey: string;
   customerKey: string;
   interval: PlanInterval;
 }

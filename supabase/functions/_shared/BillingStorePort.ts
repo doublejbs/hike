@@ -98,7 +98,7 @@ export interface PaymentSettlement {
   paymentKey: string | null;
   approvedAt: string | null;
   receiptUrl: string | null;
-  /** 토스 오류 코드 등 (메시지는 저장하지 않는다) */
+  /** 포트원 오류 type·결제 상태 등 (메시지는 저장하지 않는다) */
   failureCode: string | null;
 }
 

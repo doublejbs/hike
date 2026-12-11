@@ -36,7 +36,7 @@ import { useAccountStore } from '@renderer/state/AccountStore';
 import { selectCanUseFeature, selectEntitlement, useSubscriptionStore } from '@renderer/state/SubscriptionStore';
 import { createFakeGateway, flushPromises } from './CloudFakes';
 import {
-  AUTH_KEY,
+  BILLING_KEY,
   CUSTOMER_KEY,
   PAST_END,
   createFakeBillingGateway,
@@ -46,7 +46,7 @@ import {
 
 vi.mock('@renderer/state/ToastStore', () => ({ showToast: vi.fn(), clearToasts: vi.fn() }));
 
-const SUCCESS_URL = `https://ridgeline.example/?billing=success&interval=YEAR&authKey=${AUTH_KEY}&customerKey=${CUSTOMER_KEY}`;
+const SUCCESS_URL = `https://ridgeline.example/?billing=return&interval=YEAR&billingKey=${BILLING_KEY}&customerKey=${CUSTOMER_KEY}`;
 
 /** 모듈에 남은 결제 결과·subscribe 표지를 비운다 */
 const drainBillingReturn = () => {
@@ -291,7 +291,7 @@ describe('SubscriptionService', () => {
 
       expect(billing.gateway.confirm).toHaveBeenCalledTimes(1);
       expect(billing.gateway.confirm).toHaveBeenCalledWith({
-        authKey: AUTH_KEY,
+        billingKey: BILLING_KEY,
         customerKey: CUSTOMER_KEY,
         interval: PlanInterval.YEAR,
       });
@@ -326,7 +326,7 @@ describe('SubscriptionService', () => {
       expect(useSubscriptionStore.getState().pendingAction).toBeNull();
     });
 
-    it('확정이 실패하면 사유를 안내하고 그래도 상태를 다시 읽는다. 스토어에 authKey가 남지 않는다', async () => {
+    it('확정이 실패하면 사유를 안내하고 그래도 상태를 다시 읽는다. 스토어에 billingKey가 남지 않는다', async () => {
       captureUrl(SUCCESS_URL);
       billing.failNext('confirm', BillingErrorCode.CARD_REJECTED);
 
@@ -335,33 +335,27 @@ describe('SubscriptionService', () => {
       const state = useSubscriptionStore.getState();
 
       expect(state).toMatchObject({ errorCode: BillingErrorCode.CARD_REJECTED, loadState: LoadState.READY });
-      expect(JSON.stringify(state)).not.toContain(AUTH_KEY);
+      expect(JSON.stringify(state)).not.toContain(BILLING_KEY);
       expect(JSON.stringify(state)).not.toContain(CUSTOMER_KEY);
     });
 
-    it('사용자 취소(PAY_PROCESS_CANCELED)는 안내 없이 넘어간다', async () => {
-      captureUrl('https://ridgeline.example/?billing=fail&interval=MONTH&code=PAY_PROCESS_CANCELED&message=x');
+    it('실패 code가 오면 확정하지 않고 구독 화면을 열어 결제 실패로 안내한다 (포트원 원문은 쓰지 않는다)', async () => {
+      captureUrl(
+        `https://ridgeline.example/?billing=return&interval=MONTH&customerKey=${CUSTOMER_KEY}&billingKey=${BILLING_KEY}&code=FAILURE_TYPE_PG&message=hello`,
+      );
 
       await startSubscriptionSession();
 
       expect(billing.gateway.confirm).not.toHaveBeenCalled();
-      expect(useSubscriptionStore.getState()).toMatchObject({ isDialogOpen: false, errorCode: null });
-      expect(useSubscriptionStore.getState().loadState).toBe(LoadState.READY);
-    });
-
-    it('그 밖의 실패는 구독 화면을 열고 결제 실패로 안내한다 (토스 원문은 쓰지 않는다)', async () => {
-      captureUrl('https://ridgeline.example/?billing=fail&interval=MONTH&code=REJECT_CARD_COMPANY&message=hello');
-
-      await startSubscriptionSession();
-
       expect(useSubscriptionStore.getState()).toMatchObject({
         isDialogOpen: true,
         errorCode: BillingErrorCode.PAYMENT_FAILED,
       });
+      expect(useSubscriptionStore.getState().loadState).toBe(LoadState.READY);
     });
 
     it('성공 주소의 값이 잘못됐으면 확정하지 않고 INVALID_CALLBACK', async () => {
-      captureUrl('https://ridgeline.example/?billing=success&interval=WEEK&authKey=a&customerKey=short');
+      captureUrl('https://ridgeline.example/?billing=return&interval=WEEK&billingKey=a&customerKey=short');
 
       await startSubscriptionSession();
 
@@ -410,10 +404,10 @@ describe('SubscriptionService', () => {
   });
 
   describe('구독 시작 (startSubscription)', () => {
-    it('웹: billing-prepare로 customerKey를 받아 결제창을 연다 (주기·이메일·이름 전달)', async () => {
+    it('웹: billing-prepare로 customerKey를 받아 결제창을 연다 (주기·이메일·이름·휴대폰 전달)', async () => {
       const platform = createFakePlatform();
 
-      await startSubscription(PlanInterval.YEAR, platform);
+      await startSubscription(PlanInterval.YEAR, platform, '01012345678');
 
       expect(billing.gateway.prepare).toHaveBeenCalledWith(PlanInterval.YEAR);
       expect(platform.requestBillingAuth).toHaveBeenCalledWith({
@@ -421,6 +415,7 @@ describe('SubscriptionService', () => {
         interval: PlanInterval.YEAR,
         customerEmail: 'a@example.com',
         customerName: '김등산',
+        customerPhone: '01012345678',
       });
       expect(JSON.stringify(useSubscriptionStore.getState())).not.toContain(CUSTOMER_KEY);
     });

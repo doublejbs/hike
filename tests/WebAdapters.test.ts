@@ -309,7 +309,7 @@ describe('CSP', () => {
     'https://tiles.openfreemap.org',
   ];
 
-  it('웹 connect-src는 타일·지도 자산 + 실제 호출하는 데이터 API 호스트 + 토스 결제(F14)만 (CORS 미확인 미러 제외)', () => {
+  it('웹 connect-src는 타일·지도 자산 + 실제 호출하는 데이터 API 호스트 + 포트원 결제 서버(F14)만 (CORS 미확인 미러 제외)', () => {
     const web = buildWebContentSecurityPolicy();
 
     expect(new Set(readDirective(web, 'connect-src'))).toEqual(
@@ -320,7 +320,7 @@ describe('CSP', () => {
         'https://api.open-meteo.com',
         'https://nominatim.openstreetmap.org',
         'https://commons.wikimedia.org',
-        'https://*.tosspayments.com',
+        'https://checkout-service.prod.iamport.co',
       ]),
     );
     expect(readDirective(web, 'connect-src')).toHaveLength(11);
@@ -351,11 +351,11 @@ describe('CSP', () => {
       expect(readDirective(policy, 'style-src-attr')).toEqual(["'unsafe-inline'"]);
     }
 
-    // 웹은 토스 결제 SDK 스크립트 origin 하나만 더한다 (F14)
+    // 웹은 포트원 결제 SDK 스크립트 origin 하나만 더한다 (F14)
     expect(readDirective(buildContentSecurityPolicy(), 'script-src')).toEqual(["'self'"]);
     expect(readDirective(buildWebContentSecurityPolicy(), 'script-src')).toEqual([
       "'self'",
-      'https://js.tosspayments.com',
+      'https://cdn.portone.io',
     ]);
 
     const dev = buildContentSecurityPolicy(['https://localhost:5173', 'wss://localhost:5173']);
@@ -377,31 +377,32 @@ describe('CSP', () => {
     expect(web).not.toContain('frame-ancestors');
   });
 
-  it('웹 정책 문자열은 모바일 정책 분리 전과 바이트 단위로 같다', () => {
+  it('웹 정책 문자열 전체 (결제 출처는 포트원 SDK·결제 서버만)', () => {
     expect(buildWebContentSecurityPolicy()).toBe(
-      "default-src 'self'; script-src 'self' https://js.tosspayments.com; style-src 'self'; " +
+      "default-src 'self'; script-src 'self' https://cdn.portone.io; style-src 'self'; " +
         "style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com " +
         "https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src 'self' " +
         'https://server.arcgisonline.com https://s3.amazonaws.com/elevation-tiles-prod/ ' +
         'https://demotiles.maplibre.org https://tiles.openfreemap.org https://overpass-api.de ' +
         'https://maps.mail.ru https://api.open-meteo.com https://nominatim.openstreetmap.org ' +
-        "https://commons.wikimedia.org https://*.tosspayments.com; worker-src 'self' blob:; " +
-        "child-src blob:; frame-src https://*.tosspayments.com; font-src 'self' data:; " +
+        "https://commons.wikimedia.org https://checkout-service.prod.iamport.co; worker-src 'self' blob:; " +
+        "child-src blob:; frame-src https://checkout-service.prod.iamport.co; font-src 'self' data:; " +
         "object-src 'none'; base-uri 'self'; form-action 'none'",
     );
   });
 
-  it('모바일 정책은 웹 정책에서 토스 결제를 빼고 공개 웹 origin(등산로 타일)을 connect-src에 더한 것', () => {
+  it('모바일 정책은 웹 정책에서 포트원 결제를 빼고 공개 웹 origin(등산로 타일)을 connect-src에 더한 것', () => {
     const cloudOrigin = 'https://proj.supabase.co';
     const web = buildWebContentSecurityPolicy(cloudOrigin);
     const mobile = buildMobileContentSecurityPolicy(cloudOrigin, 'https://ridgeline.example');
-    const withoutToss = (sources: string[]) => sources.filter((source) => !source.includes('tosspayments'));
+    const withoutPayments = (sources: string[]) => sources.filter((source) => !source.includes('iamport'));
 
-    expect(mobile).not.toContain('tosspayments');
+    expect(mobile).not.toContain('portone');
+    expect(mobile).not.toContain('iamport');
     expect(mobile).not.toContain('frame-src');
     expect(readDirective(mobile, 'script-src')).toEqual(["'self'"]);
     expect(readDirective(mobile, 'connect-src')).toEqual([
-      ...withoutToss(readDirective(web, 'connect-src')),
+      ...withoutPayments(readDirective(web, 'connect-src')),
       'https://ridgeline.example',
     ]);
     expect(readDirective(mobile, 'connect-src')).toContain(cloudOrigin);
@@ -414,7 +415,7 @@ describe('CSP', () => {
   it('모바일 정책은 origin 형식(https, 경로 없음)이 아닌 공개 웹 주소를 넣지 않는다', () => {
     const mobile = buildMobileContentSecurityPolicy();
 
-    expect(mobile).not.toContain('tosspayments');
+    expect(mobile).not.toContain('iamport');
     expect(buildMobileContentSecurityPolicy(undefined, '')).toBe(mobile);
     expect(buildMobileContentSecurityPolicy(undefined, 'https://ridgeline.example/app')).toBe(mobile);
     expect(buildMobileContentSecurityPolicy(undefined, 'http://ridgeline.example')).toBe(mobile);

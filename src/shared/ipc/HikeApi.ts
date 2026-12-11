@@ -64,13 +64,13 @@ export interface HikeApi {
   canOpenPlanShareLinks: () => boolean;
   /**
    * 구독 결제 시작 방식 (IPC 없이 바로 돌려준다).
-   * 웹: IN_APP — VITE_TOSS_CLIENT_KEY 형식이 맞을 때만 isReady.
+   * 웹: IN_APP — VITE_PORTONE_STORE_ID·VITE_PORTONE_CHANNEL_KEY 형식이 맞을 때만 isReady.
    * 데스크탑: EXTERNAL_SITE — VITE_PUBLIC_SITE_URL로 만든 `<사이트>/?subscribe=1` 주소가 있을 때만 isReady.
    */
   getBillingCheckout: () => BillingCheckout;
   /**
-   * 토스페이먼츠 결제창(자동결제 카드 등록)을 연다. 웹만 지원한다 — SDK를 처음 필요할 때 불러오고,
-   * 성공·실패 시 현재 페이지(`?billing=success|fail&interval=…`)로 이동하므로 보통 resolve 하지 않는다.
+   * 포트원 결제창(빌링키 발급 — 자동결제 카드 등록)을 연다. 웹만 지원한다 — SDK를 처음 필요할 때 불러오고,
+   * 성공·실패 시 현재 페이지(`?billing=return&interval=…&customerKey=…` + 포트원 결과 쿼리)로 이동하므로 보통 resolve 하지 않는다.
    * 실패하면 `code`(BillingErrorCode)를 담은 Error로 reject 한다 (사용자 취소는 USER_CANCELED).
    * 데스크탑: 결제창을 앱 안에서 열지 않으므로 NOT_CONFIGURED로 reject 한다.
    */

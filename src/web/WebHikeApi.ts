@@ -14,24 +14,24 @@ import { openBrowserStorage } from './BrowserStorage';
 import { openExternalLink } from './ExternalLinkAdapter';
 import { exportGpxAsDownload, importGpxFromPicker } from './GpxFileAdapter';
 import { createOAuthRedirectAdapter } from './OAuthRedirectAdapter';
-import type { TossSdkLoader } from './TossBillingAdapter';
-import { createScriptTossSdkLoader, createTossBillingAdapter } from './TossBillingAdapter';
+import type { PortOneSdkLoader } from './PortOneBillingAdapter';
+import { createPortOneBillingAdapter, createScriptPortOneSdkLoader } from './PortOneBillingAdapter';
 
 const STORAGE_FALLBACK_WARNING =
   '[RIDGELINE] IndexedDB를 쓸 수 없어 계획·조회 캐시를 이 탭에만 둡니다. 탭을 닫으면 사라집니다.';
 
-let tossSdkLoader: TossSdkLoader | null = null;
+let portOneSdkLoader: PortOneSdkLoader | null = null;
 
-/** 토스 SDK 로더는 결제를 처음 시작할 때 만든다 (window·document는 그때 읽는다) */
-const loadTossSdk: TossSdkLoader = async () => {
-  tossSdkLoader ??= createScriptTossSdkLoader({ document: window.document, scope: window });
+/** 포트원 SDK 로더는 결제를 처음 시작할 때 만든다 (window·document는 그때 읽는다) */
+const loadPortOneSdk: PortOneSdkLoader = async () => {
+  portOneSdkLoader ??= createScriptPortOneSdkLoader({ document: window.document, scope: window });
 
-  return tossSdkLoader();
+  return portOneSdkLoader();
 };
 
 /**
  * 웹용 HikeApi: 데스크탑과 같은 공용 게이트웨이(검증·조회·캐시 규칙)에 브라우저 어댑터(fetch·IndexedDB)를 주입하고,
- * GPX는 다운로드·파일 선택, 외부 링크는 새 탭, 로그인은 페이지 리디렉션, 구독 결제는 토스 결제창으로 대체한다.
+ * GPX는 다운로드·파일 선택, 외부 링크는 새 탭, 로그인은 페이지 리디렉션, 구독 결제는 포트원 결제창으로 대체한다.
  */
 export const createWebHikeApi = async (): Promise<HikeApi> => {
   const { cache, plans } = await openBrowserStorage(STORAGE_FALLBACK_WARNING);
@@ -51,11 +51,13 @@ export const createWebHikeApi = async (): Promise<HikeApi> => {
     supabaseOrigin: getCloudOrigin(),
   });
 
-  // 토스 SDK는 결제를 시작할 때만 불러온다
-  const billing = createTossBillingAdapter({
-    clientKey: import.meta.env.VITE_TOSS_CLIENT_KEY,
+  // 포트원 SDK는 결제를 시작할 때만 불러온다
+  const billing = createPortOneBillingAdapter({
+    storeId: import.meta.env.VITE_PORTONE_STORE_ID,
+    channelKey: import.meta.env.VITE_PORTONE_CHANNEL_KEY,
     getLocation: () => window.location,
-    loadSdk: loadTossSdk,
+    loadSdk: loadPortOneSdk,
+    createUuid: () => crypto.randomUUID(),
   });
 
   return {

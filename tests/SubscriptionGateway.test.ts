@@ -15,7 +15,7 @@ import {
   readBillingErrorCode,
 } from '@renderer/cloud/SupabaseBillingGateway';
 import { createFakeGateway } from './CloudFakes';
-import { AUTH_KEY, CUSTOMER_KEY, createSubscriptionRow } from './SubscriptionFakes';
+import { BILLING_KEY, CUSTOMER_KEY, createSubscriptionRow } from './SubscriptionFakes';
 
 type InvokeResult = { data: unknown; error: unknown };
 
@@ -71,12 +71,12 @@ describe('SupabaseBillingGateway — 요청', () => {
     const { client, invoke } = createClient({ data: { ok: true }, error: null });
     const gateway = createSupabaseBillingGateway(client);
 
-    await gateway.confirm({ authKey: AUTH_KEY, customerKey: CUSTOMER_KEY, interval: PlanInterval.YEAR });
+    await gateway.confirm({ billingKey: BILLING_KEY, customerKey: CUSTOMER_KEY, interval: PlanInterval.YEAR });
     await gateway.cancel();
     await gateway.resume();
 
     expect(invoke.mock.calls).toEqual([
-      ['billing-confirm', { body: { authKey: AUTH_KEY, customerKey: CUSTOMER_KEY, interval: 'YEAR' } }],
+      ['billing-confirm', { body: { billingKey: BILLING_KEY, customerKey: CUSTOMER_KEY, interval: 'YEAR' } }],
       ['billing-cancel', { body: {} }],
       ['billing-resume', { body: {} }],
     ]);
@@ -99,18 +99,18 @@ describe('SupabaseBillingGateway — 오류 해석', () => {
     expect(error.message).toMatch(/[가-힣]/);
   });
 
-  it('confirm 실패 메시지에 authKey·customerKey가 없다', async () => {
+  it('confirm 실패 메시지에 billingKey·customerKey가 없다', async () => {
     const { client } = createClient({ data: null, error: createHttpError(402, { code: 'CARD_REJECTED' }) });
     const error = await readRejection(
       createSupabaseBillingGateway(client).confirm({
-        authKey: AUTH_KEY,
+        billingKey: BILLING_KEY,
         customerKey: CUSTOMER_KEY,
         interval: PlanInterval.MONTH,
       }),
     );
 
     expect(error.code).toBe(BillingErrorCode.CARD_REJECTED);
-    expect(`${error.message} ${error.stack ?? ''}`).not.toContain(AUTH_KEY);
+    expect(`${error.message} ${error.stack ?? ''}`).not.toContain(BILLING_KEY);
     expect(`${error.message} ${error.stack ?? ''}`).not.toContain(CUSTOMER_KEY);
   });
 

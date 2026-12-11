@@ -2,7 +2,7 @@ import { BillingFunctionName } from './BillingFunctionName.ts';
 import type { BillingDeps, BillingLog, HandlerResult } from './BillingDeps.ts';
 import type { BillingEnv } from './BillingEnv.ts';
 import { confirmBilling } from './BillingConfirmSteps.ts';
-import { cancelBilling, handleTossWebhook, prepareBilling, resumeBilling } from './BillingHandlers.ts';
+import { cancelBilling, handlePaymentWebhook, prepareBilling, resumeBilling } from './BillingHandlers.ts';
 import {
   createCronFunctionHandler,
   createUserFunctionHandler,
@@ -12,8 +12,8 @@ import type { AccessTokenVerifier, RequestHandler, UserAction } from './BillingH
 import { runRenewal } from './BillingRenewalJob.ts';
 import { createSupabaseBillingStore } from './SupabaseBillingStore.ts';
 import type { RpcFn } from './SupabaseBillingStore.ts';
-import { createTossApiClient } from './TossApiClient.ts';
-import type { FetchFn } from './TossApiClient.ts';
+import { createPortOneApiClient } from './PortOneApiClient.ts';
+import type { FetchFn } from './PortOneApiClient.ts';
 
 /** 진입점이 주입하는 런타임 의존성 */
 export interface BillingRuntime {
@@ -47,8 +47,13 @@ export const createBillingFunctionHandler = (
       ? null
       : {
           store: createSupabaseBillingStore(runtime.rpc),
-          toss: createTossApiClient({ secretKey: env.tossSecretKey, fetchFn: runtime.fetchFn }),
-          isTossConfigured: env.tossSecretKey !== '',
+          payments: createPortOneApiClient({
+            apiSecret: env.portOneApiSecret,
+            storeId: env.portOneStoreId,
+            fetchFn: runtime.fetchFn,
+            allowTestChannel: env.portOneAllowTestChannel,
+          }),
+          isProviderConfigured: env.portOneApiSecret !== '' && env.portOneStoreId !== '',
           now: runtime.now,
           createUuid: runtime.createUuid,
           log: runtime.log,
@@ -67,7 +72,7 @@ export const createBillingFunctionHandler = (
       handle:
         deps === null
           ? null
-          : (input) => handleTossWebhook(deps, { ...input, securityKey: env.webhookSecurityKey }),
+          : (input) => handlePaymentWebhook(deps, { ...input, secret: env.webhookSecret }),
       log: runtime.log,
     });
   }

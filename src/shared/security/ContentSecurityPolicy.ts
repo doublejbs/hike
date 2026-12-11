@@ -51,15 +51,16 @@ const WEB_DATA_SOURCES = collectOrigins([
 const WEB_EXTRA_DIRECTIVES = ["object-src 'none'", "base-uri 'self'", "form-action 'none'"];
 
 /**
- * 토스페이먼츠 JS SDK v2 스크립트 origin (공식 문서 sdk/v2/js/environment: https://js.tosspayments.com/v2/standard).
- * 웹 결제창(F14)에만 쓰므로 웹 정책에만 넣는다 — 데스크탑은 결제창을 앱 안에서 열지 않는다.
+ * 포트원 V2 브라우저 SDK 스크립트 origin (https://cdn.portone.io/v2/browser-sdk.js). SDK가 결제사별 드라이버 스크립트도
+ * 같은 origin(`/drivers`)에서 불러온다. 웹 결제창(F14)에만 쓰므로 웹 정책에만 넣는다 — 데스크탑은 결제창을 앱 안에서 열지 않는다.
  */
-export const TOSS_SDK_ORIGIN = 'https://js.tosspayments.com';
+export const PORTONE_SDK_ORIGIN = 'https://cdn.portone.io';
 /**
- * 결제창(PC 기본 iframe)과 SDK의 요청 대상. 공식 문서에 브라우저 쪽 도메인 목록이 없어(2026-12-03 확인) 토스페이먼츠 도메인으로만 좁힌다.
- * 실제 결제창에서 CSP 위반이 보이면 이 목록을 갱신한다.
+ * SDK가 요청(fetch: 발급 준비·상태 확인)하고 결제창 iframe(PC iframe 방식 결제사)으로 띄우는 포트원 결제 서버
+ * (SDK 1.36.1 소스의 CHECKOUT_SERVER, 2026-12-10 확인). SDK의 오류 수집(Sentry) 요청은 결제에 필요 없어 넣지 않는다.
+ * 결제사 드라이버가 결제사 도메인을 직접 부르는 경우는 결제사가 정해진 뒤 실제 결제창의 CSP 위반을 보고 더한다.
  */
-export const TOSS_PAYMENT_SOURCES = ['https://*.tosspayments.com'];
+export const PORTONE_CHECKOUT_ORIGIN = 'https://checkout-service.prod.iamport.co';
 
 /**
  * connect-src에 더할 Supabase origin 목록. origin 형식(http·https, 경로·쿼리 없음)이 아니면 무시한다 —
@@ -137,37 +138,37 @@ interface WebDirectiveOptions {
   cloudOrigin?: string;
   /** 웹 대상 뒤 connect-src에 더할 origin (모바일의 공개 웹 origin) */
   extraConnectSources?: string[];
-  /** 토스 결제 SDK(script-src·frame-src·connect-src)를 허용할지. 웹만 true — 모바일은 앱 안 결제가 없다 */
-  allowsTossPayments: boolean;
+  /** 포트원 결제 SDK(script-src·frame-src·connect-src)를 허용할지. 웹만 true — 모바일은 앱 안 결제가 없다 */
+  allowsPayments: boolean;
 }
 
 /** 웹·모바일 정책 지시문 (웹 데이터 API 호스트 + 웹 추가 지시문 공통) */
 const buildWebDirectives = ({
   cloudOrigin,
   extraConnectSources = [],
-  allowsTossPayments,
+  allowsPayments,
 }: WebDirectiveOptions): string[] => [
   ...buildContentSecurityPolicyDirectives({
     extraConnectSources: [
       ...WEB_DATA_SOURCES,
-      ...(allowsTossPayments ? TOSS_PAYMENT_SOURCES : []),
+      ...(allowsPayments ? [PORTONE_CHECKOUT_ORIGIN] : []),
       ...toCloudConnectSources(cloudOrigin),
       ...extraConnectSources,
     ],
-    extraScriptSources: allowsTossPayments ? [TOSS_SDK_ORIGIN] : [],
-    frameSources: allowsTossPayments ? TOSS_PAYMENT_SOURCES : [],
+    extraScriptSources: allowsPayments ? [PORTONE_SDK_ORIGIN] : [],
+    frameSources: allowsPayments ? [PORTONE_CHECKOUT_ORIGIN] : [],
   }),
   ...WEB_EXTRA_DIRECTIVES,
 ];
 
 /**
  * 웹(정적 호스팅) 빌드 정책: 데스크탑 정책 + 데이터 API 호스트(connect-src) + object-src·base-uri·form-action 제한
- * + 토스 결제 SDK(script-src: SDK origin, frame-src·connect-src: 토스페이먼츠 도메인).
+ * + 포트원 결제 SDK(script-src: SDK origin, frame-src·connect-src: 포트원 결제 서버).
  * cloudOrigin(설정된 Supabase origin)을 주면 connect-src에 그 origin 하나만 더한다(wss: 없음).
  * dev 서버에는 넣지 않는다(HMR) — vite.web.config.ts가 build에서만 meta로 넣는다.
  */
 export const buildWebContentSecurityPolicy = (cloudOrigin?: string): string =>
-  buildWebDirectives({ cloudOrigin, allowsTossPayments: true }).join(DIRECTIVE_SEPARATOR);
+  buildWebDirectives({ cloudOrigin, allowsPayments: true }).join(DIRECTIVE_SEPARATOR);
 
 /**
  * connect-src에 더할 공개 웹 origin(VITE_PUBLIC_SITE_URL의 origin — 국내 등산로 타일 F17).
@@ -177,7 +178,7 @@ const toPublicSiteConnectSources = (publicSiteOrigin: string | undefined): strin
   toCloudConnectSources(publicSiteOrigin).filter((source) => source.startsWith('https:'));
 
 /**
- * 모바일 앱(Capacitor WebView) 정책: 웹 정책에서 토스 결제 허용(script-src·frame-src·connect-src)을 빼고
+ * 모바일 앱(Capacitor WebView) 정책: 웹 정책에서 포트원 결제 허용(script-src·frame-src·connect-src)을 빼고
  * 공개 웹 origin(connect-src, 국내 등산로 타일)을 더한 것. 모바일은 앱 안 결제가 없다.
  * 모바일은 페이지 주소가 앱 내부(capacitor://localhost 등)라 등산로 타일을 공개 웹 주소에서 받는다.
  * cloudOrigin(설정된 Supabase origin)은 웹 정책과 같이 connect-src에 더한다.
@@ -186,5 +187,5 @@ export const buildMobileContentSecurityPolicy = (cloudOrigin?: string, publicSit
   buildWebDirectives({
     cloudOrigin,
     extraConnectSources: toPublicSiteConnectSources(publicSiteOrigin),
-    allowsTossPayments: false,
+    allowsPayments: false,
   }).join(DIRECTIVE_SEPARATOR);

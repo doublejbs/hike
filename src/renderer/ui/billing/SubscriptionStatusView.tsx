@@ -11,11 +11,13 @@ interface Props {
   planLabel: string | null;
   periodText: string | null;
   cardSuffix: string | null;
+  /** 카드사 이름 (모르면 '카드') */
+  cardLabel: string;
   isRefreshing: boolean;
   onRefresh: () => void;
 }
 
-/** 현재 구독 상태: 상태·주기·베타 개방 안내·다음 결제일 또는 종료일·카드 끝자리, 새로 고침 */
+/** 현재 구독 상태: 상태·주기·베타 개방 안내·다음 결제일 또는 종료일·카드사·카드 끝자리, 새로 고침 */
 export const SubscriptionStatusView = ({
   isLoading,
   isLoadFailed,
@@ -25,6 +27,7 @@ export const SubscriptionStatusView = ({
   planLabel,
   periodText,
   cardSuffix,
+  cardLabel,
   isRefreshing,
   onRefresh,
 }: Props) => (
@@ -60,7 +63,7 @@ export const SubscriptionStatusView = ({
         {cardSuffix ? (
           <p className="subscription-status__text subscription-status__card">
             <IconView name={IconName.CARD} size={12} />
-            결제 카드 끝자리 <span className="num">{cardSuffix}</span>
+            결제 {cardLabel} 끝자리 <span className="num">{cardSuffix}</span>
           </p>
         ) : null}
       </div>

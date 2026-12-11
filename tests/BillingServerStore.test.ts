@@ -251,14 +251,36 @@ describe('BillingEnv', () => {
   });
 
   it('비밀을 읽고 없는 값은 빈 문자열', () => {
-    expect(readBillingEnv(reader({ SUPABASE_URL: ' https://p.test ', TOSS_SECRET_KEY: 'test_sk_x' }))).toEqual({
+    expect(
+      readBillingEnv(
+        reader({
+          SUPABASE_URL: ' https://p.test ',
+          PORTONE_API_SECRET: 'fake-secret',
+          PORTONE_STORE_ID: ' store-11111111-2222-3333-4444-555555555555 ',
+          PORTONE_WEBHOOK_SECRET: 'whsec_ZmFrZQ==',
+        }),
+      ),
+    ).toEqual({
       supabaseUrl: 'https://p.test',
       serviceKey: '',
-      tossSecretKey: 'test_sk_x',
-      webhookSecurityKey: '',
+      portOneApiSecret: 'fake-secret',
+      portOneStoreId: 'store-11111111-2222-3333-4444-555555555555',
+      portOneAllowTestChannel: false,
+      webhookSecret: 'whsec_ZmFrZQ==',
       cronSecret: '',
       allowedOrigins: '',
     });
+  });
+
+  it('PORTONE_ALLOW_TEST_CHANNEL은 정확히 `true`일 때만 켠다 (기본 꺼짐)', () => {
+    const readAllow = (value?: string) =>
+      readBillingEnv(reader(value === undefined ? {} : { PORTONE_ALLOW_TEST_CHANNEL: value })).portOneAllowTestChannel;
+
+    expect(readAllow('true')).toBe(true);
+
+    for (const value of [undefined, '', 'TRUE', 'True', '1', 'yes', ' true', 'true ', 'false']) {
+      expect(readAllow(value), String(value)).toBe(false);
+    }
   });
 });
 

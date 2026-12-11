@@ -20,8 +20,8 @@ import {
   computeScrollProgress,
   isNavSolid,
 } from '@web/landing/HeroMotion';
-import type { TossBillingAuthParams, TossPaymentsFactory } from '@web/TossBillingAdapter';
-import { createTossBillingAdapter } from '@web/TossBillingAdapter';
+import type { PortOneIssueBillingKeyRequest } from '@web/PortOneBillingAdapter';
+import { createPortOneBillingAdapter } from '@web/PortOneBillingAdapter';
 
 const SITE = 'https://ridgeline.example.app';
 /** 소개 페이지 JS·CSS 목표 (F21: gzip 전 50 KB) */
@@ -93,8 +93,8 @@ const REDIRECT_CASES: Array<[string, string]> = [
   ['/app?subscribe=1', '/?subscribe=1'],
   ['/app/?subscribe=1', '/?subscribe=1'],
   ['/app/?code=abc&state=s', '/?code=abc&state=s'],
-  ['/app/?billing=success&interval=MONTH', '/?billing=success&interval=MONTH'],
-  ['/app/index.html?billing=success', '/index.html?billing=success'],
+  ['/app/?billing=return&interval=MONTH', '/?billing=return&interval=MONTH'],
+  ['/app/index.html?billing=return', '/index.html?billing=return'],
   ['/app/Privacy.html', '/Privacy.html'],
   ['/app/x/y', '/x/y/'],
   ['/app/x/y/', '/x/y/'],
@@ -136,26 +136,27 @@ describe('앱을 사이트 루트로 되돌린 뒤의 주소 (F21)', () => {
   });
 
   it('웹 앱(/)의 처리방침·약관·등산로 타일은 같은 디렉터리(사이트 루트) 파일을 가리킨다', () => {
-    const pageUrl = `${SITE}/?billing=success#x`;
+    const pageUrl = `${SITE}/?billing=return#x`;
 
     expect(resolvePagePrivacyPolicyUrl(pageUrl)).toBe(`${SITE}/Privacy.html`);
     expect(resolvePageTermsUrl(pageUrl)).toBe(`${SITE}/Terms.html`);
     expect(resolvePageTrailTileBaseUrl(pageUrl)).toBe(`${SITE}/trail-tiles/v1/`);
   });
 
-  it('토스 결제 성공·실패 복귀 주소는 앱 페이지(/)로 돌아온다', async () => {
-    const requests: TossBillingAuthParams[] = [];
-    const factory: TossPaymentsFactory = () => ({
-      payment: () => ({
-        requestBillingAuth: async (params) => {
-          requests.push(params);
+  it('포트원 빌링키 발급 복귀 주소는 앱 페이지(/)로 돌아온다', async () => {
+    const requests: PortOneIssueBillingKeyRequest[] = [];
+    const adapter = createPortOneBillingAdapter({
+      storeId: 'store-11111111-2222-3333-4444-555555555555',
+      channelKey: 'channel-key-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      getLocation: () => ({ origin: SITE, pathname: '/', assign: () => undefined }),
+      loadSdk: async () => ({
+        requestIssueBillingKey: async (request) => {
+          requests.push(request);
+
+          return { billingKey: 'fake_billing_key' };
         },
       }),
-    });
-    const adapter = createTossBillingAdapter({
-      clientKey: 'test_ck_D5GePWvyJnrK0W0k6q8gLzN97Eoq',
-      getLocation: () => ({ origin: SITE, pathname: '/' }),
-      loadSdk: async () => factory,
+      createUuid: () => '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
     });
 
     await adapter.requestBillingAuth({
@@ -163,10 +164,12 @@ describe('앱을 사이트 루트로 되돌린 뒤의 주소 (F21)', () => {
       interval: PlanInterval.MONTH,
       customerEmail: null,
       customerName: null,
+      customerPhone: null,
     });
 
-    expect(requests[0]?.successUrl).toBe(`${SITE}/?billing=success&interval=MONTH`);
-    expect(requests[0]?.failUrl).toBe(`${SITE}/?billing=fail&interval=MONTH`);
+    expect(requests[0]?.redirectUrl).toBe(
+      `${SITE}/?billing=return&interval=MONTH&customerKey=7d1f6c1e-0d1f-4a35-9a51-6a3a3c2b9f10`,
+    );
   });
 });
 
@@ -554,7 +557,7 @@ describe('vercel.json redirects (F21)', () => {
     ['/', [`${NEW_SITE_ORIGIN}/`]],
     ['/?code=x', [`${NEW_SITE_ORIGIN}/?code=x`]],
     ['/?code=abc&state=s', [`${NEW_SITE_ORIGIN}/?code=abc&state=s`]],
-    ['/?billing=success&interval=MONTH', [`${NEW_SITE_ORIGIN}/?billing=success&interval=MONTH`]],
+    ['/?billing=return&interval=MONTH', [`${NEW_SITE_ORIGIN}/?billing=return&interval=MONTH`]],
     ['/index.html', [`${NEW_SITE_ORIGIN}/index.html`]],
     ['/about/', [`${NEW_SITE_ORIGIN}/about/`]],
     ['/about', ['/about/', `${NEW_SITE_ORIGIN}/about/`]],

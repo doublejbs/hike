@@ -1,19 +1,19 @@
 import { discardBillingKey, settleDone } from './BillingPaymentSteps.ts';
 import type { RenewalCandidate } from './BillingStorePort.ts';
 import type { RenewalContext } from './RenewalContext.ts';
-import { applyChargeFailure, applyChargeSuccess, applyExpiration } from './RenewalDecision.ts';
+import { applyChargeDeferral, applyChargeFailure, applyChargeSuccess, applyExpiration } from './RenewalDecision.ts';
 import type { RenewalState } from './RenewalDecision.ts';
 import { RenewalItemResult } from './RenewalItemResult.ts';
 import { SubscriptionWriteMode } from './SubscriptionWriteMode.ts';
 import { SubscriptionWriteResult } from './SubscriptionWriteResult.ts';
-import type { TossPayment } from './TossApiClient.ts';
+import type { ProviderPayment } from './PortOneApiClient.ts';
 
 /** 점유한 구독에 새 상태를 쓴다 (점유 토큰·version이 그대로일 때만). 못 쓰면 false — 점유를 잃었다 */
 const writeLeased = async (
   context: RenewalContext,
   candidate: RenewalCandidate,
   state: RenewalState,
-  payment: TossPayment | null,
+  payment: ProviderPayment | null,
 ): Promise<boolean> => {
   const { subscription } = candidate;
   const result = await context.deps.store.writeSubscription({
@@ -52,7 +52,7 @@ export const releaseCandidate = async (
 export const advanceCandidate = (
   context: RenewalContext,
   candidate: RenewalCandidate,
-  payment: TossPayment,
+  payment: ProviderPayment,
 ): Promise<boolean> =>
   writeLeased(context, candidate, applyChargeSuccess(candidate.subscription.state, context.deps.now()), payment);
 
@@ -65,7 +65,7 @@ export const applyRenewalSuccess = async (
   context: RenewalContext,
   candidate: RenewalCandidate,
   orderId: string,
-  payment: TossPayment,
+  payment: ProviderPayment,
 ): Promise<RenewalItemResult> => {
   if (!(await advanceCandidate(context, candidate, payment))) {
     return RenewalItemResult.SKIPPED;
@@ -74,6 +74,16 @@ export const applyRenewalSuccess = async (
   await settleDone(context.deps, orderId, payment);
 
   return RenewalItemResult.CHARGED;
+};
+
+/**
+ * 운영자 설정 오류로 청구하지 못한 구독: 재시도 횟수·상태는 그대로 두고 다음 청구 시각만 미룬다 (applyChargeDeferral).
+ * 점유 토큰으로 쓰므로 점유도 풀린다. 못 쓰면(점유 상실) SKIPPED와 같다.
+ */
+export const deferCandidate = async (context: RenewalContext, candidate: RenewalCandidate): Promise<RenewalItemResult> => {
+  await writeLeased(context, candidate, applyChargeDeferral(candidate.subscription.state, context.deps.now()), null);
+
+  return RenewalItemResult.SKIPPED;
 };
 
 export interface RenewalFailureOptions {

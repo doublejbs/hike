@@ -69,7 +69,7 @@ const processCandidate = async (context: RenewalContext, candidate: RenewalCandi
  * 단계 함수는 건마다 RenewalItemResult를 돌려주고, 요약은 여기서만 센다.
  */
 export const runRenewal = async (deps: BillingDeps): Promise<HandlerResult> => {
-  if (!deps.isTossConfigured) {
+  if (!deps.isProviderConfigured) {
     // 키 없이 청구하면 모두 실패로 처리되어 구독이 만료되므로 아무것도 하지 않는다
     return respondError(BillingErrorCode.NOT_CONFIGURED);
   }

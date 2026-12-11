@@ -41,9 +41,9 @@ const writeIntent = (storage: IntentStorage | null): void => {
 };
 
 /**
- * 앱 시작 시(로그인 세션 확인 전) 한 번: 주소의 결제 결과(`billing=…`, authKey 등)와 `subscribe=1`을 읽고 곧바로 주소에서 지운다.
- * - authKey가 주소·기록·리퍼러에 남지 않게 한다.
- * - 결제 실패 주소의 `code`(토스 오류 코드)를 OAuth `code`로 오인해 교환하지 않도록 AuthService보다 먼저 지운다.
+ * 앱 시작 시(로그인 세션 확인 전) 한 번: 주소의 결제 결과(`billing=return`, billingKey 등)와 `subscribe=1`을 읽고 곧바로 주소에서 지운다.
+ * - 빌링키가 주소·기록·리퍼러에 남지 않게 한다.
+ * - 결제 실패 주소의 `code`(포트원 오류 코드)를 OAuth `code`로 오인해 교환하지 않도록 AuthService보다 먼저 지운다.
  * 여러 번 불러도 안전하다 — 이미 지운 주소에서는 아무것도 바꾸지 않고, 앞서 읽은 결과를 덮지 않는다(StrictMode 이중 실행).
  */
 export const captureBillingReturn = ({ getCurrentUrl, replaceUrl, intentStorage }: BillingReturnDependencies): void => {
@@ -58,7 +58,7 @@ export const captureBillingReturn = ({ getCurrentUrl, replaceUrl, intentStorage 
 
   const callback = parseBillingCallback(currentUrl);
   const hasIntent = hasSubscribeParam(currentUrl);
-  // stripBillingParams는 code·message도 지우므로 결제 표지(billing=success|fail)가 있을 때만 쓴다 — OAuth code를 남긴다
+  // stripBillingParams는 code·message도 지우므로 결제 표지(billing=return)가 있을 때만 쓴다 — OAuth code를 남긴다
   const withoutBilling = callback.kind === BillingCallbackKind.NONE ? currentUrl : stripBillingParams(currentUrl);
   const strippedUrl = stripSubscribeParam(withoutBilling);
 
@@ -77,7 +77,7 @@ export const captureBillingReturn = ({ getCurrentUrl, replaceUrl, intentStorage 
   }
 };
 
-/** 처리할 결제 결과를 한 번만 꺼낸다 (같은 authKey로 billing-confirm을 두 번 보내지 않게) */
+/** 처리할 결제 결과를 한 번만 꺼낸다 (같은 빌링키로 billing-confirm을 두 번 보내지 않게) */
 export const takePendingBillingCallback = (): PendingBillingCallback | null => {
   const callback = pendingCallback;
 
@@ -124,7 +124,7 @@ export const discardSubscribeIntent = (): void => {
 };
 
 /**
- * 로그인하지 않은 채 결제창에서 돌아왔을 때: 받은 결과(authKey 포함)를 메모리에서 바로 버린다.
+ * 로그인하지 않은 채 결제창에서 돌아왔을 때: 받은 결과(빌링키 포함)를 메모리에서 바로 버린다.
  * 같은 페이지 수명에서 나중에(다른 계정으로) 로그인해 확정이 나가지 않게 — 확정은 복귀 시점의 로그인 사용자에게만 한다.
  * 버린 결과가 결제 성공이면 true (로그인 창에서 "로그인 후 다시 구독" 안내).
  */

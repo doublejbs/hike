@@ -20,7 +20,7 @@ import { RenewalItemResult } from './RenewalItemResult.ts';
 import { advanceCandidate, applyRenewalFailure, applyRenewalSuccess, releaseCandidate } from './RenewalWriteSteps.ts';
 import { ReviewReason } from './ReviewReason.ts';
 import { SubscriptionStatus } from './SubscriptionStatus.ts';
-import type { TossPayment } from './TossApiClient.ts';
+import type { ProviderPayment } from './PortOneApiClient.ts';
 
 /** 한 번에 정리하는 오래된 PENDING 수 */
 const STALE_BATCH_SIZE = 50;
@@ -36,7 +36,7 @@ const closeAsFailed = async (deps: BillingDeps, orderId: string, failureCode: st
 const applyStaleFirstApproval = async (
   deps: BillingDeps,
   pending: PaymentRecord,
-  payment: TossPayment,
+  payment: ProviderPayment,
 ): Promise<RenewalItemResult> => {
   const existing = await deps.store.findSubscription(pending.userId);
 
@@ -86,8 +86,8 @@ const settleStaleFirstPayment = async (
     return applyStaleFirstApproval(deps, pending, outcome.payment);
   }
 
-  if (outcome.resolution === PendingResolution.AMOUNT_MISMATCH) {
-    await settleNeedsReview(deps, pending.orderId, outcome.payment, ReviewReason.AMOUNT_MISMATCH);
+  if (outcome.resolution === PendingResolution.NEEDS_REVIEW) {
+    await settleNeedsReview(deps, pending.orderId, outcome.payment, outcome.reason);
     await discardFirstPaymentKey(deps, pending.userId);
 
     return RenewalItemResult.NEEDS_REVIEW;
@@ -115,9 +115,8 @@ const settleOrphanRenewal = async (
   pending: PaymentRecord,
   outcome: PendingOutcome,
 ): Promise<RenewalItemResult> => {
-  if (outcome.resolution === PendingResolution.DONE || outcome.resolution === PendingResolution.AMOUNT_MISMATCH) {
-    const reason =
-      outcome.resolution === PendingResolution.DONE ? ReviewReason.SUBSCRIPTION_NOT_ACTIVE : ReviewReason.AMOUNT_MISMATCH;
+  if (outcome.resolution === PendingResolution.DONE || outcome.resolution === PendingResolution.NEEDS_REVIEW) {
+    const reason = outcome.resolution === PendingResolution.DONE ? ReviewReason.SUBSCRIPTION_NOT_ACTIVE : outcome.reason;
 
     await settleNeedsReview(deps, pending.orderId, outcome.payment, reason);
 
@@ -147,9 +146,8 @@ const closeAppliedRenewal = async (
     return RenewalItemResult.RESOLVED;
   }
 
-  if (outcome.resolution === PendingResolution.DONE || outcome.resolution === PendingResolution.AMOUNT_MISMATCH) {
-    const reason =
-      outcome.resolution === PendingResolution.DONE ? ReviewReason.INTERVAL_MISMATCH : ReviewReason.AMOUNT_MISMATCH;
+  if (outcome.resolution === PendingResolution.DONE || outcome.resolution === PendingResolution.NEEDS_REVIEW) {
+    const reason = outcome.resolution === PendingResolution.DONE ? ReviewReason.INTERVAL_MISMATCH : outcome.reason;
 
     await settleNeedsReview(deps, pending.orderId, outcome.payment, reason);
 
@@ -256,14 +254,14 @@ export const settleOwnPending = async (
     return RenewalItemResult.NEEDS_REVIEW;
   }
 
-  if (outcome.resolution === PendingResolution.AMOUNT_MISMATCH) {
-    // 금액이 다른 승인: 실패로 닫지 않고 운영자 확인. 빌링키를 지우므로 다음 청구는 토스 호출 없이 실패해
-    // 같은 주기가 다시 청구되지 않는다(재시도 뒤 만료).
+  if (outcome.resolution === PendingResolution.NEEDS_REVIEW) {
+    // 그대로 반영할 수 없는 승인(금액 다름·테스트 채널): 실패로 닫지 않고 운영자 확인. 빌링키를 지우므로 다음 청구는
+    // 포트원 호출 없이 실패해 같은 주기가 다시 청구되지 않는다(재시도 뒤 만료).
     if (!(await applyRenewalFailure(context, candidate, { shouldDeleteBillingKey: true }))) {
       return RenewalItemResult.SKIPPED;
     }
 
-    await settleNeedsReview(deps, pending.orderId, outcome.payment, ReviewReason.AMOUNT_MISMATCH);
+    await settleNeedsReview(deps, pending.orderId, outcome.payment, outcome.reason);
 
     return RenewalItemResult.NEEDS_REVIEW;
   }

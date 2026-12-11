@@ -90,6 +90,7 @@ export const SubscriptionView = () => {
             planLabel={state.planLabel}
             periodText={state.periodText}
             cardSuffix={state.cardSuffix}
+            cardLabel={state.cardLabel}
             isRefreshing={state.isRefreshing}
             onRefresh={state.handleRefresh}
           />
@@ -102,7 +103,12 @@ export const SubscriptionView = () => {
                 isBusy={state.isBusy}
                 isSubscribing={state.pendingAction === SubscriptionAction.SUBSCRIBE}
                 unavailableMessage={state.checkoutUnavailableMessage}
+                isPhoneRequired={state.isPhoneRequired}
+                phoneInput={state.phoneInput}
+                phoneErrorMessage={state.phoneErrorMessage}
                 onSelectInterval={state.handleSelectInterval}
+                onChangePhone={state.handleChangePhone}
+                onBlurPhone={state.handleBlurPhone}
                 onSubscribe={state.handleSubscribe}
               />
             ) : null}
