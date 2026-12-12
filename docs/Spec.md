@@ -756,7 +756,7 @@ F1의 큐레이션 명산 32개에 산림청 등산로 자료에 있는 산(약 
    - 가상 등산 (F5): 등산자 시점 플라이스루
    - 기상·일조 (F6): 일몰 전 하산 여유·야간 경고. 기상 탭은 Plus 전용이라 게스트 세션으로 캡처할 수 없으므로 앱 캡처 대신 **글자·수치 패널**(HTML/CSS)로 보여 준다 — 수치 띠와 같은 큰 숫자 + 회색 설명 3개(48시간 시간별 예보: 기온·체감·풍속·강수확률·운량 / 일몰 대비 여유 60분 미만이면 알림 / 일출 전·일몰 뒤 이동 30분 이상이면 "어둠 속 이동" 경고 — `useDaylightCardState`의 `MARGIN_WARNING_MINUTES`·`DARK_WARNING_MINUTES`), 장식용 해 궤적 선(SVG, `aria-hidden`). 가짜 앱 화면은 만들지 않는다.
    - 모바일 산행 동반 (MobileSpec): 계획을 폰으로, 현재 위치·경로 이탈·일몰 경고, GPX 내보내기
-5. 플랫폼 섹션: 웹(지금 사용 가능 — "웹에서 시작하기"), macOS·Windows·iOS·Android("곧 출시" 표시, 링크 없음).
+5. 플랫폼 섹션: 웹(지금 사용 가능 — "웹에서 시작하기"), Android(지금 사용 가능 — "Google Play에서 받기", 2026-12-12 공개), iOS("곧 출시" 표시, 링크 없음).
 6. 마지막 CTA: 큰 문구 + "웹에서 시작하기".
 7. 푸터: 개인정보처리방침(`/Privacy.html`)·이용약관(`/Terms.html`) 링크(소개 페이지 기준 `../Privacy.html`·`../Terms.html`), 데이터 출처 한 줄(Esri, AWS Terrain Tiles, OpenStreetMap contributors, 산림청), © Trail Studio.
 
