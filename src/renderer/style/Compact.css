@@ -1,12 +1,20 @@
-/* 좁은 화면(F33): 위쪽 줄 / 지도 / 아래 시트 / 출처 */
+/* 좁은 화면(F33): 위쪽 줄 / 배너 / 지도 / 아래 시트 / 출처.
+   가상 등산 중에는 배너·시트가 빠지므로 칸을 이름으로 고정한다(자동 배치면 지도가 높이 0인 배너 칸으로 밀린다) */
 .compact-app {
   display: grid;
+  grid-template-areas:
+    'topbar'
+    'banner'
+    'map'
+    'sheet'
+    'attribution';
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   height: 100dvh;
   background: var(--bg);
 }
 
 .compact-topbar {
+  grid-area: topbar;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -28,6 +36,7 @@
 }
 
 .compact-app__map {
+  grid-area: map;
   position: relative;
   display: grid;
   min-height: 0;
@@ -38,6 +47,7 @@
 }
 
 .compact-app__attribution {
+  grid-area: attribution;
   padding: 2px 12px;
   padding-bottom: max(2px, env(safe-area-inset-bottom));
   overflow: hidden;
@@ -53,6 +63,7 @@
 
 /* 아래 시트 */
 .course-sheet {
+  grid-area: sheet;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -225,6 +236,7 @@
 }
 
 .compact-banner {
+  grid-area: banner;
   display: flex;
   margin: 0;
   align-items: center;
