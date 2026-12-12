@@ -1,12 +1,13 @@
 # 등산 커뮤니티 홍보 글 초안
 
-2026-12-12 기준. Android는 Google Play에 공개됐고 iOS는 심사 중이다. iOS가 출시되면 링크를 더해 한 번 더 올린다.
+2026-12-13 기준. Android(2026-12-12)와 iOS(2026-12-13) 모두 스토어에 공개됐다.
 
 ## 링크
 
 - 웹: https://trail-studio.vercel.app
 - 소개: https://trail-studio.vercel.app/about/
 - Android: https://play.google.com/store/apps/details?id=app.trailstudio
+- iOS: https://apps.apple.com/kr/app/id6845972166
 
 ## 올리기 전에 확인할 것
 
@@ -53,7 +54,7 @@
 
 웹: https://trail-studio.vercel.app
 안드로이드: https://play.google.com/store/apps/details?id=app.trailstudio
-아이폰은 심사 중
+아이폰: https://apps.apple.com/kr/app/id6845972166
 
 등산로 데이터는 OSM이랑 산림청 자료라 틀린 데가 있을 수 있음. 자주 가는 산에서 이상한 데 보이면 댓글로 알려 주면 고침.
 
@@ -86,7 +87,7 @@
 
 - 웹(PC에서 보시면 화면이 커서 좋습니다): https://trail-studio.vercel.app
 - 안드로이드: https://play.google.com/store/apps/details?id=app.trailstudio
-- 아이폰: 앱스토어 심사 중이라 곧 올라옵니다.
+- 아이폰: https://apps.apple.com/kr/app/id6845972166
 
 등산로는 OpenStreetMap과 산림청 자료를 쓰고 있어서 실제와 다른 곳이 있을 수 있습니다. 다니시는 산에서 틀린 곳이나 불편한 점이 보이면 댓글로 알려 주세요. 바로 반영하겠습니다.
 
@@ -99,4 +100,4 @@
 다음 산행 코스 미리 볼 수 있는 앱 만들었어요. 위성사진 3D 지형 위에서 코스를 따라가 보고, 거리랑 오르막, 예상 시간, 일몰 전에 내려올 수 있는지까지 나옵니다. 지금은 전부 무료예요.
 웹: https://trail-studio.vercel.app
 안드로이드: https://play.google.com/store/apps/details?id=app.trailstudio
-(아이폰은 곧 나와요)
+아이폰: https://apps.apple.com/kr/app/id6845972166
