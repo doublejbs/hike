@@ -9,6 +9,16 @@
 - Android: https://play.google.com/store/apps/details?id=app.trailstudio
 - iOS: https://apps.apple.com/kr/app/id6845972166
 
+## 유입 출처 표시
+
+글마다 웹 링크에 `?ref=`를 붙여 어느 커뮤니티에서 가입했는지 센다. 이 링크로 들어와 24시간 안에 가입하면 계정 메타데이터(`signup_ref`)에 남는다. 스토어 링크에는 붙이지 않는다.
+
+| 글 | ref |
+|---|---|
+| 디시 등산 갤러리 | `dcinside` |
+| 네이버 등산 카페 | `navercafe` |
+| 산악회 밴드·단톡 | `band` |
+
 ## 올리기 전에 확인할 것
 
 - 커뮤니티마다 홍보 규칙이 다르다. 네이버 카페는 대부분 "홍보 게시판"이 따로 있고 등급이 올라야 글을 쓸 수 있다. 공지를 먼저 읽는다.
@@ -52,7 +62,7 @@
 설악산 대청봉, 지리산 천왕봉, 한라산 백록담 같은 인기 코스는 로그인 없이 바로 볼 수 있음.
 지금 베타라 유료 기능도 전부 무료임.
 
-웹: https://trail-studio.vercel.app
+웹: https://trail-studio.vercel.app/?ref=dcinside
 안드로이드: https://play.google.com/store/apps/details?id=app.trailstudio
 아이폰: https://apps.apple.com/kr/app/id6845972166
 
@@ -85,7 +95,7 @@
 
 국내 산 2,885곳을 검색할 수 있고, 설악산 대청봉·지리산 천왕봉·한라산 백록담 같은 인기 코스는 회원 가입 없이 바로 볼 수 있습니다. 지금은 베타 기간이라 모든 기능을 무료로 쓰실 수 있습니다.
 
-- 웹(PC에서 보시면 화면이 커서 좋습니다): https://trail-studio.vercel.app
+- 웹(PC에서 보시면 화면이 커서 좋습니다): https://trail-studio.vercel.app/?ref=navercafe
 - 안드로이드: https://play.google.com/store/apps/details?id=app.trailstudio
 - 아이폰: https://apps.apple.com/kr/app/id6845972166
 
@@ -98,6 +108,6 @@
 아는 사람들한테 보내는 용도. 사진 한 장(`Flythrough.webp`)과 같이 보낸다.
 
 다음 산행 코스 미리 볼 수 있는 앱 만들었어요. 위성사진 3D 지형 위에서 코스를 따라가 보고, 거리랑 오르막, 예상 시간, 일몰 전에 내려올 수 있는지까지 나옵니다. 지금은 전부 무료예요.
-웹: https://trail-studio.vercel.app
+웹: https://trail-studio.vercel.app/?ref=band
 안드로이드: https://play.google.com/store/apps/details?id=app.trailstudio
 아이폰: https://apps.apple.com/kr/app/id6845972166
