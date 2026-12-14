@@ -18,6 +18,7 @@
 | 디시 등산 갤러리 | `dcinside` |
 | 네이버 등산 카페 | `navercafe` |
 | 산악회 밴드·단톡 | `band` |
+| 네이버 블로그 코스 글 (`docs/promo/blog/`) | `naverblog` |
 
 ## 올리기 전에 확인할 것
 
