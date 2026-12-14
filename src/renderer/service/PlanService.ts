@@ -24,6 +24,7 @@ import { reportCloudError } from '@renderer/cloud/CloudErrorReporter';
 import { CloudRequestError, describeCloudFailure } from '@renderer/cloud/CloudRequestError';
 import type { CloudSession } from '@renderer/cloud/CloudSession';
 import { getActiveCloudSession, isActiveCloudSession } from '@renderer/cloud/CloudSession';
+import type { LoginDraft } from '@renderer/cloud/LoginDraft';
 import { PLAN_LOGIN_REASON } from '@renderer/cloud/LoginReason';
 import { getPlanShareRepository } from '@renderer/cloud/PlanShareAccess';
 import { discardPlanSharePending, readPlanSharePendingStorage } from '@renderer/cloud/PlanSharePending';
@@ -453,6 +454,85 @@ export const loadFeaturedCourse = async (course: FeaturedCourse): Promise<boolea
   useFeaturedCourseStore.getState().setOpenedCourseId(course.id);
 
   return loading;
+};
+
+/**
+ * 로그인 전에 열려 있던 경로를 보관본으로 만든다 (웹 소셜 로그인은 페이지를 떠났다 돌아온다).
+ * 경로가 없으면 null. 공유받은 계획을 보고 있었으면 null(로그인 뒤 공유 링크 표지가 다시 연다 — F31).
+ * 분석 중이면 분석 결과 대신 지금 형상(고도 없음)을 담는다 — 다시 열 때 고도를 새로 읽는다
+ */
+export const buildLoginDraft = (): LoginDraft | null => {
+  const { mountain } = useExploreStore.getState();
+  const route = useRouteStore.getState();
+
+  if (!mountain || route.waypoints.length < 2 || usePlanShareStore.getState().current !== null) {
+    return null;
+  }
+
+  const isAnalyzed = route.analysisState !== LoadState.LOADING && route.path.length >= 2;
+  const path: ElevatedPoint[] = isAnalyzed
+    ? route.path
+    : route.legs
+        .flat()
+        // 구간이 맞닿는 점은 앞 구간의 끝과 뒤 구간의 처음에 두 번 들어 있다
+        .filter((point, index, points) => {
+          const previous = points[index - 1];
+
+          return !previous || previous.lng !== point.lng || previous.lat !== point.lat;
+        })
+        .map((point) => ({ lng: point.lng, lat: point.lat, elevation: 0 }));
+
+  if (path.length < 2) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+
+  return {
+    plan: {
+      id: route.planId ?? createUuid(),
+      name: truncateName(route.name),
+      mountain,
+      waypoints: route.waypoints.map((waypoint) => waypoint.point),
+      path,
+      departure: route.departure,
+      memo: route.memo,
+      createdAt: route.createdAt ?? now,
+      updatedAt: now,
+      timetable: normalizeTimetableSettings(route.timetable, route.waypoints.length),
+    },
+    featuredCourseId: useFeaturedCourseStore.getState().openedCourseId,
+  };
+};
+
+/**
+ * 로그인 전에 열려 있던 경로를 다시 연다 (저장하지 않은 새 경로로 — planId 없음).
+ * 인기 코스였고 목록에 그 코스가 있으면 인기 코스로 연다(F33). 열었으면 true
+ */
+export const loadLoginDraft = async (draft: LoginDraft): Promise<boolean> => {
+  const course = useFeaturedCourseStore.getState().courses.find((item) => item.id === draft.featuredCourseId);
+
+  if (course) {
+    return loadFeaturedCourse(course);
+  }
+
+  const { plan } = draft;
+
+  return loadFixedRoute(
+    {
+      mountain: plan.mountain,
+      name: plan.name,
+      memo: plan.memo,
+      departure: plan.departure,
+      path: plan.path,
+      waypoints: plan.waypoints,
+      hasElevation: hasPathElevation(plan.path),
+      planId: null,
+      createdAt: null,
+      timetable: plan.timetable,
+    },
+    getActiveCloudSession(),
+  );
 };
 
 export const loadPlan = async (plan: RoutePlan): Promise<void> => {

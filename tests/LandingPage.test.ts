@@ -258,7 +258,8 @@ describe('소개 페이지 HTML (src/web/about/index.html)', () => {
 
   it('앱 진입 링크는 한 단계 위(사이트 루트의 앱), 약관 링크는 사이트 루트 파일', () => {
     expect(html).toContain('href="../"');
-    expect(html).not.toContain('app/');
+    // 옛 앱 경로(app/)로 가는 사이트 안 링크가 없어야 한다 (App Store 주소의 /app/은 외부 링크라 제외)
+    expect(html).not.toMatch(/href="(?:\.{0,2}\/)*app\//);
     expect(html).toContain('href="../Privacy.html"');
     expect(html).toContain('href="../Terms.html"');
   });

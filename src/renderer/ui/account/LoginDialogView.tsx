@@ -115,7 +115,7 @@ export const LoginDialogView = () => {
         ) : null}
         {isPageReloadLogin ? (
           <p className="account-card__note">
-            웹에서는 로그인하면 페이지가 새로 열려 저장하지 않은 경로가 사라집니다.
+            웹에서는 로그인하면 페이지가 새로 열립니다. 그리던 경로는 돌아오면 다시 열립니다.
           </p>
         ) : null}
         <EmailLoginFormView isSigningIn={isSigningIn} />

@@ -4,6 +4,7 @@ import type { AuthProvider } from '@shared/cloud/AuthProvider';
 import { isAppReturnRedirectUrl } from '@shared/cloud/OAuthCallback';
 import { cancelSignIn, dismissLoginDialog, signInWithProvider } from '@renderer/cloud/AccountService';
 import { CLOUD_CONFIG_RESULT } from '@renderer/cloud/CloudEnv';
+import { dropRouteForLogin, keepRouteForLogin } from '@renderer/service/LoginDraftService';
 import { AccountStatus } from '@renderer/model/AccountStatus';
 import { useAccountStore } from '@renderer/state/AccountStore';
 import { useDialogFocus } from '@renderer/ui/billing/useDialogFocus';
@@ -22,7 +23,7 @@ const resolveProgressText = (isEmailSigningIn: boolean, isAwaitingBrowser: boole
     : '로그인 페이지로 이동하는 중입니다…';
 };
 
-/** 웹은 로그인이 페이지 이동이라 저장하지 않은 경로가 사라진다 (앱으로 돌아오는 redirect면 숨긴다) */
+/** 웹은 로그인이 페이지 이동이다 (앱으로 돌아오는 redirect면 안내를 숨긴다) */
 const readIsPageReloadLogin = async (): Promise<boolean> => {
   try {
     return !isAppReturnRedirectUrl(await window.hike.getOAuthRedirectUrl());
@@ -56,6 +57,7 @@ export const useLoginDialogState = () => {
   const privacyPolicyUrl = window.hike.getPrivacyPolicyUrl();
 
   const handleClose = useCallback(() => {
+    dropRouteForLogin();
     dismissLoginDialog();
   }, []);
 
@@ -88,12 +90,15 @@ export const useLoginDialogState = () => {
     }
   }, [isOpen, isSigningIn]);
 
-  const handleSignIn = (provider: AuthProvider) => {
-    void signInWithProvider(provider);
+  /** 웹은 로그인이 페이지 이동이라, 떠나기 전에 그리던 경로를 보관해 돌아와서 다시 연다 */
+  const handleSignIn = async (provider: AuthProvider) => {
+    await keepRouteForLogin();
+    await signInWithProvider(provider);
   };
 
   /** 진행 중인 시도만 취소하고 창은 열어 둔다 (다른 공급자로 다시 시도할 수 있게) */
   const handleCancel = () => {
+    dropRouteForLogin();
     void cancelSignIn();
   };
 
