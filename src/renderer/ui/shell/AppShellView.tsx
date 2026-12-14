@@ -7,6 +7,7 @@ import { MapStageView } from '@renderer/ui/map/MapStageView';
 import { ProfileDockView } from '@renderer/ui/profile/ProfileDockView';
 import { FieldReportComposeDialogView } from '@renderer/ui/report/FieldReportComposeDialogView';
 import { PlanShareDialogView } from '@renderer/ui/share/PlanShareDialogView';
+import { useLoginDraftRestore } from '@renderer/ui/account/useLoginDraftRestore';
 import { usePlanShareLink } from '@renderer/ui/share/usePlanShareLink';
 import { StatusBarView } from './StatusBarView';
 import { TitleBarView } from './TitleBarView';
@@ -19,6 +20,7 @@ export const AppShellView = () => {
   useSubscriptionFocusRefresh();
   usePaidWeatherSync();
   usePlanShareLink();
+  useLoginDraftRestore();
 
   return (
     <div className="app">

@@ -5,6 +5,7 @@ import { ToastStackView } from '@renderer/ui/common/ToastStackView';
 import { MapStageView } from '@renderer/ui/map/MapStageView';
 import { DataAttributionView } from '@renderer/ui/shell/DataAttributionView';
 import { useShellBootstrap } from '@renderer/ui/shell/useShellBootstrap';
+import { useLoginDraftRestore } from '@renderer/ui/account/useLoginDraftRestore';
 import { usePlanShareLink } from '@renderer/ui/share/usePlanShareLink';
 import { CompactBannerView } from './CompactBannerView';
 import { CompactTopBarView } from './CompactTopBarView';
@@ -15,6 +16,7 @@ export const CompactShellView = () => {
   useShellBootstrap();
   useSubscriptionFocusRefresh();
   usePlanShareLink();
+  useLoginDraftRestore();
 
   return (
     <div className="compact-app">
