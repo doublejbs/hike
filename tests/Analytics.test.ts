@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { isAutomatedBrowser } from '@renderer/analytics/AnalyticsAutomation';
 import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
 import type { IdStorage } from '@renderer/analytics/AnalyticsIdentity';
 import { readOrCreateId } from '@renderer/analytics/AnalyticsIdentity';
@@ -215,5 +216,23 @@ describe('resolveInternalDevice', () => {
     expect(resolveInternalDevice(null, '')).toBe(false);
     expect(resolveInternalDevice(broken, '?internal=1')).toBe(true);
     expect(resolveInternalDevice(broken, '')).toBe(false);
+  });
+});
+
+describe('isAutomatedBrowser', () => {
+  it('일반 브라우저는 자동화가 아니다', () => {
+    expect(isAutomatedBrowser({ webdriver: false, userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' })).toBe(false);
+    expect(isAutomatedBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148' })).toBe(false);
+    expect(isAutomatedBrowser(null)).toBe(false);
+  });
+
+  it('webdriver 신호가 있으면 자동화다', () => {
+    expect(isAutomatedBrowser({ webdriver: true, userAgent: 'Mozilla/5.0 Chrome/131.0' })).toBe(true);
+  });
+
+  it('User-Agent가 헤드리스·크롤러면 자동화다', () => {
+    expect(isAutomatedBrowser({ userAgent: 'Mozilla/5.0 HeadlessChrome/131.0' })).toBe(true);
+    expect(isAutomatedBrowser({ userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' })).toBe(true);
+    expect(isAutomatedBrowser({ userAgent: 'vercel-screenshot/1.0' })).toBe(true);
   });
 });

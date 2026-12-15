@@ -1358,6 +1358,7 @@ Trail Studio Plus에 전문 계획 기능을 더한다. 아래 순서로 하나�
 - `visitor_id`: 브라우저·앱 저장소(localStorage `trailstudio.visitorId`)에 처음 만든 무작위 uuid. `session_id`: 탭(sessionStorage `trailstudio.sessionId`)마다 무작위 uuid. 저장소를 쓸 수 없으면 메모리에서만 만든다.
 - `trackEvent(name, props?)`: 서버 설정이 없거나 개발 빌드(`import.meta.env.DEV`)면 보내지 않는다. 실패해도 조용히 버린다(다시 보내지 않는다). props 값은 문자열(100자 이하)·숫자·불리언만 남긴다.
 - **내부 기기 제외 (2026-12-15)**: 주소에 `?internal=1`을 붙여 한 번 열면 그 브라우저(localStorage `trailstudio.internal`)는 그 뒤로 이벤트를 보내지 않는다. `?internal=0`으로 되돌린다. 웹 앱과 소개 페이지가 같은 표시를 쓴다. 모바일 앱은 주소가 없어 표시할 수 없으므로 집계 SQL에서 운영자 계정으로 뺀다(`docs/ServerSetup.md` 14절).
+- **자동화 브라우저 제외 (2026-12-15)**: `navigator.webdriver`가 켜져 있거나 User-Agent가 헤드리스·크롤러(`headless`, `bot`, `crawler`, `spider`, `lighthouse`, `vercel-screenshot`, `prerender`)면 보내지 않는다. 배포 직후 미리 보기 캡처 같은 방문을 거른다. 스스로 밝히지 않는 도구는 걸러지지 않는다.
 - 플랫폼은 진입점이 정한다(웹 렌더러 `WEB`, 모바일 앱 `APP`). 웹 레이아웃은 보낼 때의 화면 너비(F33)로 `WIDE`/`COMPACT`.
 - 소개 페이지는 supabase-js 없이 REST rpc(`/rest/v1/rpc/ridgeline_track_event`, anon 키)로 `ABOUT_VIEW` 하나만 보낸다.
 

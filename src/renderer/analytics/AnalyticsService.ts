@@ -5,6 +5,7 @@ import { CloudRpc } from '@renderer/cloud/CloudRpc';
 import { createSupabaseGateway } from '@renderer/cloud/SupabaseGateway';
 import { isCompactWidth } from '@renderer/util/CompactViewport';
 import { readRefFromSearch } from '@renderer/cloud/SignupRef';
+import { isAutomatedBrowser } from './AnalyticsAutomation';
 import { AnalyticsEvent } from './AnalyticsEvent';
 import type { IdStorage } from './AnalyticsIdentity';
 import { readOrCreateId, SESSION_ID_STORAGE_KEY, VISITOR_ID_STORAGE_KEY } from './AnalyticsIdentity';
@@ -47,6 +48,15 @@ const isInternalDevice = (): boolean => {
   }
 };
 
+/** 자동화 브라우저 여부 (읽지 못하면 아니라고 본다) */
+const isAutomated = (): boolean => {
+  try {
+    return isAutomatedBrowser(window.navigator);
+  } catch {
+    return false;
+  }
+};
+
 const readWebLayout = (): AnalyticsLayout => (isCompactWidth(window.innerWidth) ? AnalyticsLayout.COMPACT : AnalyticsLayout.WIDE);
 
 const send = async (args: TrackEventArgs): Promise<void> => {
@@ -55,10 +65,10 @@ const send = async (args: TrackEventArgs): Promise<void> => {
   await gateway.callRpc(CloudRpc.TRACK_EVENT, { ...args });
 };
 
-/** 진입점에서 한 번 부른다 (웹 렌더러 WEB, 모바일 앱 APP — F34). 내부 기기는 보내지 않는다 */
+/** 진입점에서 한 번 부른다 (웹 렌더러 WEB, 모바일 앱 APP — F34). 내부 기기와 자동화 브라우저는 보내지 않는다 */
 export const configureAnalytics = (platform: AnalyticsPlatform): void => {
   tracker = createAnalyticsTracker({
-    isEnabled: CLOUD_CONFIG_RESULT.ok && !import.meta.env.DEV && !isInternalDevice(),
+    isEnabled: CLOUD_CONFIG_RESULT.ok && !import.meta.env.DEV && !isInternalDevice() && !isAutomated(),
     platform,
     getVisitorId,
     getSessionId,
