@@ -2,6 +2,7 @@ import { createUuid } from '@shared/util/Uuid';
 import type { IdStorage } from '@renderer/analytics/AnalyticsIdentity';
 import { readOrCreateId, SESSION_ID_STORAGE_KEY, VISITOR_ID_STORAGE_KEY } from '@renderer/analytics/AnalyticsIdentity';
 import { resolveInternalDevice } from '@renderer/analytics/AnalyticsInternal';
+import { isAutomatedBrowser } from '@renderer/analytics/AnalyticsAutomation';
 import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
 import { AnalyticsPlatform } from '@renderer/analytics/AnalyticsPlatform';
 import { CLOUD_CONFIG_RESULT } from '@renderer/cloud/CloudEnv';
@@ -39,14 +40,14 @@ export const buildAboutViewRequest = (
   },
 });
 
-/** 소개 페이지 방문을 한 번 남긴다. 서버 설정이 없거나 개발 빌드, 내부 기기면 보내지 않고, 실패는 버린다 */
+/** 소개 페이지 방문을 한 번 남긴다. 서버 설정이 없거나 개발 빌드, 내부 기기·자동화 브라우저면 보내지 않고, 실패는 버린다 */
 export const trackAboutView = (): void => {
   if (!CLOUD_CONFIG_RESULT.ok || import.meta.env.DEV) {
     return;
   }
 
   try {
-    if (resolveInternalDevice(readStorage('localStorage'), window.location.search)) {
+    if (resolveInternalDevice(readStorage('localStorage'), window.location.search) || isAutomatedBrowser(window.navigator)) {
       return;
     }
 
