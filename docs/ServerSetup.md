@@ -656,6 +656,20 @@ limit 50;
 
 홍보 링크에는 `?ref=<채널>`(영문 소문자·숫자·`_`·`-`, 32자 이하)을 붙인다. 예: `https://trail-studio.vercel.app/?ref=threads`, `https://trail-studio.vercel.app/about/?ref=cafe`.
 
+**내부 방문 빼기**: 운영자·테스트 브라우저는 `https://trail-studio.vercel.app/?internal=1`을 한 번 열어 둔다. 그 브라우저는 그 뒤로 이벤트를 보내지 않는다(되돌리기 `?internal=0`). 자동화 도구로 화면을 열 때도 주소에 `internal=1`을 붙인다. 모바일 앱과 표시 전에 쌓인 기록은 아래처럼 운영자 계정으로 로그인한 적이 있는 방문자를 빼고 본다(계정 id는 `auth.users`에서 확인).
+
+```sql
+with internal as (
+  select distinct visitor_id from public.app_events
+  where user_id in ('<운영자 계정 id>', '<시연 계정 id>')
+)
+select name, count(*) as events, count(distinct visitor_id) as visitors
+from public.app_events
+where visitor_id not in (select visitor_id from internal)
+group by name
+order by events desc;
+```
+
 **최근 7일 이벤트 수**
 
 ```sql

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
 import type { IdStorage } from '@renderer/analytics/AnalyticsIdentity';
 import { readOrCreateId } from '@renderer/analytics/AnalyticsIdentity';
+import { INTERNAL_STORAGE_KEY, resolveInternalDevice } from '@renderer/analytics/AnalyticsInternal';
 import { AnalyticsLayout } from '@renderer/analytics/AnalyticsLayout';
 import { AnalyticsPlatform } from '@renderer/analytics/AnalyticsPlatform';
 import { sanitizeAnalyticsProps } from '@renderer/analytics/AnalyticsProps';
@@ -171,5 +172,48 @@ describe('0006_AppEvents.sql', () => {
     for (const name of Object.values(AnalyticsEvent)) {
       expect(name).toMatch(/^[A-Z][A-Z_]{1,39}$/);
     }
+  });
+});
+
+describe('resolveInternalDevice', () => {
+  it('표시가 없으면 내부 기기가 아니다', () => {
+    expect(resolveInternalDevice(createStorage(), '')).toBe(false);
+    expect(resolveInternalDevice(createStorage(), '?ref=naverblog')).toBe(false);
+  });
+
+  it('?internal=1이면 표시를 남기고 다음 방문에도 유지한다', () => {
+    const storage = createStorage();
+
+    expect(resolveInternalDevice(storage, '?internal=1')).toBe(true);
+    expect(storage.items[INTERNAL_STORAGE_KEY]).toBe('1');
+    expect(resolveInternalDevice(storage, '')).toBe(true);
+  });
+
+  it('?internal=0이면 표시를 지운다', () => {
+    const storage = createStorage({ [INTERNAL_STORAGE_KEY]: '1' });
+
+    expect(resolveInternalDevice(storage, '?internal=0')).toBe(false);
+    expect(resolveInternalDevice(storage, '')).toBe(false);
+  });
+
+  it('다른 값은 무시하고 남은 표시를 따른다', () => {
+    expect(resolveInternalDevice(createStorage({ [INTERNAL_STORAGE_KEY]: '1' }), '?internal=yes')).toBe(true);
+    expect(resolveInternalDevice(createStorage(), '?internal=true')).toBe(false);
+  });
+
+  it('저장소가 없거나 실패하면 이번 주소의 인자만 본다', () => {
+    const broken: IdStorage = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    };
+
+    expect(resolveInternalDevice(null, '?internal=1')).toBe(true);
+    expect(resolveInternalDevice(null, '')).toBe(false);
+    expect(resolveInternalDevice(broken, '?internal=1')).toBe(true);
+    expect(resolveInternalDevice(broken, '')).toBe(false);
   });
 });

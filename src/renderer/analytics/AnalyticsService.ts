@@ -8,6 +8,7 @@ import { readRefFromSearch } from '@renderer/cloud/SignupRef';
 import { AnalyticsEvent } from './AnalyticsEvent';
 import type { IdStorage } from './AnalyticsIdentity';
 import { readOrCreateId, SESSION_ID_STORAGE_KEY, VISITOR_ID_STORAGE_KEY } from './AnalyticsIdentity';
+import { resolveInternalDevice } from './AnalyticsInternal';
 import { AnalyticsLayout } from './AnalyticsLayout';
 import { AnalyticsPlatform } from './AnalyticsPlatform';
 import type { TrackEvent, TrackEventArgs } from './AnalyticsTracker';
@@ -37,6 +38,15 @@ const getSessionId = (): string => {
   return sessionId;
 };
 
+/** 내부 기기 여부 (주소를 읽지 못하면 남은 표시만 본다) */
+const isInternalDevice = (): boolean => {
+  try {
+    return resolveInternalDevice(readStorage('localStorage'), window.location.search);
+  } catch {
+    return false;
+  }
+};
+
 const readWebLayout = (): AnalyticsLayout => (isCompactWidth(window.innerWidth) ? AnalyticsLayout.COMPACT : AnalyticsLayout.WIDE);
 
 const send = async (args: TrackEventArgs): Promise<void> => {
@@ -45,10 +55,10 @@ const send = async (args: TrackEventArgs): Promise<void> => {
   await gateway.callRpc(CloudRpc.TRACK_EVENT, { ...args });
 };
 
-/** 진입점에서 한 번 부른다 (웹 렌더러 WEB, 모바일 앱 APP — F34) */
+/** 진입점에서 한 번 부른다 (웹 렌더러 WEB, 모바일 앱 APP — F34). 내부 기기는 보내지 않는다 */
 export const configureAnalytics = (platform: AnalyticsPlatform): void => {
   tracker = createAnalyticsTracker({
-    isEnabled: CLOUD_CONFIG_RESULT.ok && !import.meta.env.DEV,
+    isEnabled: CLOUD_CONFIG_RESULT.ok && !import.meta.env.DEV && !isInternalDevice(),
     platform,
     getVisitorId,
     getSessionId,
