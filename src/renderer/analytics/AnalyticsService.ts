@@ -12,6 +12,7 @@ import { readOrCreateId, SESSION_ID_STORAGE_KEY, VISITOR_ID_STORAGE_KEY } from '
 import { resolveInternalDevice } from './AnalyticsInternal';
 import { AnalyticsLayout } from './AnalyticsLayout';
 import { AnalyticsPlatform } from './AnalyticsPlatform';
+import { readReferrerHost } from './AnalyticsReferrer';
 import type { TrackEvent, TrackEventArgs } from './AnalyticsTracker';
 import { createAnalyticsTracker } from './AnalyticsTracker';
 
@@ -86,7 +87,7 @@ export const trackEvent = (name: AnalyticsEvent, props?: Record<string, unknown>
 const SHARE_HASH_PREFIX = '#share=';
 
 /**
- * 진입점에서 화면을 띄우기 전에 부른다: 기록기를 설정하고 APP_OPEN(유입 출처·공유 링크 여부)을 남긴다.
+ * 진입점에서 화면을 띄우기 전에 부른다: 기록기를 설정하고 APP_OPEN(유입 출처·직전 사이트 도메인·공유 링크 여부)을 남긴다.
  * 공유 링크 조각은 본 화면이 열면서 지우므로 그 전에 읽는다
  */
 export const startAnalytics = (platform: AnalyticsPlatform): void => {
@@ -95,6 +96,7 @@ export const startAnalytics = (platform: AnalyticsPlatform): void => {
   try {
     trackEvent(AnalyticsEvent.APP_OPEN, {
       ref: readRefFromSearch(window.location.search) ?? '',
+      referrer: platform === AnalyticsPlatform.WEB ? readReferrerHost(document.referrer, window.location.hostname) : '',
       hasShareLink: window.location.hash.startsWith(SHARE_HASH_PREFIX),
     });
   } catch {

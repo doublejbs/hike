@@ -700,6 +700,22 @@ group by 1
 order by visitors desc;
 ```
 
+**직전 사이트별 방문자 (최근 30일, 2026-12-27부터 기록)**: 로그인하고 돌아온 방문은 로그인 공급자 도메인이 남으므로 방문자의 첫 이벤트만 본다. `(없음)`은 직접 입력했거나 직전 사이트가 알리지 않은 방문이다.
+
+```sql
+with first_touch as (
+  select distinct on (visitor_id) visitor_id, platform,
+         nullif(props->>'ref', '') as ref, nullif(props->>'referrer', '') as referrer
+  from public.app_events
+  where name in ('APP_OPEN', 'ABOUT_VIEW') and props ? 'referrer' and created_at > now() - interval '30 days'
+  order by visitor_id, created_at
+)
+select platform, coalesce(ref, '(없음)') as ref, coalesce(referrer, '(없음)') as referrer, count(*) as visitors
+from first_touch
+group by 1, 2, 3
+order by visitors desc;
+```
+
 **일별 방문자 (화면 구분)**
 
 ```sql
