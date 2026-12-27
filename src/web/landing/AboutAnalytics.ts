@@ -5,6 +5,7 @@ import { resolveInternalDevice } from '@renderer/analytics/AnalyticsInternal';
 import { isAutomatedBrowser } from '@renderer/analytics/AnalyticsAutomation';
 import { AnalyticsEvent } from '@renderer/analytics/AnalyticsEvent';
 import { AnalyticsPlatform } from '@renderer/analytics/AnalyticsPlatform';
+import { readReferrerHost } from '@renderer/analytics/AnalyticsReferrer';
 import { CLOUD_CONFIG_RESULT } from '@renderer/cloud/CloudEnv';
 import { CloudRpc } from '@renderer/cloud/CloudRpc';
 import { readRefFromSearch } from '@renderer/cloud/SignupRef';
@@ -23,6 +24,7 @@ export const buildAboutViewRequest = (
   anonKey: string,
   ids: { visitorId: string; sessionId: string },
   search: string,
+  referrerHost: string,
 ): { url: string; init: RequestInit } => ({
   url: `${origin}/rest/v1/rpc/${CloudRpc.TRACK_EVENT}`,
   init: {
@@ -35,7 +37,7 @@ export const buildAboutViewRequest = (
       p_session_id: ids.sessionId,
       p_platform: AnalyticsPlatform.ABOUT,
       p_layout: null,
-      p_props: { ref: readRefFromSearch(search) ?? '' },
+      p_props: { ref: readRefFromSearch(search) ?? '', referrer: referrerHost },
     }),
   },
 });
@@ -59,6 +61,7 @@ export const trackAboutView = (): void => {
         sessionId: readOrCreateId(readStorage('sessionStorage'), SESSION_ID_STORAGE_KEY, createUuid),
       },
       window.location.search,
+      readReferrerHost(document.referrer, window.location.hostname),
     );
 
     fetch(url, init).catch(() => undefined);

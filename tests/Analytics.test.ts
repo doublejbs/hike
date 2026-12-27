@@ -9,6 +9,7 @@ import { INTERNAL_STORAGE_KEY, resolveInternalDevice } from '@renderer/analytics
 import { AnalyticsLayout } from '@renderer/analytics/AnalyticsLayout';
 import { AnalyticsPlatform } from '@renderer/analytics/AnalyticsPlatform';
 import { sanitizeAnalyticsProps } from '@renderer/analytics/AnalyticsProps';
+import { readReferrerHost } from '@renderer/analytics/AnalyticsReferrer';
 import type { AnalyticsTrackerDependencies } from '@renderer/analytics/AnalyticsTracker';
 import { createAnalyticsTracker } from '@renderer/analytics/AnalyticsTracker';
 import { buildAboutViewRequest } from '@web/landing/AboutAnalytics';
@@ -132,6 +133,7 @@ describe('buildAboutViewRequest', () => {
       'anon-key',
       { visitorId: STORED_ID, sessionId: NEW_ID },
       '?ref=Threads',
+      'search.naver.com',
     );
 
     expect(url).toBe('https://demo.supabase.co/rest/v1/rpc/ridgeline_track_event');
@@ -142,7 +144,7 @@ describe('buildAboutViewRequest', () => {
       p_session_id: NEW_ID,
       p_platform: 'ABOUT',
       p_layout: null,
-      p_props: { ref: 'threads' },
+      p_props: { ref: 'threads', referrer: 'search.naver.com' },
     });
   });
 });
@@ -234,5 +236,33 @@ describe('isAutomatedBrowser', () => {
     expect(isAutomatedBrowser({ userAgent: 'Mozilla/5.0 HeadlessChrome/131.0' })).toBe(true);
     expect(isAutomatedBrowser({ userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' })).toBe(true);
     expect(isAutomatedBrowser({ userAgent: 'vercel-screenshot/1.0' })).toBe(true);
+  });
+});
+
+describe('readReferrerHost', () => {
+  const OWN_HOST = 'trail-studio.vercel.app';
+
+  it('도메인만 남기고 경로·검색어는 버린다', () => {
+    expect(readReferrerHost('https://search.naver.com/search.naver?query=secret', OWN_HOST)).toBe('search.naver.com');
+    expect(readReferrerHost('https://user:pw@Example.com:8443/path#hash', OWN_HOST)).toBe('example.com');
+  });
+
+  it('안드로이드 앱이 넘긴 주소는 패키지 이름을 남긴다', () => {
+    expect(readReferrerHost('android-app://com.google.android.gm/', OWN_HOST)).toBe('com.google.android.gm');
+  });
+
+  it('직전 사이트가 없거나 우리 사이트면 빈 문자열', () => {
+    expect(readReferrerHost('', OWN_HOST)).toBe('');
+    expect(readReferrerHost('https://trail-studio.vercel.app/about/', OWN_HOST)).toBe('');
+  });
+
+  it('읽을 수 없거나 다른 형식의 주소는 버린다', () => {
+    expect(readReferrerHost('not a url', OWN_HOST)).toBe('');
+    expect(readReferrerHost('file:///Users/someone/a.html', OWN_HOST)).toBe('');
+    expect(readReferrerHost('data:text/html,hi', OWN_HOST)).toBe('');
+  });
+
+  it('아주 긴 도메인은 100자로 자른다', () => {
+    expect(readReferrerHost(`https://${'a'.repeat(60)}.${'b'.repeat(60)}.com/`, OWN_HOST)).toHaveLength(100);
   });
 });
